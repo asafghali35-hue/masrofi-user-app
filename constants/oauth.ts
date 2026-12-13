@@ -33,7 +33,7 @@ export const API_BASE_URL = env.apiBaseUrl;
  * URL pattern: https://PORT-sandboxid.region.domain
  */
 export function getApiBaseUrl(): string {
-  return "https://onrender.com";
+  return "https://masrofi-admin-new.onrender.com";
 }
 
 export const SESSION_TOKEN_KEY = "app_session_token";
