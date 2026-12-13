@@ -1,3 +1,4 @@
+import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -280,24 +281,21 @@ export default function HomeScreen() {
   const knownTransactionIds = useRef(new Set<string>());
   const initialSyncLoaded = useRef(false);
 
-  useEffect(() => {
-    getAccountStorageItem(STORAGE_KEY).then((saved) => {
-      if (!saved) return;
-      try {
-        const parsed = JSON.parse(saved) as {
-          accounts: Account[];
-          transactions: Transaction[];
-        };
-        for (const transaction of parsed.transactions ?? [])
-          knownTransactionIds.current.add(transaction.id);
-        if (parsed.accounts?.length)
-          setAccounts(normalizeAccounts(parsed.accounts));
-        if (parsed.transactions?.length) setTransactions(parsed.transactions);
-      } catch {
-        // Keep the empty initial state if local data is malformed.
-      }
-    });
-  }, []);
+  useFocusEffect(
+    React.useCallback(() => {
+      getAccountStorageItem(STORAGE_KEY).then((saved) => {
+        if (!saved) return;
+        try {
+          const parsed = JSON.parse(saved) as {
+            accounts?: Account[];
+            transactions?: Transaction[];
+          };
+          if (Array.isArray(parsed.accounts)) setAccounts(parsed.accounts);
+          if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+        } catch {}
+      });
+    }, [])
+  );
 
   useEffect(() => {
     setAccountStorageItem(
