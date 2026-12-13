@@ -33,32 +33,7 @@ export const API_BASE_URL = env.apiBaseUrl;
  * URL pattern: https://PORT-sandboxid.region.domain
  */
 export function getApiBaseUrl(): string {
-  // If API_BASE_URL is set, use it
-  if (API_BASE_URL) {
-    return API_BASE_URL.replace(/\/$/, "");
-  }
-
-  // Expo Go/native development clients do not have a browser location.
-  // Reuse the host that served the Metro bundle and switch to the Express API port.
-  const hostUri = Constants.expoConfig?.hostUri;
-  if (ReactNative.Platform.OS !== "web" && hostUri) {
-    const host = hostUri.split(":")[0];
-    if (host) return `http://${host}:3000`;
-  }
-
-  // On web, derive from current hostname by replacing port 8081 with 3000
-  if (ReactNative.Platform.OS === "web" && typeof window !== "undefined" && window.location) {
-    const { protocol, hostname } = window.location;
-    // Manus preview ports are dynamic, e.g. 8328-sandboxid.region.domain.
-    // The API is always exposed through the same host on port 3000.
-    const apiHostname = hostname.replace(/^\d+-/, "3000-");
-    if (apiHostname !== hostname) {
-      return `${protocol}//${apiHostname}`;
-    }
-  }
-
-  // Fallback to empty (will use relative URL)
-  return "";
+  return "https://onrender.com";
 }
 
 export const SESSION_TOKEN_KEY = "app_session_token";
