@@ -1,5 +1,5 @@
 import { createTRPCReact } from "@trpc/react-query";
-import { httpBatchLink } from "@trpc/client";
+import { httpLink } from "@trpc/client";
 import superjson from "superjson";
 import type { AppRouter } from "@/server/routers";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -8,7 +8,7 @@ import * as Auth from "@/lib/_core/auth";
 /**
  * tRPC React client for type-safe API calls.
  *
- * IMPORTANT (tRPC v11): The `transformer` must be inside `httpBatchLink`,
+ * IMPORTANT (tRPC v11): The `transformer` must be inside `httpLink`,
  * NOT at the root createClient level. This ensures client and server
  * use the same serialization format (superjson).
  */
@@ -21,9 +21,9 @@ export const trpc = createTRPCReact<AppRouter>();
 export function createTRPCClient() {
   return trpc.createClient({
     links: [
-      httpBatchLink({
+      httpLink({
         url: `${getApiBaseUrl()}/api/trpc`,
-        // tRPC v11: transformer MUST be inside httpBatchLink, not at root
+        // tRPC v11: transformer MUST be inside httpLink, not at root
         transformer: superjson,
         async headers() {
           const token = await Auth.getSessionToken();

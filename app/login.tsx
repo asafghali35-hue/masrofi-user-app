@@ -437,7 +437,7 @@ function Page({
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
       <View style={styles.card}>{children}</View>
-      <Text style={styles.brand}>حساباتي · powersol</Text>
+      <Text style={styles.brand}>حساباتي · تصميم : ابو محمد دهيني</Text>
     </ScrollView>
   );
 }
