@@ -20,8 +20,8 @@ jobs:
         run: npm install --legacy-peer-deps
       - name: Create .env file
         run: |
-          echo "EXPO_PUBLIC_API_BASE_URL=https://masrofi-admin-new.onrender.com" > .env
-          echo "EXPO_PUBLIC_SHARED_API_BASE_URL=https://masrofi-admin-new.onrender.com" >> .env
+          echo "EXPO_PUBLIC_API_BASE_URL=https://masrofi-admin-new.onrender.com
+          echo "EXPO_PUBLIC_SHARED_API_BASE_URL=https://masrofi-admin-new.onrender.com
       - name: Expo Prebuild
         run: npx expo prebuild --platform android --clean
       - name: Build Release APK

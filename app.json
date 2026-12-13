@@ -33,6 +33,7 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {}
   }
 }
