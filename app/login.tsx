@@ -1,0 +1,578 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { useRouter } from "expo-router";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { trpc } from "@/lib/trpc";
+import { getDeviceId } from "@/lib/sync";
+import {
+  clearRememberedLogin,
+  getRememberedLogin,
+  setRememberedLogin,
+  setUserInfo,
+} from "@/lib/_core/auth";
+
+type Mode = "login" | "register" | "plans" | "code" | "device" | "reset";
+
+export default function LoginScreen() {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>("login");
+  const [busy, setBusy] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [rememberLogin, setRememberLogin] = useState(false);
+  const [form, setForm] = useState({
+    username: "",
+    name: "",
+    familyName: "",
+    birthDate: "",
+    country: "",
+    phone: "",
+    email: "",
+    password: "",
+  });
+  const [approvalCode, setApprovalCode] = useState("");
+  const [durationDays, setDurationDays] = useState("30");
+  const login = trpc.auth.login.useMutation();
+  const register = trpc.auth.register.useMutation();
+  const requestActivation = trpc.auth.requestActivation.useMutation();
+  const activate = trpc.auth.activateWithCode.useMutation();
+  const approveDevice = trpc.auth.approveDeviceWithCode.useMutation();
+  const reset = trpc.auth.requestPasswordReset.useMutation();
+  const completeReset = trpc.auth.completePasswordReset.useMutation();
+  useEffect(() => {
+    getRememberedLogin().then((saved) => {
+      if (!saved) return;
+      setUsername(saved.username);
+      setPassword(saved.password);
+      setRememberLogin(true);
+    });
+  }, []);
+  const saveAndOpen = async (user: any) => {
+    await setUserInfo({ ...user, lastSignedIn: new Date() } as any);
+    router.replace("/(tabs)");
+  };
+  const doLogin = async () => {
+    setBusy(true);
+    try {
+      const result = await login.mutateAsync({
+        username,
+        password,
+        deviceId: await getDeviceId(),
+      });
+      await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
+      if (rememberLogin) await setRememberedLogin(username, password);
+      else await clearRememberedLogin();
+      if (result.requiresActivation) setMode("plans");
+      else router.replace("/(tabs)");
+    } catch (e: any) {
+      if (String(e?.message ?? "").includes("يحتاج إلى موافقة"))
+        setMode("device");
+      else Alert.alert("تعذر الدخول", e?.message ?? "تحقق من البيانات");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const doRegister = async () => {
+    setBusy(true);
+    try {
+      const result = await register.mutateAsync({
+        ...form,
+        deviceId: await getDeviceId(),
+      });
+      await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
+      setUsername(result.username);
+      setMode("plans");
+    } catch (e: any) {
+      Alert.alert("تعذر إنشاء الحساب", e?.message ?? "تحقق من البيانات");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chooseDuration = async () => {
+    const days = Number(durationDays);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      Alert.alert("مدة غير صحيحة", "أدخل عددًا صحيحًا من 1 إلى 365 يومًا");
+      return;
+    }
+    setBusy(true);
+    try {
+      await requestActivation.mutateAsync({ durationDays: days });
+      Alert.alert(
+        "تم إرسال الطلب",
+        "تم إرسال طلب التفعيل إلى الإدارة. بعد الموافقة أدخل الكود هنا.",
+      );
+      setMode("code");
+    } catch (e: any) {
+      Alert.alert("تعذر إرسال الطلب", e?.message ?? "حاول مجددًا");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verifyCode = async () => {
+    setBusy(true);
+    try {
+      const result = await activate.mutateAsync({ code });
+      await saveAndOpen(result.user);
+    } catch (e: any) {
+      Alert.alert("الكود غير مقبول", e?.message ?? "لم تتم الموافقة بعد");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verifyDevice = async () => {
+    setBusy(true);
+    try {
+      const result = await approveDevice.mutateAsync({
+        username,
+        approvalCode,
+        deviceId: await getDeviceId(),
+      });
+      await saveAndOpen(result.user);
+    } catch (e: any) {
+      Alert.alert("رمز الجهاز غير مقبول", e?.message ?? "تحقق من الرمز");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const update = (key: keyof typeof form, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
+  if (mode === "plans")
+    return (
+      <Page
+        title="طلب تفعيل الحساب"
+        subtitle="أدخل مدة الاشتراك بالأيام، من يوم واحد إلى 365 يومًا"
+      >
+        <Field
+          label="مدة الاشتراك بالأيام"
+          value={durationDays}
+          onChangeText={setDurationDays}
+          placeholder="30"
+          keyboardType="number-pad"
+        />
+        <Text style={styles.planMeta}>
+          سيحدد المدير الصلاحيات والمدة النهائية عند اعتماد الطلب.
+        </Text>
+        <Primary
+          text="إرسال طلب التفعيل"
+          onPress={chooseDuration}
+          busy={busy}
+        />
+        <Link text="لدي كود تفعيل" onPress={() => setMode("code")} />
+      </Page>
+    );
+  if (mode === "code")
+    return (
+      <Page title="تفعيل الحساب" subtitle="أدخل الكود الذي منحك إياه المدير">
+        <Field
+          label="كود التفعيل"
+          value={code}
+          onChangeText={setCode}
+          placeholder="HS-XXXXXXXXXX"
+        />
+        <Primary text="تفعيل الحساب" onPress={verifyCode} busy={busy} />
+        <Link text="العودة لاختيار الاشتراك" onPress={() => setMode("plans")} />
+      </Page>
+    );
+  if (mode === "device")
+    return (
+      <Page
+        title="اعتماد هاتف جديد"
+        subtitle="أدخل رمز اعتماد الجهاز الذي أعطاك إياه المدير"
+      >
+        <Field
+          label="اسم المستخدم"
+          value={username}
+          onChangeText={setUsername}
+          placeholder="اسم المستخدم"
+        />
+        <Field
+          label="رمز اعتماد الجهاز"
+          value={approvalCode}
+          onChangeText={setApprovalCode}
+          placeholder="DV-XXXXXXXXXX"
+        />
+        <Primary text="اعتماد هذا الهاتف" onPress={verifyDevice} busy={busy} />
+        <Link text="العودة لتسجيل الدخول" onPress={() => setMode("login")} />
+      </Page>
+    );
+  if (mode === "reset")
+    return (
+      <Page
+        title="استرجاع الحساب"
+        subtitle="سيظهر الرمز في لوحة الإدارة بعد طلبه"
+      >
+        <Field
+          label="اسم المستخدم أو البريد الإلكتروني"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="اسم المستخدم أو البريد الإلكتروني"
+          autoCapitalize="none"
+        />
+        <Primary
+          text="طلب رمز الاستعادة"
+          onPress={async () => {
+            try {
+              const result = await reset.mutateAsync({ identifier: email });
+              Alert.alert("تم تسجيل الطلب", result.message);
+            } catch (e: any) {
+              Alert.alert("تعذر الطلب", e?.message ?? "حاول مجددًا");
+            }
+          }}
+        />
+        <Field
+          label="رمز الاستعادة من المدير"
+          value={resetCode}
+          onChangeText={setResetCode}
+          placeholder="رمز الاستعادة"
+          autoCapitalize="characters"
+        />
+        <Field
+          label="كلمة المرور الجديدة"
+          value={resetPassword}
+          onChangeText={setResetPassword}
+          placeholder="8 أحرف على الأقل"
+          secureTextEntry
+        />
+        <Primary
+          text="تغيير كلمة المرور"
+          onPress={async () => {
+            try {
+              const result = await completeReset.mutateAsync({
+                identifier: email,
+                code: resetCode,
+                newPassword: resetPassword,
+              });
+              Alert.alert("تم بنجاح", result.message);
+              setMode("login");
+            } catch (e: any) {
+              Alert.alert(
+                "تعذر تغيير كلمة المرور",
+                e?.message ?? "تحقق من الرمز",
+              );
+            }
+          }}
+        />
+        <Text style={styles.planMeta}>
+          الرمز عشوائي وصالح لمدة 15 دقيقة ويُستخدم مرة واحدة فقط.
+        </Text>
+        <Link text="العودة للدخول" onPress={() => setMode("login")} />
+      </Page>
+    );
+  return (
+    <Page
+      title={mode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}
+      subtitle={
+        mode === "register"
+          ? "أنشئ حسابك واطلب التفعيل"
+          : "حسابك المحاسبي الآمن"
+      }
+    >
+      {mode === "register" ? (
+        <>
+          <Field
+            label="اسم المستخدم"
+            value={form.username}
+            onChangeText={(v: string) => update("username", v)}
+            placeholder="اسم المستخدم"
+            autoCapitalize="none"
+          />
+          <Field
+            label="الاسم"
+            value={form.name}
+            onChangeText={(v: string) => update("name", v)}
+            placeholder="الاسم"
+          />
+          <Field
+            label="العائلة"
+            value={form.familyName}
+            onChangeText={(v: string) => update("familyName", v)}
+            placeholder="اسم العائلة"
+          />
+          <View style={styles.field}>
+            <Text style={styles.label}>تاريخ الولادة</Text>
+            <Pressable
+              onPress={() => setShowCalendar(true)}
+              style={styles.input}
+            >
+              <Text
+                style={{
+                  color: form.birthDate ? "#1D3027" : "#9BA9A1",
+                  textAlign: "right",
+                }}
+              >
+                {form.birthDate || "اختر التاريخ من التقويم"}
+              </Text>
+            </Pressable>
+            {showCalendar && (
+              <DateTimePicker
+                value={
+                  form.birthDate
+                    ? new Date(form.birthDate)
+                    : new Date(2000, 0, 1)
+                }
+                mode="date"
+                display="default"
+                maximumDate={new Date()}
+                onChange={(_, date) => {
+                  setShowCalendar(false);
+                  if (date)
+                    update("birthDate", date.toISOString().slice(0, 10));
+                }}
+              />
+            )}
+          </View>
+          <Field
+            label="البلد"
+            value={form.country}
+            onChangeText={(v: string) => update("country", v)}
+            placeholder="البلد"
+          />
+          <Field
+            label="رقم الهاتف"
+            value={form.phone}
+            onChangeText={(v: string) => update("phone", v)}
+            placeholder="رقم الهاتف"
+            keyboardType="phone-pad"
+          />
+          <Field
+            label="البريد الإلكتروني (اختياري)"
+            value={form.email}
+            onChangeText={(v: string) => update("email", v)}
+            placeholder="name@example.com"
+            keyboardType="email-address"
+          />
+          <Field
+            label="كلمة المرور"
+            value={form.password}
+            onChangeText={(v: string) => update("password", v)}
+            placeholder="8 أحرف على الأقل"
+            secureTextEntry
+          />
+          <Primary
+            text="إنشاء الحساب وإرسال الطلب"
+            onPress={doRegister}
+            busy={busy}
+          />
+          <Link text="لدي حساب بالفعل" onPress={() => setMode("login")} />
+        </>
+      ) : (
+        <>
+          <Field
+            label="اسم المستخدم"
+            value={username}
+            onChangeText={setUsername}
+            placeholder="اسم المستخدم"
+          />
+          <Field
+            label="كلمة المرور"
+            value={password}
+            onChangeText={setPassword}
+            placeholder="كلمة المرور"
+            secureTextEntry
+          />
+          <Pressable
+            onPress={() => setRememberLogin((current) => !current)}
+            style={styles.rememberRow}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: rememberLogin }}
+          >
+            <View
+              style={[styles.checkbox, rememberLogin && styles.checkboxActive]}
+            >
+              {rememberLogin && (
+                <MaterialIcons name="check" size={15} color="#FFFFFF" />
+              )}
+            </View>
+            <Text style={styles.rememberText}>
+              حفظ اسم المستخدم وكلمة السر على هذا الجهاز
+            </Text>
+          </Pressable>
+          <Primary text="دخول" onPress={doLogin} busy={busy} />
+          <Link text="إنشاء حساب جديد" onPress={() => setMode("register")} />
+          <Link
+            text="لدي رمز اعتماد هاتف جديد"
+            onPress={() => setMode("device")}
+          />
+          <Link
+            text="استرجاع الحساب أو كلمة المرور"
+            onPress={() => setMode("reset")}
+          />
+        </>
+      )}
+    </Page>
+  );
+}
+function Page({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <View style={styles.logo}>
+        <MaterialIcons
+          name="account-balance-wallet"
+          size={36}
+          color="#287B5B"
+        />
+      </View>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.subtitle}>{subtitle}</Text>
+      <View style={styles.card}>{children}</View>
+      <Text style={styles.brand}>حساباتي · powersol</Text>
+    </ScrollView>
+  );
+}
+function Field({ label, ...props }: any) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        {...props}
+        style={styles.input}
+        textAlign="right"
+        placeholderTextColor="#9BA9A1"
+      />
+    </View>
+  );
+}
+function Primary({
+  text,
+  onPress,
+  busy,
+}: {
+  text: string;
+  onPress: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <Pressable disabled={busy} onPress={onPress} style={styles.primary}>
+      <Text style={styles.primaryText}>{busy ? "يرجى الانتظار..." : text}</Text>
+    </Pressable>
+  );
+}
+function Link({ text, onPress }: { text: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.link}>
+      <Text style={styles.linkText}>{text}</Text>
+    </Pressable>
+  );
+}
+const styles = StyleSheet.create({
+  page: {
+    flexGrow: 1,
+    backgroundColor: "#173D32",
+    padding: 22,
+    justifyContent: "center",
+  },
+  logo: {
+    alignSelf: "center",
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    backgroundColor: "#DFF2E6",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  title: {
+    color: "#FFFFFF",
+    fontSize: 27,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  subtitle: {
+    color: "#BBD6C7",
+    textAlign: "center",
+    marginTop: 7,
+    marginBottom: 20,
+  },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 18 },
+  field: { marginBottom: 10 },
+  label: {
+    color: "#40564B",
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "right",
+    marginBottom: 5,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#D8E4DC",
+    borderRadius: 11,
+    padding: 12,
+    color: "#1D3027",
+    backgroundColor: "#FBFDFC",
+  },
+  primary: {
+    backgroundColor: "#287B5B",
+    borderRadius: 12,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 7,
+  },
+  primaryText: { color: "#FFFFFF", fontWeight: "800" },
+  link: { alignItems: "center", padding: 10 },
+  linkText: { color: "#287B5B", fontWeight: "800", fontSize: 12 },
+  rememberRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  checkbox: {
+    width: 21,
+    height: 21,
+    borderWidth: 1,
+    borderColor: "#B8C9BD",
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxActive: { backgroundColor: "#287B5B", borderColor: "#287B5B" },
+  rememberText: { flex: 1, color: "#52625A", fontSize: 11, textAlign: "right" },
+  brand: { color: "#A7C4B6", textAlign: "center", marginTop: 20, fontSize: 12 },
+  planList: { gap: 10 },
+  plan: {
+    borderWidth: 1,
+    borderColor: "#D8E4DC",
+    borderRadius: 14,
+    padding: 14,
+    flexDirection: "row-reverse",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  planTitle: {
+    color: "#1D3027",
+    fontWeight: "800",
+    textAlign: "right",
+    fontSize: 15,
+  },
+  planMeta: {
+    color: "#76887D",
+    fontSize: 11,
+    textAlign: "right",
+    marginTop: 4,
+  },
+  price: { color: "#287B5B", fontSize: 23, fontWeight: "900" },
+});

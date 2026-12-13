@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `deviceApprovalCode` varchar(32);

@@ -1,0 +1,187 @@
+import { getAccountStorageItem } from "@/lib/account-storage";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
+import { useCallback, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+
+import { ScreenContainer } from "@/components/screen-container";
+import { getApiBaseUrl } from "@/constants/oauth";
+
+type Account = { id: string; name: string; balance: number; color: string; softColor: string };
+type Transaction = { id: string; type: "income" | "expense" | "transfer"; amount: number; title: string; details?: string; date: string; timestamp?: string; location?: string; accountId: string; toAccountId?: string; category: string; attachments?: unknown[]; currency?: string };
+const STORAGE_KEY = "masrofi-dashboard-v1";
+const CATEGORY_GROUPS: Record<string, string[]> = {
+  "الوقود": ["وقود سيارة", "وقود دراجة نارية", "وقود تدفئة"],
+  "التنقلات": ["تاكسي", "Service", "مواصلات عامة", "مواصلات أخرى", "مواصلات"],
+  "المشتريات": ["علكة", "بسكوت", "بطاطا", "مشتريات منزلية", "مشتريات شخصية"],
+  "الطعام": ["مطعم", "قهوة", "مواد غذائية"],
+  "الفواتير": ["كهرباء", "ماء", "إنترنت", "هاتف"],
+  "المنزل": ["إيجار", "صيانة منزل", "أثاث"],
+  "الصحة": ["علاج", "دواء", "طبيب"],
+  "التعليم": ["مدرسة", "كتب", "دورة تدريبية"],
+};
+const CATEGORY_PARENT = Object.fromEntries(Object.entries(CATEGORY_GROUPS).flatMap(([parent, children]) => children.map((child) => [child, parent])));
+function categoryKey(value: string) { return value.trim().replace(/\s+/g, " ").toLocaleLowerCase().replace(/^ال/, ""); }
+function canonicalCategoryLabel(category?: string) {
+  const value = (category || "").trim().replace(/\s+/g, " ");
+  if (!value) return "عام";
+  return Object.keys(CATEGORY_GROUPS).find((parent) => categoryKey(parent) === categoryKey(value)) || value;
+}
+function getParentCategory(category?: string) {
+  const value = canonicalCategoryLabel(category);
+  if (!value) return "عام";
+  if (CATEGORY_PARENT[value]) return CATEGORY_PARENT[value];
+  const normalized = value.toLocaleLowerCase();
+  if (normalized.includes("وقود") || normalized.includes("بنزين") || normalized.includes("مازوت") || normalized.includes("ديزل")) return "الوقود";
+  if (normalized.includes("تاكسي") || normalized.includes("taxi") || normalized.includes("service") || normalized.includes("تنقل") || normalized.includes("مواصل")) return "التنقلات";
+  if (normalized.includes("علك") || normalized.includes("بسك") || normalized.includes("بطاط") || normalized.includes("شراء") || normalized.includes("مشتري")) return "المشتريات";
+  if (normalized.includes("مطعم") || normalized.includes("طعام") || normalized.includes("أكل") || normalized.includes("قهوة")) return "الطعام";
+  return value;
+}
+function formatAmount(value: number, currency: string, exchangeRate: number) { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(currency === "USD" ? value : value / exchangeRate); }
+const monthName = new Intl.DateTimeFormat("ar-EG", { month: "long", year: "numeric" }).format(new Date());
+
+export default function ReportsScreen() {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [currency, setCurrency] = useState("USD");
+  const [exchangeRate, setExchangeRate] = useState(1);
+  const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({ USD: 1, LBP: 1 / 89500, SAR: 1 / 3.75, EGP: 1 / 50, AED: 1 / 3.67, EUR: 1.08 });
+  const [typeFilter, setTypeFilter] = useState<"all" | Transaction["type"]>("all");
+  const [accountFilter, setAccountFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [currencyFilter, setCurrencyFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [withLocation, setWithLocation] = useState(false);
+  const [withAttachment, setWithAttachment] = useState(false);
+  const [calendarTarget, setCalendarTarget] = useState<"from" | "to" | null>(null);
+  useFocusEffect(useCallback(() => {
+    getAccountStorageItem(STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const data = JSON.parse(saved);
+        setAccounts(data.accounts ?? []);
+        setTransactions(data.transactions ?? []);
+      } catch { /* keep empty state */ }
+    });
+  }, []));
+  useFocusEffect(useCallback(() => { getAccountStorageItem("masrofi-settings-v1").then((saved) => { if (!saved) return; try { const settings = JSON.parse(saved); const legacyRates = { USD: 1, LBP: 1 / 89500, SAR: 1 / 3.75, EGP: 1 / 50, AED: 1 / 3.67, EUR: 1.08, ...(settings.rates ?? {}) }; const nextRates = settings.rateBasis === "usd-per-unit" ? legacyRates : Object.fromEntries(Object.keys(legacyRates).map((item) => [item, item === "USD" ? 1 : 1 / (Number(legacyRates[item]) || 1)])); const nextCurrency = settings.currency ?? "USD"; setCurrency(nextCurrency); setExchangeRates(nextRates); setExchangeRate(Number(nextRates[nextCurrency]) || Number(settings.exchangeRate) || 1); } catch { /* defaults */ } }); }, []));
+  const accountName = (id?: string) => accounts.find((account) => account.id === id)?.name ?? "غير محدد";
+  const categoriesAvailable = useMemo(() => Array.from(new Set([...Object.keys(CATEGORY_GROUPS), ...transactions.map((item) => canonicalCategoryLabel(item.category))])).sort(), [transactions]);
+  const currenciesAvailable = useMemo(() => Array.from(new Set(["USD", ...transactions.map((item) => item.currency || "USD")])).sort(), [transactions]);
+  const filteredTransactions = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return transactions.filter((item) => {
+      const accountText = `${accountName(item.accountId)} ${accountName(item.toAccountId)}`;
+      const searchable = `${item.title} ${item.details ?? ""} ${item.category ?? ""} ${item.location ?? ""} ${accountText}`.toLocaleLowerCase();
+      return (typeFilter === "all" || item.type === typeFilter)
+        && (accountFilter === "all" || item.accountId === accountFilter || item.toAccountId === accountFilter)
+        && (categoryFilter === "all" || canonicalCategoryLabel(item.category) === categoryFilter || getParentCategory(item.category) === categoryFilter)
+        && (currencyFilter === "all" || (item.currency || "USD") === currencyFilter)
+        && (!query || searchable.includes(query))
+        && (!fromDate || item.date >= fromDate)
+        && (!toDate || item.date <= toDate)
+        && (!withLocation || Boolean(item.location))
+        && (!withAttachment || Boolean(item.attachments?.length));
+    });
+  }, [transactions, accounts, typeFilter, accountFilter, categoryFilter, currencyFilter, currency, search, fromDate, toDate, withLocation, withAttachment]);
+  const incomes = useMemo(() => filteredTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0), [filteredTransactions]);
+  const expenses = useMemo(() => filteredTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0), [filteredTransactions]);
+  const transfers = useMemo(() => filteredTransactions.filter((item) => item.type === "transfer").reduce((sum, item) => sum + item.amount, 0), [filteredTransactions]);
+  const categories = useMemo(() => {
+    const grouped = new Map<string, number>();
+    filteredTransactions.forEach((item) => { const parent = getParentCategory(item.category); grouped.set(parent, (grouped.get(parent) ?? 0) + item.amount); });
+    return Array.from(grouped.entries()).sort((a, b) => b[1] - a[1]);
+  }, [filteredTransactions]);
+  const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
+  const clearFilters = () => { setTypeFilter("all"); setAccountFilter("all"); setCategoryFilter("all"); setCurrencyFilter("all"); setSearch(""); setFromDate(""); setToDate(""); setWithLocation(false); setWithAttachment(false); };
+  async function printReport() {
+    const reportRate = exchangeRates[currency] ?? exchangeRate;
+    const reportTransactions = filteredTransactions.map((item) => ({ ...item, categoryParent: getParentCategory(item.category), amount: currency === "USD" ? item.amount : item.amount / reportRate }));
+    const reportAccounts = accounts.map((account) => ({ ...account, balance: currency === "USD" ? account.balance : account.balance / reportRate }));
+    const rows = filteredTransactions.map((item) => `<tr><td>${item.date}</td><td>${item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"}</td><td>${item.title}</td><td>${getParentCategory(item.category)} · ${item.category || "عام"}</td><td>${item.currency || "USD"}</td><td>${formatAmount(item.amount, currency, exchangeRates[currency] ?? exchangeRate)}</td></tr>`).join("");
+    const html = `<html dir="rtl"><head><meta charset="utf-8"><title>كشف حساباتي</title><style>body{font-family:Arial;padding:24px;color:#14221f}table{border-collapse:collapse;width:100%;margin-top:18px}th,td{border:1px solid #b8c5bc;padding:8px;text-align:right}th{background:#e4f4ea}</style></head><body><h1>حساباتي | powersol</h1><h2>كشف الحساب</h2><p>عدد الحركات: ${filteredTransactions.length} · العملة المعروضة: ${currency}</p><table><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>التصنيف</th><th>عملة العملية</th><th>المبلغ (${currency})</th></tr>${rows}</table><p>إجمالي المقبوضات: ${formatAmount(incomes, currency, exchangeRates[currency] ?? exchangeRate)}</p><p>إجمالي المدفوعات: ${formatAmount(expenses, currency, exchangeRates[currency] ?? exchangeRate)}</p></body></html>`;
+    try {
+      const apiBase = getApiBaseUrl();
+      const response = await fetch(`${apiBase}/api/reports/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currency, accounts: reportAccounts, transactions: reportTransactions }) });
+      if (!response.ok) throw new Error("pdf_http");
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        const blob = await response.blob();
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "كشف-حساباتي.pdf";
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
+      } else {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        let binary = "";
+        for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index]);
+        const base64 = globalThis.btoa(binary);
+        const fileUri = `${FileSystem.cacheDirectory}masrofi-report.pdf`;
+        await FileSystem.writeAsStringAsync(fileUri, base64, { encoding: FileSystem.EncodingType.Base64 });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(fileUri, { dialogTitle: "حفظ أو مشاركة كشف حساباتي PDF", mimeType: "application/pdf" });
+        } else {
+          Alert.alert("تم إنشاء ملف PDF", "افتح قائمة المشاركة من الهاتف لحفظ الملف.");
+        }
+      }
+    } catch { Alert.alert("تعذر إنشاء PDF", "حاول مرة أخرى أو استخدم خيار Excel CSV."); }
+  }
+  async function exportExcelCsv() {
+    const csvRows = [["التاريخ", "النوع", "البيان", "التصنيف الرئيسي", "التصنيف الفرعي", "عملة العملية", `المبلغ (${currency})`], ...filteredTransactions.map((item) => [item.date, item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل", item.title, getParentCategory(item.category), item.category || "عام", item.currency || "USD", formatAmount(item.amount, currency, exchangeRates[currency] ?? exchangeRate)])];
+    const csv = "\uFEFF" + csvRows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+    try {
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); link.download = "كشف-حساباتي.csv"; document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(link.href); return;
+      }
+      const fileUri = `${FileSystem.cacheDirectory}masrofi-report.csv`;
+      await FileSystem.writeAsStringAsync(fileUri, csv, { encoding: FileSystem.EncodingType.UTF8 });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(fileUri, { dialogTitle: "فتح أو حفظ ملف Excel", mimeType: "text/csv" });
+      else Alert.alert("تم إنشاء ملف Excel", "تم إنشاء الملف داخل ذاكرة التطبيق، لكن قائمة المشاركة غير متاحة على هذا الجهاز.");
+    } catch { Alert.alert("تعذر إنشاء ملف Excel", "أعد تحميل التطبيق ثم حاول مرة أخرى."); }
+  }
+  return <ScreenContainer containerClassName="bg-[#F5F7F4]" safeAreaClassName="bg-[#F5F7F4]"><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+    <Text style={styles.kicker}>حساباتي · powersol</Text>
+    <Text style={styles.title}>الكشوفات والتقارير</Text>
+    <View style={styles.subtitleRow}><Text style={styles.subtitle}>{monthName} · ملخص مالي واضح</Text><View style={styles.exportActions}><Pressable onPress={printReport} style={styles.printButton}><MaterialIcons name="picture-as-pdf" size={16} color="#287B5B" /><Text style={styles.printText}>PDF</Text></Pressable><Pressable onPress={exportExcelCsv} style={styles.excelButton}><MaterialIcons name="table-view" size={16} color="#4D6FAE" /><Text style={styles.excelText}>Excel</Text></Pressable></View></View>
+    <View style={styles.filterCard}>
+      <View style={styles.filterHeader}><Text style={styles.filterTitle}>فلترة الكشف</Text><Pressable onPress={clearFilters}><Text style={styles.clearText}>مسح الكل</Text></Pressable></View>
+      <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} textAlign="right" placeholder="بحث بالوصف أو التفاصيل أو الموقع..." placeholderTextColor="#9AA59E" />
+      <Text style={styles.filterLabel}>نوع العملية</Text><View style={styles.chipRow}><FilterChip label="الكل" active={typeFilter === "all"} onPress={() => setTypeFilter("all")} /><FilterChip label="مقبوضات" active={typeFilter === "income"} onPress={() => setTypeFilter("income")} /><FilterChip label="مدفوعات" active={typeFilter === "expense"} onPress={() => setTypeFilter("expense")} /><FilterChip label="تحويلات" active={typeFilter === "transfer"} onPress={() => setTypeFilter("transfer")} /></View>
+      <Text style={styles.filterLabel}>الحساب أو الصندوق</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}><FilterChip label="الكل" active={accountFilter === "all"} onPress={() => setAccountFilter("all")} />{accounts.map((account) => <FilterChip key={account.id} label={account.name} active={accountFilter === account.id} onPress={() => setAccountFilter(account.id)} />)}</ScrollView>
+      <Text style={styles.filterLabel}>التصنيف</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}><FilterChip label="الكل" active={categoryFilter === "all"} onPress={() => setCategoryFilter("all")} />{categoriesAvailable.map((item) => <FilterChip key={item} label={item} active={categoryFilter === item} onPress={() => setCategoryFilter(item)} />)}</ScrollView>
+      {currenciesAvailable.length > 0 && <><Text style={styles.filterLabel}>العملة المسجلة</Text><View style={styles.chipRow}><FilterChip label="الكل" active={currencyFilter === "all"} onPress={() => setCurrencyFilter("all")} />{currenciesAvailable.map((item) => <FilterChip key={item} label={item} active={currencyFilter === item} onPress={() => setCurrencyFilter(item)} />)}</View></>}
+      <Text style={styles.filterLabel}>الفترة الزمنية</Text><View style={styles.dateRow}><Pressable onPress={() => setCalendarTarget("from")} style={styles.dateInput}><Text style={fromDate ? styles.dateValue : styles.datePlaceholder}>{fromDate || "من تاريخ"}</Text><MaterialIcons name="calendar-today" size={16} color="#287B5B" /></Pressable><Pressable onPress={() => setCalendarTarget("to")} style={styles.dateInput}><Text style={toDate ? styles.dateValue : styles.datePlaceholder}>{toDate || "إلى تاريخ"}</Text><MaterialIcons name="calendar-today" size={16} color="#287B5B" /></Pressable></View>
+      <View style={styles.chipRow}><FilterChip label="بها موقع" active={withLocation} onPress={() => setWithLocation((value) => !value)} /><FilterChip label="بها مرفق" active={withAttachment} onPress={() => setWithAttachment((value) => !value)} /></View>
+      <Text style={styles.resultCount}>عرض {filteredTransactions.length} من أصل {transactions.length} حركة</Text>
+    </View>
+    <View style={styles.balanceCard}><Text style={styles.cardLabel}>إجمالي الأرصدة الحالية</Text><Text style={styles.balance}>{formatAmount(totalBalance, currency, exchangeRates[currency] ?? exchangeRate)}</Text><Text style={styles.balanceHint}>مجموع كل الصناديق والحسابات · {currency}</Text></View>
+    <View style={styles.grid}><Summary label="المقبوضات" value={incomes} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#287B5B" icon="arrow-downward" /><Summary label="المدفوعات" value={expenses} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#C95F52" icon="arrow-upward" /><Summary label="التحويلات" value={transfers} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#7D65A8" icon="swap-horiz" /><Summary label="الصافي" value={incomes - expenses} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#4D6FAE" icon="account-balance" /></View>
+    <Text style={styles.sectionTitle}>توزيع جميع الحركات حسب التصنيف</Text>
+    <View style={styles.card}>{categories.length === 0 ? <Text style={styles.empty}>لا توجد حركات مصنفة بعد</Text> : categories.map(([category, value]) => <View key={category} style={styles.categoryRow}><View style={styles.categoryTop}><Text style={styles.categoryName}>{category}</Text><Text style={styles.categoryValue}>{formatAmount(value, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View><View style={styles.track}><View style={[styles.fill, { width: `${Math.max(8, Math.round((value / Math.max(incomes + expenses + transfers, 1)) * 100))}%` }]} /></View></View>)}</View>
+    <Text style={styles.sectionTitle}>جرد المقبوضات والمدفوعات والتحويلات</Text>
+    <View style={styles.card}>{filteredTransactions.length === 0 ? <Text style={styles.empty}>لا توجد حركات مطابقة للفلاتر الحالية</Text> : filteredTransactions.map((item) => <View key={item.id} style={styles.ledgerRow}><View style={[styles.ledgerIcon, { backgroundColor: item.type === "income" ? "#E4F4EA" : item.type === "expense" ? "#FCE9E5" : "#F0EBFA" }]}><MaterialIcons name={item.type === "income" ? "arrow-downward" : item.type === "expense" ? "arrow-upward" : "swap-horiz"} size={16} color={item.type === "income" ? "#287B5B" : item.type === "expense" ? "#C95F52" : "#7D65A8"} /></View><View style={styles.ledgerCopy}><Text style={styles.ledgerTitle}>{item.title}</Text><Text style={styles.ledgerMeta}>{item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"} · {item.category || "عام"} · {item.date} · عملة العملية: {item.currency || "USD"} · {accountName(item.accountId)}{item.toAccountId ? ` ← ${accountName(item.toAccountId)}` : ""}</Text>{item.location && <Text style={styles.ledgerLocation}>الموقع: {item.location}</Text>}</View><Text style={[styles.ledgerAmount, { color: item.type === "income" ? "#287B5B" : item.type === "expense" ? "#C95F52" : "#7D65A8" }]}>{formatAmount(item.amount, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View>)}</View>
+    <Text style={styles.sectionTitle}>أرصدة الحسابات</Text>
+    <View style={styles.card}>{accounts.map((account) => <View key={account.id} style={styles.accountRow}><View style={[styles.dot, { backgroundColor: account.color }]} /><Text style={styles.accountName}>{account.name}</Text><Text style={styles.accountValue}>{formatAmount(account.balance, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View>)}</View>
+    <Text style={styles.note}>يمكنك الضغط على أي حركة من الرئيسية لتعديلها أو حذفها وإنشاء إيصال جديد.</Text>
+  </ScrollView><CalendarModal visible={calendarTarget !== null} value={calendarTarget === "from" ? fromDate : toDate} onClose={() => setCalendarTarget(null)} onSelect={(value) => { if (calendarTarget === "from") setFromDate(value); if (calendarTarget === "to") setToDate(value); setCalendarTarget(null); }} /></ScreenContainer>;
+}
+
+function CalendarModal({ visible, value, onClose, onSelect }: { visible: boolean; value: string; onClose: () => void; onSelect: (value: string) => void }) {
+  const initial = value ? new Date(`${value}T12:00:00`) : new Date();
+  const [month, setMonth] = useState(new Date(initial.getFullYear(), initial.getMonth(), 1));
+  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = [...Array(firstDay).fill(null), ...Array.from({ length: days }, (_, index) => index + 1)];
+  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}><View style={styles.calendarBackdrop}><View style={styles.calendarSheet}><View style={styles.calendarHeader}><Pressable onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><MaterialIcons name="chevron-right" size={24} color="#287B5B" /></Pressable><Text style={styles.calendarTitle}>{new Intl.DateTimeFormat("ar-EG", { month: "long", year: "numeric" }).format(month)}</Text><Pressable onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><MaterialIcons name="chevron-left" size={24} color="#287B5B" /></Pressable></View><View style={styles.calendarGrid}>{["أح", "اث", "ثل", "أر", "خم", "جم", "سب"].map((day) => <Text key={day} style={styles.calendarWeekday}>{day}</Text>)}{cells.map((day, index) => day ? <Pressable key={`${month.toISOString()}-${day}`} onPress={() => onSelect(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`)} style={styles.calendarDay}><Text style={styles.calendarDayText}>{day}</Text></Pressable> : <View key={`empty-${index}`} style={styles.calendarDay} />)}</View><Pressable onPress={onClose} style={styles.calendarCancel}><Text style={styles.calendarCancelText}>إلغاء</Text></Pressable></View></View></Modal>;
+}
+
+function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) { return <Pressable onPress={onPress} style={[styles.filterChip, active && styles.filterChipActive]}><Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{label}</Text></Pressable>; }
+
+function Summary({ label, value, currency, exchangeRate, color, icon }: { label: string; value: number; currency: string; exchangeRate: number; color: string; icon: keyof typeof MaterialIcons.glyphMap }) { return <View style={styles.summary}><View style={[styles.summaryIcon, { backgroundColor: `${color}18` }]}><MaterialIcons name={icon} size={17} color={color} /></View><Text style={styles.summaryLabel}>{label}</Text><Text style={[styles.summaryValue, { color }]}>{formatAmount(value, currency, exchangeRate)}</Text></View>; }
+
+const styles = StyleSheet.create({ content: { padding: 18, paddingBottom: 120 }, kicker: { color: "#287B5B", fontSize: 12, fontWeight: "800", textAlign: "right", marginBottom: 5 }, title: { color: "#14221F", fontSize: 26, fontWeight: "800", textAlign: "right" }, subtitle: { color: "#7B8981", fontSize: 12, textAlign: "right", marginTop: 5, marginBottom: 18 }, subtitleRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }, exportActions: { flexDirection: "row-reverse", alignItems: "center", gap: 6 }, printButton: { flexDirection: "row-reverse", alignItems: "center", gap: 5, backgroundColor: "#E4F4EA", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 }, printText: { color: "#287B5B", fontSize: 11, fontWeight: "800" }, excelButton: { flexDirection: "row-reverse", alignItems: "center", gap: 5, backgroundColor: "#E9F0FC", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 }, excelText: { color: "#4D6FAE", fontSize: 11, fontWeight: "800" }, filterCard: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 15, marginBottom: 16 }, filterHeader: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }, filterTitle: { color: "#25352E", fontSize: 15, fontWeight: "800" }, clearText: { color: "#C95F52", fontSize: 11, fontWeight: "800" }, searchInput: { borderWidth: 1, borderColor: "#DFE8E1", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#25352E", fontSize: 12, marginBottom: 8 }, filterLabel: { color: "#68766E", fontSize: 11, fontWeight: "800", textAlign: "right", marginTop: 8, marginBottom: 6 }, chipRow: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }, horizontalChips: { flexDirection: "row-reverse", gap: 6, paddingBottom: 2 }, filterChip: { borderWidth: 1, borderColor: "#DCE6DE", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 8, backgroundColor: "#FFFFFF" }, filterChipActive: { borderColor: "#287B5B", backgroundColor: "#E1F2E8" }, filterChipText: { color: "#68766E", fontSize: 10, fontWeight: "700" }, filterChipTextActive: { color: "#287B5B", fontWeight: "800" }, dateRow: { flexDirection: "row-reverse", gap: 7 }, dateInput: { flex: 1, borderWidth: 1, borderColor: "#DFE8E1", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 9, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }, dateValue: { color: "#25352E", fontSize: 11 }, datePlaceholder: { color: "#9AA59E", fontSize: 11 }, resultCount: { color: "#87938C", fontSize: 10, textAlign: "right", marginTop: 10 }, calendarBackdrop: { flex: 1, backgroundColor: "rgba(15,30,24,0.38)", justifyContent: "center", padding: 20 }, calendarSheet: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 18 }, calendarHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }, calendarTitle: { color: "#25352E", fontSize: 16, fontWeight: "800" }, calendarGrid: { flexDirection: "row", flexWrap: "wrap" }, calendarWeekday: { width: "14.28%", textAlign: "center", color: "#87938C", fontSize: 10, paddingVertical: 7 }, calendarDay: { width: "14.28%", height: 40, alignItems: "center", justifyContent: "center" }, calendarDayText: { color: "#25352E", fontSize: 13 }, calendarCancel: { alignItems: "center", backgroundColor: "#F0F5F1", borderRadius: 10, paddingVertical: 10, marginTop: 10 }, calendarCancelText: { color: "#68766E", fontWeight: "800", fontSize: 12 }, balanceCard: { backgroundColor: "#173D32", borderRadius: 22, padding: 20, marginBottom: 12 }, cardLabel: { color: "#BBD6C7", fontSize: 12, textAlign: "right" }, balance: { color: "#FFFFFF", fontSize: 30, fontWeight: "800", textAlign: "right", marginTop: 8 }, balanceHint: { color: "#A7C4B6", fontSize: 11, textAlign: "right", marginTop: 6 }, grid: { flexDirection: "row-reverse", gap: 8, marginBottom: 24 }, summary: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 16, padding: 12, minHeight: 105 }, summaryIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", alignSelf: "flex-end" }, summaryLabel: { color: "#6C7B72", fontSize: 11, textAlign: "right", marginTop: 9 }, summaryValue: { fontSize: 15, fontWeight: "800", textAlign: "right", marginTop: 5 }, sectionTitle: { color: "#14221F", fontSize: 18, fontWeight: "800", textAlign: "right", marginBottom: 10 }, card: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 15, marginBottom: 23 }, categoryRow: { backgroundColor: "#FAFCFA", borderRadius: 12, padding: 11, marginBottom: 9, borderWidth: 1, borderColor: "#EEF3EF" }, categoryTop: { flexDirection: "row-reverse", justifyContent: "space-between", marginBottom: 7 }, categoryName: { color: "#34453E", fontSize: 12, fontWeight: "700" }, categoryValue: { color: "#6A7770", fontSize: 12 }, track: { height: 7, borderRadius: 8, backgroundColor: "#EDF2EE", overflow: "hidden" }, fill: { height: "100%", backgroundColor: "#C95F52", borderRadius: 8, alignSelf: "flex-end" }, ledgerRow: { flexDirection: "row-reverse", alignItems: "center", gap: 9, minHeight: 68, marginBottom: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "#FAFCFA", borderWidth: 1, borderColor: "#EEF3EF" }, ledgerIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" }, ledgerCopy: { flex: 1 }, ledgerTitle: { color: "#34453E", fontSize: 12, fontWeight: "800", textAlign: "right" }, ledgerMeta: { color: "#819087", fontSize: 10, textAlign: "right", marginTop: 3 }, ledgerLocation: { color: "#9AA59E", fontSize: 9, textAlign: "right", marginTop: 2 }, ledgerAmount: { fontSize: 12, fontWeight: "800", minWidth: 70, textAlign: "left" }, accountRow: { flexDirection: "row-reverse", alignItems: "center", minHeight: 46, marginBottom: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "#FAFCFA", borderWidth: 1, borderColor: "#EEF3EF" }, dot: { width: 9, height: 9, borderRadius: 5, marginLeft: 9 }, accountName: { flex: 1, color: "#34453E", textAlign: "right", fontSize: 13 }, accountValue: { color: "#14221F", fontSize: 13, fontWeight: "800" }, empty: { color: "#819087", textAlign: "right", fontSize: 13, paddingVertical: 10 }, note: { color: "#8B978F", textAlign: "center", fontSize: 11, lineHeight: 18 } });

@@ -1,0 +1,2662 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import * as Location from "expo-location";
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  useAudioRecorder,
+} from "expo-audio";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useFocusEffect, useRouter } from "expo-router";
+
+import { ScreenContainer } from "@/components/screen-container";
+import {
+  getSyncWorkspace,
+  pullSyncWorkspace,
+  pushSyncWorkspace,
+  type SyncWorkspace,
+} from "@/lib/sync";
+import {
+  getAccountStorageItem,
+  setAccountStorageItem,
+} from "@/lib/account-storage";
+import { useAppLanguage } from "@/lib/i18n";
+import { notifyRemoteTransaction } from "@/lib/notifications";
+
+type Account = {
+  id: string;
+  name: string;
+  balance: number;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  color: string;
+  softColor: string;
+};
+
+type Transaction = {
+  id: string;
+  type: "income" | "expense" | "transfer";
+  amount: number;
+  title: string;
+  details: string;
+  date: string;
+  timestamp?: string;
+  location?: string;
+  accountId: string;
+  toAccountId?: string;
+  category: string;
+  currency?: string;
+  attachments?: Attachment[];
+};
+
+type Attachment = {
+  type: "image" | "file" | "audio";
+  uri: string;
+  name: string;
+};
+
+type ModalKind = "income" | "expense" | "transfer" | "receipt" | null;
+
+const STORAGE_KEY = "masrofi-dashboard-v1";
+const CATEGORY_STORAGE_KEY = "masrofi-custom-categories-v1";
+const CATEGORY_GROUPS_STORAGE_KEY = "masrofi-category-groups-v1";
+const APP_NAME = "حساباتي";
+const CREATOR_NAME = "powersol";
+const CREATOR_EMAIL = "alifat@ymail.com";
+const CATEGORY_GROUPS: Record<string, string[]> = {
+  الوقود: ["وقود سيارة", "وقود دراجة نارية", "وقود تدفئة"],
+  التنقلات: ["تاكسي", "Service", "مواصلات عامة", "مواصلات أخرى"],
+  المشتريات: ["علكة", "بسكوت", "بطاطا", "مشتريات منزلية", "مشتريات شخصية"],
+  الطعام: ["مطعم", "قهوة", "مواد غذائية"],
+  الفواتير: ["كهرباء", "ماء", "إنترنت", "هاتف"],
+  المنزل: ["إيجار", "صيانة منزل", "أثاث"],
+  الصحة: ["علاج", "دواء", "طبيب"],
+  التعليم: ["مدرسة", "كتب", "دورة تدريبية"],
+};
+const DEFAULT_CATEGORIES = [
+  "راتب",
+  "دخل إضافي",
+  ...Object.entries(CATEGORY_GROUPS).flatMap(([parent, children]) => [
+    parent,
+    ...children,
+  ]),
+  "تحويل",
+  "أخرى",
+];
+function categoryKey(value: string) {
+  return value
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase()
+    .replace(/^ال/, "");
+}
+function canonicalCategory(value: string) {
+  const cleaned = value.trim().replace(/\s+/g, " ");
+  const match = [
+    ...Object.keys(CATEGORY_GROUPS),
+    ...Object.values(CATEGORY_GROUPS).flat(),
+  ].find((item) => categoryKey(item) === categoryKey(cleaned));
+  return match || cleaned;
+}
+function uniqueCategories(values: string[]) {
+  const seen = new Set<string>();
+  return values.filter((item) => {
+    const key = categoryKey(item);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+const QUICK_DESCRIPTIONS = {
+  income: [
+    "راتب شهري",
+    "دخل إضافي",
+    "استرداد مبلغ",
+    "هدية",
+    "بيع",
+    "تحويل وارد",
+  ],
+  expense: [
+    "طعام ومطعم",
+    "مشتريات منزل",
+    "فاتورة كهرباء",
+    "فاتورة ماء",
+    "إيجار",
+    "مواصلات",
+    "وقود",
+    "علاج ودواء",
+    "تسوق",
+    "تعليم",
+    "قسط",
+    "تحويل صادر",
+  ],
+  transfer: [
+    "تحويل إلى المحفظة",
+    "تحويل إلى صندوق المنزل",
+    "تحويل إلى الزوجة",
+    "إيداع في البنك",
+  ],
+} as const;
+const CURRENCY_OPTIONS = ["USD", "LBP", "SAR", "EGP", "AED", "EUR"];
+const DEFAULT_USD_PER_UNIT: Record<string, number> = {
+  USD: 1,
+  LBP: 1 / 89500,
+  SAR: 1 / 3.75,
+  EGP: 1 / 50,
+  AED: 1 / 3.67,
+  EUR: 1.08,
+};
+const USD = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 2,
+});
+
+// New installations start empty; users add their own accounts and balances.
+const initialAccounts: Account[] = [];
+
+function normalizeAccounts(value: unknown): Account[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((raw) => {
+    const item = (raw ?? {}) as Partial<Account>;
+    const fallback = initialAccounts.find((account) => account.id === item.id);
+    return {
+      id: String(
+        item.id ||
+          fallback?.id ||
+          `account-${Math.random().toString(36).slice(2, 8)}`,
+      ),
+      name: String(item.name || fallback?.name || "حساب جديد"),
+      balance: Number(item.balance) || 0,
+      icon: item.icon || fallback?.icon || "account-balance-wallet",
+      color: item.color || fallback?.color || "#287B5B",
+      softColor: item.softColor || fallback?.softColor || "#E1F2E8",
+    };
+  });
+}
+
+const initialTransactions: Transaction[] = [];
+
+function formatMoney(value: number, currency = "USD", exchangeRate = 1) {
+  const converted = currency === "USD" ? value : value / exchangeRate;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 2,
+  }).format(converted);
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("ar-EG", {
+    day: "numeric",
+    month: "short",
+  }).format(new Date(value));
+}
+
+function formatDateTime(value?: string, fallback?: string) {
+  const date = new Date(value ?? fallback ?? new Date().toISOString());
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(date);
+}
+
+function accountName(accounts: Account[], id: string) {
+  return (
+    accounts.find((account) => account.id === id)?.name ?? "حساب غير معروف"
+  );
+}
+
+function transactionTone(type: Transaction["type"]) {
+  if (type === "income")
+    return {
+      icon: "south-west" as const,
+      color: "#287B5B",
+      background: "#E4F4EA",
+      prefix: "+",
+    };
+  if (type === "expense")
+    return {
+      icon: "north-east" as const,
+      color: "#C95F52",
+      background: "#FCE9E5",
+      prefix: "-",
+    };
+  return {
+    icon: "swap-horiz" as const,
+    color: "#4D6FAE",
+    background: "#E9F0FC",
+    prefix: "",
+  };
+}
+
+export default function HomeScreen() {
+  const router = useRouter();
+  const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
+  const [transactions, setTransactions] =
+    useState<Transaction[]>(initialTransactions);
+  const [modal, setModal] = useState<ModalKind>(null);
+  const [selectedTransaction, setSelectedTransaction] =
+    useState<Transaction | null>(null);
+  const [amount, setAmount] = useState("");
+  const [title, setTitle] = useState("");
+  const [details, setDetails] = useState("");
+  const [category, setCategory] = useState("أخرى");
+  const [categoryGroups, setCategoryGroups] =
+    useState<Record<string, string[]>>(CATEGORY_GROUPS);
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [accountId, setAccountId] = useState("card");
+  const [toAccountId, setToAccountId] = useState("wallet");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [currency, setCurrency] = useState("USD");
+  const [exchangeRate, setExchangeRate] = useState(1);
+  const [exchangeRates, setExchangeRates] =
+    useState<Record<string, number>>(DEFAULT_USD_PER_UNIT);
+  const [balanceScope, setBalanceScope] = useState("all");
+  const [syncWorkspace, setSyncWorkspace] = useState<SyncWorkspace | null>(
+    null,
+  );
+  const [syncReady, setSyncReady] = useState(false);
+  const syncBusy = useRef(false);
+  const lastSyncedPayload = useRef("");
+  const knownTransactionIds = useRef(new Set<string>());
+  const initialSyncLoaded = useRef(false);
+
+  useEffect(() => {
+    getAccountStorageItem(STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved) as {
+          accounts: Account[];
+          transactions: Transaction[];
+        };
+        for (const transaction of parsed.transactions ?? [])
+          knownTransactionIds.current.add(transaction.id);
+        if (parsed.accounts?.length)
+          setAccounts(normalizeAccounts(parsed.accounts));
+        if (parsed.transactions?.length) setTransactions(parsed.transactions);
+      } catch {
+        // Keep the empty initial state if local data is malformed.
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    setAccountStorageItem(
+      STORAGE_KEY,
+      JSON.stringify({ accounts, transactions }),
+    ).catch(() => undefined);
+  }, [accounts, transactions]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(CATEGORY_GROUPS_STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object")
+          setCategoryGroups({ ...CATEGORY_GROUPS, ...parsed });
+      } catch {
+        /* Keep the built-in groups. */
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem(CATEGORY_STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed))
+          setCustomCategories(
+            uniqueCategories(
+              parsed
+                .filter(
+                  (item): item is string =>
+                    typeof item === "string" && item.trim().length > 0,
+                )
+                .map(canonicalCategory),
+            ),
+          );
+      } catch {
+        // Keep built-in categories when saved suggestions are malformed.
+      }
+    });
+  }, []);
+
+  const applyPulledPayload = useCallback(
+    async (
+      payload: { accounts: unknown[]; transactions: unknown[] },
+      notify: boolean,
+    ) => {
+      const remoteTransactions = payload.transactions as Transaction[];
+      if (notify) {
+        const fresh = remoteTransactions.filter(
+          (transaction) => !knownTransactionIds.current.has(transaction.id),
+        );
+        for (const transaction of fresh) {
+          await notifyRemoteTransaction(
+            transaction,
+            accountName(payload.accounts as Account[], transaction.accountId),
+            transaction.toAccountId
+              ? accountName(
+                  payload.accounts as Account[],
+                  transaction.toAccountId,
+                )
+              : undefined,
+          ).catch(() => undefined);
+        }
+      }
+      for (const transaction of remoteTransactions)
+        knownTransactionIds.current.add(transaction.id);
+      if (payload.accounts.length)
+        setAccounts(normalizeAccounts(payload.accounts));
+      if (payload.transactions.length) setTransactions(remoteTransactions);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    getSyncWorkspace().then(async (workspace) => {
+      if (!workspace) {
+        setSyncReady(true);
+        return;
+      }
+      setSyncWorkspace(workspace);
+      try {
+        const result = await pullSyncWorkspace(workspace);
+        const payload = {
+          accounts: result.payload.accounts ?? [],
+          transactions: result.payload.transactions ?? [],
+        };
+        lastSyncedPayload.current = JSON.stringify(payload);
+        await applyPulledPayload(payload, false);
+        setSyncWorkspace(result.workspace);
+      } catch {
+        // Keep the local copy available when the network is offline.
+      } finally {
+        setSyncReady(true);
+      }
+    });
+  }, [applyPulledPayload]);
+
+  useEffect(() => {
+    if (!syncWorkspace || !syncReady || syncBusy.current) return;
+    const payload = { accounts, transactions };
+    const signature = JSON.stringify(payload);
+    if (signature === lastSyncedPayload.current) return;
+    syncBusy.current = true;
+    pushSyncWorkspace(syncWorkspace, payload)
+      .then((result) => {
+        lastSyncedPayload.current = JSON.stringify(result.payload);
+        setSyncWorkspace(result.workspace);
+      })
+      .catch(async () => {
+        try {
+          const result = await pullSyncWorkspace(syncWorkspace);
+          const nextPayload = {
+            accounts: result.payload.accounts ?? [],
+            transactions: result.payload.transactions ?? [],
+          };
+          lastSyncedPayload.current = JSON.stringify(nextPayload);
+          await applyPulledPayload(nextPayload, initialSyncLoaded.current);
+          setSyncWorkspace(result.workspace);
+        } catch {
+          // Retry on the next local change or app focus.
+        }
+      })
+      .finally(() => {
+        syncBusy.current = false;
+      });
+  }, [accounts, transactions, syncReady, syncWorkspace, applyPulledPayload]);
+
+  useFocusEffect(
+    useCallback(() => {
+      getAccountStorageItem("masrofi-settings-v1").then((saved) => {
+        if (!saved) return;
+        try {
+          const settings = JSON.parse(saved);
+          const legacyRates = {
+            ...DEFAULT_USD_PER_UNIT,
+            ...(settings.rates ?? {}),
+          };
+          const nextRates =
+            settings.rateBasis === "usd-per-unit"
+              ? legacyRates
+              : Object.fromEntries(
+                  CURRENCY_OPTIONS.map((item) => [
+                    item,
+                    item === "USD" ? 1 : 1 / (Number(legacyRates[item]) || 1),
+                  ]),
+                );
+          const nextCurrency = settings.currency ?? "USD";
+          setCurrency(nextCurrency);
+          setExchangeRates(nextRates);
+          setExchangeRate(
+            Number(nextRates[nextCurrency]) ||
+              Number(settings.exchangeRate) ||
+              1,
+          );
+        } catch {
+          /* defaults */
+        }
+      });
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getSyncWorkspace().then(async (workspace) => {
+        if (!active || !workspace || syncBusy.current) return;
+        try {
+          const result = await pullSyncWorkspace(workspace);
+          if (!active) return;
+          const payload = {
+            accounts: result.payload.accounts ?? [],
+            transactions: result.payload.transactions ?? [],
+          };
+          lastSyncedPayload.current = JSON.stringify(payload);
+          // Do not erase the local account selectors when an older/empty sync
+          // snapshot is returned while the workspace is being initialized.
+          await applyPulledPayload(payload, initialSyncLoaded.current);
+          setSyncWorkspace(result.workspace);
+          initialSyncLoaded.current = true;
+        } catch {
+          // Keep local data when offline.
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }, [applyPulledPayload]),
+  );
+
+  useEffect(() => {
+    if (!syncWorkspace || !syncReady) return;
+    const poll = async () => {
+      if (syncBusy.current) return;
+      try {
+        const result = await pullSyncWorkspace(syncWorkspace);
+        const payload = {
+          accounts: result.payload.accounts ?? [],
+          transactions: result.payload.transactions ?? [],
+        };
+        lastSyncedPayload.current = JSON.stringify(payload);
+        await applyPulledPayload(payload, initialSyncLoaded.current);
+        setSyncWorkspace(result.workspace);
+        initialSyncLoaded.current = true;
+      } catch {
+        // Keep the current data while offline.
+      }
+    };
+    const timer = setInterval(poll, 20000);
+    return () => clearInterval(timer);
+  }, [syncWorkspace, syncReady, applyPulledPayload]);
+
+  const selectableAccounts = accounts.length ? accounts : initialAccounts;
+  const visibleAccounts = useMemo(
+    () =>
+      balanceScope === "all"
+        ? selectableAccounts
+        : selectableAccounts.filter((account) => account.id === balanceScope),
+    [selectableAccounts, balanceScope],
+  );
+  const totalBalance = useMemo(
+    () => visibleAccounts.reduce((sum, account) => sum + account.balance, 0),
+    [visibleAccounts],
+  );
+  const incomeTotal = useMemo(
+    () =>
+      transactions
+        .filter((item) => item.type === "income")
+        .reduce((sum, item) => sum + item.amount, 0),
+    [transactions],
+  );
+  const expenseTotal = useMemo(
+    () =>
+      transactions
+        .filter((item) => item.type === "expense")
+        .reduce((sum, item) => sum + item.amount, 0),
+    [transactions],
+  );
+  const remaining = incomeTotal - expenseTotal;
+  const currentMonth = new Intl.DateTimeFormat("ar-EG", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+  const displayMoney = (value: number) =>
+    formatMoney(value, currency, exchangeRates[currency] ?? exchangeRate);
+
+  async function changeDashboardCurrency(nextCurrency: string) {
+    const nextRate =
+      exchangeRates[nextCurrency] ?? DEFAULT_USD_PER_UNIT[nextCurrency] ?? 1;
+    setCurrency(nextCurrency);
+    setExchangeRate(nextRate);
+    await setAccountStorageItem(
+      "masrofi-settings-v1",
+      JSON.stringify({
+        currency: nextCurrency,
+        exchangeRate: nextRate,
+        rates: exchangeRates,
+        rateBasis: "usd-per-unit",
+      }),
+    );
+  }
+
+  function openTransaction(kind: Exclude<ModalKind, "receipt" | null>) {
+    setEditingId(null);
+    setAttachments([]);
+    setAmount("");
+    setTitle("");
+    setDetails("");
+    setCategory("");
+    setAccountId("");
+    setToAccountId("");
+    setModal(kind);
+  }
+
+  async function saveTransaction() {
+    const enteredAmount = Number(amount.replace(/[^0-9.]/g, ""));
+    if (!enteredAmount || enteredAmount <= 0) {
+      Alert.alert("المبلغ مطلوب", "أدخل مبلغًا صحيحًا للمتابعة.");
+      return;
+    }
+    if (!category.trim()) {
+      Alert.alert(
+        "التصنيف مطلوب",
+        "اختر تصنيفًا من القائمة أو اكتب تصنيفًا قبل حفظ العملية.",
+      );
+      return;
+    }
+    if (!accountId) {
+      Alert.alert("الحساب مطلوب", "اختر الحساب أو الصندوق المرتبط بالعملية.");
+      return;
+    }
+    if (modal === "transfer" && !toAccountId) {
+      Alert.alert(
+        "الحساب المحوّل إليه مطلوب",
+        "اختر الحساب الذي ستصل إليه الحوالة.",
+      );
+      return;
+    }
+    const displayRate = exchangeRates[currency] ?? exchangeRate;
+    const numericAmount = enteredAmount * (displayRate || 1);
+    if (modal === "transfer" && accountId === toAccountId) {
+      Alert.alert("اختيار غير صحيح", "اختر حسابًا مختلفًا للتحويل.");
+      return;
+    }
+    const existing = editingId
+      ? transactions.find((item) => item.id === editingId)
+      : undefined;
+    const now = new Date();
+    const timestamp = existing?.timestamp ?? now.toISOString();
+    const today = existing?.date ?? timestamp.slice(0, 10);
+    let location = existing?.location;
+    if (!existing) {
+      try {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (permission.granted) {
+          const position = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          const places = await Location.reverseGeocodeAsync(position.coords);
+          const place = places[0];
+          location = place
+            ? [place.city, place.country].filter(Boolean).join("، ")
+            : `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)}`;
+        }
+      } catch {
+        location = undefined;
+      }
+    }
+    const next: Transaction = {
+      id: editingId ?? `t-${Date.now()}`,
+      type: modal as "income" | "expense" | "transfer",
+      amount: numericAmount,
+      title:
+        title ||
+        (modal === "income"
+          ? "مقبوضات جديدة"
+          : modal === "expense"
+            ? "مدفوعات جديدة"
+            : "تحويل داخلي"),
+      details: details || "بدون تفاصيل إضافية",
+      date: today,
+      timestamp,
+      location,
+      accountId,
+      toAccountId: modal === "transfer" ? toAccountId : undefined,
+      category: canonicalCategory(category),
+      currency,
+      attachments,
+    };
+    const savedCategory = canonicalCategory(category);
+    if (savedCategory) {
+      setCustomCategories((current) => {
+        const nextCategories = uniqueCategories([
+          savedCategory,
+          ...current,
+        ]).slice(0, 40);
+        setAccountStorageItem(
+          CATEGORY_STORAGE_KEY,
+          JSON.stringify(nextCategories),
+        ).catch(() => undefined);
+        return nextCategories;
+      });
+    }
+    knownTransactionIds.current.add(next.id);
+    setTransactions((current) =>
+      editingId
+        ? current.map((item) => (item.id === editingId ? next : item))
+        : [next, ...current],
+    );
+    setAccounts((current) =>
+      applyTransactionDelta(
+        applyTransactionDelta(current, existing, -1),
+        next,
+        1,
+      ),
+    );
+    setEditingId(null);
+    setSelectedTransaction(next);
+    setModal("receipt");
+  }
+
+  function applyTransactionDelta(
+    current: Account[],
+    transaction: Transaction | undefined,
+    sign: 1 | -1,
+  ) {
+    if (!transaction) return current;
+    return current.map((account) => {
+      let delta = 0;
+      if (transaction.type === "income" && account.id === transaction.accountId)
+        delta = transaction.amount;
+      if (
+        transaction.type === "expense" &&
+        account.id === transaction.accountId
+      )
+        delta = -transaction.amount;
+      if (
+        transaction.type === "transfer" &&
+        account.id === transaction.accountId
+      )
+        delta = -transaction.amount;
+      if (
+        transaction.type === "transfer" &&
+        account.id === transaction.toAccountId
+      )
+        delta = transaction.amount;
+      return delta
+        ? { ...account, balance: account.balance + delta * sign }
+        : account;
+    });
+  }
+
+  function openReceipt(transaction: Transaction) {
+    setSelectedTransaction(transaction);
+    setModal("receipt");
+  }
+
+  function editSelectedTransaction() {
+    if (!selectedTransaction) return;
+    setEditingId(selectedTransaction.id);
+    setAttachments(selectedTransaction.attachments ?? []);
+    setAmount(
+      String(
+        selectedTransaction.amount / (exchangeRates[currency] ?? exchangeRate),
+      ),
+    );
+    setTitle(selectedTransaction.title);
+    setDetails(selectedTransaction.details);
+    setCategory(selectedTransaction.category);
+    setAccountId(selectedTransaction.accountId);
+    setToAccountId(selectedTransaction.toAccountId ?? "wallet");
+    setModal(selectedTransaction.type);
+  }
+
+  function deleteSelectedTransaction() {
+    if (!selectedTransaction) return;
+    const remove = () => {
+      setAccounts((current) =>
+        applyTransactionDelta(current, selectedTransaction, -1),
+      );
+      setTransactions((current) =>
+        current.filter((item) => item.id !== selectedTransaction.id),
+      );
+      setSelectedTransaction(null);
+      setModal(null);
+    };
+    if (Platform.OS === "web") remove();
+    else
+      Alert.alert("حذف الحركة", "هل تريد حذف هذه الحركة نهائيًا؟", [
+        { text: "إلغاء", style: "cancel" },
+        { text: "حذف", style: "destructive", onPress: remove },
+      ]);
+  }
+
+  function receiptText(transaction: Transaction) {
+    const direction =
+      transaction.type === "income"
+        ? "مقبوضات"
+        : transaction.type === "expense"
+          ? "مدفوعات"
+          : "تحويل";
+    const destination = transaction.toAccountId
+      ? ` إلى ${accountName(selectableAccounts, transaction.toAccountId)}`
+      : "";
+    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${displayMoney(transaction.amount)}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDate(transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
+  }
+
+  async function shareReceipt(asPdf: boolean) {
+    if (!selectedTransaction) return;
+    const text = receiptText(selectedTransaction);
+    try {
+      if (asPdf && Platform.OS !== "web") {
+        const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${displayMoney(selectedTransaction.amount)}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
+        const file = await Print.printToFileAsync({ html });
+        if (await Sharing.isAvailableAsync())
+          await Sharing.shareAsync(file.uri, {
+            dialogTitle: `مشاركة إيصال ${APP_NAME}`,
+          });
+        return;
+      }
+      await Share.share({ title: `إيصال ${APP_NAME}`, message: text });
+    } catch {
+      Alert.alert("تعذر المشاركة", "حاول مرة أخرى من جهازك.");
+    }
+  }
+
+  async function shareToWhatsApp() {
+    if (!selectedTransaction) return;
+    const url = `whatsapp://send?text=${encodeURIComponent(receiptText(selectedTransaction))}`;
+    try {
+      if (Platform.OS !== "web" && (await Linking.canOpenURL(url))) {
+        await Linking.openURL(url);
+      } else {
+        await Share.share({ message: receiptText(selectedTransaction) });
+      }
+    } catch {
+      await Share.share({ message: receiptText(selectedTransaction) });
+    }
+  }
+
+  async function sendSms() {
+    if (!selectedTransaction) return;
+    const url = `sms:?body=${encodeURIComponent(receiptText(selectedTransaction))}`;
+    try {
+      if (Platform.OS !== "web" && (await Linking.canOpenURL(url)))
+        await Linking.openURL(url);
+      else await Share.share({ message: receiptText(selectedTransaction) });
+    } catch {
+      await Share.share({ message: receiptText(selectedTransaction) });
+    }
+  }
+
+  return (
+    <ScreenContainer
+      containerClassName="bg-[#F5F7F4]"
+      safeAreaClassName="bg-[#F5F7F4]"
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.eyebrow}>
+              {APP_NAME} · {currentMonth}
+            </Text>
+            <Text style={styles.greeting}>نظرة سريعة على مالك</Text>
+            <Text style={styles.creatorLine}>
+              {CREATOR_NAME} · النظام المحاسبي الشخصي
+            </Text>
+          </View>
+          <View style={styles.brandMark}>
+            <MaterialIcons name="account-balance" size={21} color="#FFFFFF" />
+          </View>
+        </View>
+
+        <View style={styles.balanceCard}>
+          <View style={styles.balanceTopRow}>
+            <Text style={styles.cardLabel}>إجمالي الأرصدة</Text>
+            <View style={styles.currencyBadge}>
+              <Text style={styles.currencyText}>{currency}</Text>
+              <MaterialIcons name="expand-more" size={16} color="#287B5B" />
+            </View>
+          </View>
+          <Text style={styles.totalBalance}>{displayMoney(totalBalance)}</Text>
+          <View style={styles.balanceMetaRow}>
+            <View>
+              <Text style={styles.metaLabel}>رصيد الشهر السابق</Text>
+              <Text style={styles.metaValue}>{displayMoney(0)}</Text>
+            </View>
+            <View style={styles.metaDivider} />
+            <View>
+              <Text style={styles.metaLabel}>المتاح بعد المدفوعات</Text>
+              <Text style={styles.metaValue}>{displayMoney(remaining)}</Text>
+            </View>
+          </View>
+        </View>
+
+        <Text style={styles.controlLabel}>العملة المعروضة</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.currencySwitchRow}
+        >
+          {CURRENCY_OPTIONS.map((item) => (
+            <Pressable
+              key={item}
+              onPress={() => changeDashboardCurrency(item)}
+              style={[
+                styles.currencySwitchChip,
+                currency === item && styles.currencySwitchChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.currencySwitchText,
+                  currency === item && styles.currencySwitchTextActive,
+                ]}
+              >
+                {item}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <Text style={styles.controlLabel}>عرض الأرصدة</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.currencySwitchRow}
+        >
+          <Pressable
+            onPress={() => setBalanceScope("all")}
+            style={[
+              styles.currencySwitchChip,
+              balanceScope === "all" && styles.currencySwitchChipActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.currencySwitchText,
+                balanceScope === "all" && styles.currencySwitchTextActive,
+              ]}
+            >
+              كل الحسابات
+            </Text>
+          </Pressable>
+          {selectableAccounts.map((account) => (
+            <Pressable
+              key={account.id}
+              onPress={() => setBalanceScope(account.id)}
+              style={[
+                styles.currencySwitchChip,
+                balanceScope === account.id && styles.currencySwitchChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.currencySwitchText,
+                  balanceScope === account.id &&
+                    styles.currencySwitchTextActive,
+                ]}
+              >
+                {account.name || account.id}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.quickActions}>
+          <QuickAction
+            icon="south-west"
+            label="قبض"
+            color="#287B5B"
+            onPress={() => openTransaction("income")}
+          />
+          <QuickAction
+            icon="north-east"
+            label="دفع"
+            color="#C95F52"
+            onPress={() => openTransaction("expense")}
+          />
+          <QuickAction
+            icon="swap-horiz"
+            label="تحويل"
+            color="#4D6FAE"
+            onPress={() => openTransaction("transfer")}
+          />
+        </View>
+
+        <SectionHeader title="حساباتك" action="إدارة الحسابات" />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.accountScroller}
+        >
+          {visibleAccounts.map((account) => (
+            <Pressable
+              key={account.id}
+              onPress={() =>
+                router.push({
+                  pathname: "/account/[id]",
+                  params: { id: account.id },
+                })
+              }
+              style={[styles.accountCard, { borderColor: account.softColor }]}
+            >
+              <View
+                style={[
+                  styles.accountIcon,
+                  { backgroundColor: account.softColor },
+                ]}
+              >
+                <MaterialIcons
+                  name={account.icon}
+                  size={20}
+                  color={account.color}
+                />
+              </View>
+              <Text style={styles.accountName} numberOfLines={1}>
+                {account.name}
+              </Text>
+              <Text style={styles.accountBalance}>
+                {displayMoney(account.balance)}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>ملخص الشهر</Text>
+          <Text style={styles.monthCaption}>{currentMonth}</Text>
+        </View>
+        <View style={styles.statsGrid}>
+          <StatCard
+            label="المقبوضات"
+            value={displayMoney(incomeTotal)}
+            icon="arrow-downward"
+            color="#287B5B"
+            background="#E4F4EA"
+          />
+          <StatCard
+            label="المدفوعات"
+            value={displayMoney(expenseTotal)}
+            icon="arrow-upward"
+            color="#C95F52"
+            background="#FCE9E5"
+          />
+        </View>
+
+        <View style={styles.recentHeader}>
+          <Text style={styles.sectionTitle}>آخر الحركات</Text>
+          <Text style={styles.seeAll}>عرض الكل</Text>
+        </View>
+        <View style={styles.transactionsCard}>
+          {transactions.slice(0, 5).map((transaction, index) => {
+            const tone = transactionTone(transaction.type);
+            return (
+              <Pressable
+                key={transaction.id}
+                onPress={() => openReceipt(transaction)}
+                style={[
+                  styles.transactionRow,
+                  index > 0 && styles.transactionBorder,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.transactionIcon,
+                    { backgroundColor: tone.background },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={tone.icon}
+                    size={19}
+                    color={tone.color}
+                  />
+                </View>
+                <View style={styles.transactionCopy}>
+                  <Text style={styles.transactionTitle}>
+                    {transaction.title}
+                  </Text>
+                  <Text style={styles.transactionDetails}>
+                    {transaction.details} · {formatDate(transaction.date)}
+                  </Text>
+                </View>
+                <Text style={[styles.transactionAmount, { color: tone.color }]}>
+                  {tone.prefix}
+                  {displayMoney(transaction.amount)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={styles.hint}>اضغط على أي حركة لعرض الإيصال ومشاركته</Text>
+        <Pressable
+          style={styles.reportsLink}
+          onPress={() => router.push("/(tabs)/reports")}
+        >
+          <MaterialIcons name="assessment" size={17} color="#287B5B" />
+          <Text style={styles.reportsLinkText}>فتح الكشوفات والتقارير</Text>
+        </Pressable>
+      </ScrollView>
+
+      <TransactionModal
+        visible={
+          modal === "income" || modal === "expense" || modal === "transfer"
+        }
+        kind={modal as "income" | "expense" | "transfer"}
+        accounts={selectableAccounts}
+        amount={amount}
+        title={title}
+        details={details}
+        category={category}
+        categoryGroups={categoryGroups}
+        categorySuggestions={uniqueCategories([
+          ...customCategories,
+          ...DEFAULT_CATEGORIES,
+          ...Object.values(categoryGroups).flat(),
+        ])}
+        accountId={accountId}
+        toAccountId={toAccountId}
+        displayCurrency={currency}
+        exchangeRate={exchangeRate}
+        exchangeRates={exchangeRates}
+        setAmount={setAmount}
+        setTitle={setTitle}
+        setDetails={setDetails}
+        setCategory={setCategory}
+        setAccountId={setAccountId}
+        setToAccountId={setToAccountId}
+        attachments={attachments}
+        setAttachments={setAttachments}
+        onClose={() => setModal(null)}
+        onSave={saveTransaction}
+      />
+
+      <Modal
+        visible={modal === "receipt"}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.receiptSheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.receiptHeader}>
+              <Text style={styles.sheetTitle}>إيصال العملية</Text>
+              <Pressable onPress={() => setModal(null)}>
+                <MaterialIcons name="close" size={23} color="#6A7770" />
+              </Pressable>
+            </View>
+            {selectedTransaction && (
+              <>
+                <View style={styles.receiptPreview}>
+                  <View style={styles.receiptLogo}>
+                    <MaterialIcons
+                      name="account-balance"
+                      size={21}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                  <Text style={styles.receiptBrand}>{APP_NAME}</Text>
+                  <Text style={styles.receiptKind}>
+                    {selectedTransaction.type === "income"
+                      ? "مقبوضات"
+                      : selectedTransaction.type === "expense"
+                        ? "مدفوعات"
+                        : "تحويل داخلي"}
+                  </Text>
+                  <Text style={styles.receiptAmount}>
+                    {displayMoney(selectedTransaction.amount)}
+                  </Text>
+                  <View style={styles.receiptLine} />
+                  <ReceiptLine
+                    label="العملية"
+                    value={selectedTransaction.title}
+                  />
+                  <ReceiptLine
+                    label="الحساب"
+                    value={accountName(accounts, selectedTransaction.accountId)}
+                  />
+                  {selectedTransaction.toAccountId && (
+                    <ReceiptLine
+                      label="إلى"
+                      value={accountName(
+                        accounts,
+                        selectedTransaction.toAccountId,
+                      )}
+                    />
+                  )}
+                  <ReceiptLine
+                    label="التاريخ"
+                    value={formatDate(selectedTransaction.date)}
+                  />
+                  <ReceiptLine
+                    label="التوقيت"
+                    value={formatDateTime(
+                      selectedTransaction.timestamp,
+                      selectedTransaction.date,
+                    )}
+                  />
+                  {selectedTransaction.location && (
+                    <ReceiptLine
+                      label="الموقع"
+                      value={selectedTransaction.location}
+                    />
+                  )}
+                  <ReceiptLine
+                    label="التفاصيل"
+                    value={selectedTransaction.details}
+                  />
+                  {selectedTransaction.attachments &&
+                    selectedTransaction.attachments.length > 0 && (
+                      <ReceiptLine
+                        label="المرفقات"
+                        value={selectedTransaction.attachments
+                          .map((item) => item.name)
+                          .join("، ")}
+                      />
+                    )}
+                  <ReceiptLine
+                    label="المنشئ"
+                    value={`${CREATOR_NAME} · ${CREATOR_EMAIL}`}
+                  />
+                </View>
+                <View style={styles.receiptActions}>
+                  <Pressable
+                    style={styles.shareButton}
+                    onPress={() => shareReceipt(false)}
+                  >
+                    <MaterialIcons name="image" size={19} color="#287B5B" />
+                    <Text style={styles.shareButtonText}>مشاركة كصورة</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.shareButton}
+                    onPress={() => shareReceipt(true)}
+                  >
+                    <MaterialIcons
+                      name="picture-as-pdf"
+                      size={19}
+                      color="#287B5B"
+                    />
+                    <Text style={styles.shareButtonText}>إنشاء PDF</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.editActions}>
+                  <Pressable
+                    style={styles.editButton}
+                    onPress={editSelectedTransaction}
+                  >
+                    <MaterialIcons name="edit" size={18} color="#4D6FAE" />
+                    <Text style={styles.editButtonText}>تعديل الحركة</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.deleteButton}
+                    onPress={deleteSelectedTransaction}
+                  >
+                    <MaterialIcons
+                      name="delete-outline"
+                      size={18}
+                      color="#C95F52"
+                    />
+                    <Text style={styles.deleteButtonText}>حذف الحركة</Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  style={styles.whatsappButton}
+                  onPress={shareToWhatsApp}
+                >
+                  <MaterialIcons name="chat" size={19} color="#FFFFFF" />
+                  <Text style={styles.whatsappText}>إرسال عبر واتساب</Text>
+                </Pressable>
+                <Pressable style={styles.smsButton} onPress={sendSms}>
+                  <MaterialIcons name="sms" size={19} color="#FFFFFF" />
+                  <Text style={styles.whatsappText}>إرسال عبر SMS</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </ScreenContainer>
+  );
+}
+
+function QuickAction({
+  icon,
+  label,
+  color,
+  onPress,
+}: {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  label: string;
+  color: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.quickAction,
+        pressed && { opacity: 0.75 },
+      ]}
+    >
+      <View style={[styles.quickIcon, { backgroundColor: `${color}18` }]}>
+        <MaterialIcons name={icon} size={21} color={color} />
+      </View>
+      <Text style={styles.quickLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function SectionHeader({ title, action }: { title: string; action: string }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.seeAll}>{action}</Text>
+    </View>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  icon,
+  color,
+  background,
+}: {
+  label: string;
+  value: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  color: string;
+  background: string;
+}) {
+  return (
+    <View style={styles.statCard}>
+      <View style={[styles.statIcon, { backgroundColor: background }]}>
+        <MaterialIcons name={icon} size={18} color={color} />
+      </View>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
+    </View>
+  );
+}
+
+function ReceiptLine({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.receiptLineRow}>
+      <Text style={styles.receiptLineLabel}>{label}</Text>
+      <Text style={styles.receiptLineValue}>{value}</Text>
+    </View>
+  );
+}
+
+function AccountDropdown({
+  label,
+  accounts,
+  value,
+  onChange,
+}: {
+  label: string;
+  accounts: Account[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = accounts.find((account) => account.id === value);
+  const { t, direction } = useAppLanguage();
+  return (
+    <View
+      style={[
+        styles.accountDropdownWrap,
+        open && styles.accountDropdownWrapOpen,
+      ]}
+    >
+      <Text
+        style={[
+          styles.inputLabel,
+          { textAlign: direction === "rtl" ? "right" : "left" },
+        ]}
+      >
+        {label}
+      </Text>
+      <Pressable
+        style={styles.accountSelect}
+        onPress={() => setOpen((current) => !current)}
+      >
+        <Text
+          style={[
+            selected
+              ? styles.categorySelectValue
+              : styles.categorySelectPlaceholder,
+            { textAlign: direction === "rtl" ? "right" : "left" },
+          ]}
+        >
+          {selected?.name || t("chooseAccount")}
+        </Text>
+        <MaterialIcons
+          name={open ? "expand-less" : "expand-more"}
+          size={20}
+          color="#287B5B"
+        />
+      </Pressable>
+      {open && (
+        <View style={styles.accountDropdown}>
+          {accounts.length === 0 ? (
+            <View style={styles.accountEmpty}>
+              <Text style={styles.accountEmptyTitle}>{t("noAccounts")}</Text>
+              <Text style={styles.accountEmptyHint}>{t("addAccountHint")}</Text>
+            </View>
+          ) : (
+            <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              {accounts.map((account) => (
+                <Pressable
+                  key={account.id}
+                  onPress={() => {
+                    onChange(account.id);
+                    setOpen(false);
+                  }}
+                  style={[
+                    styles.accountOption,
+                    value === account.id && styles.accountOptionActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.accountOptionText,
+                      value === account.id && styles.accountOptionTextActive,
+                    ]}
+                  >
+                    {account.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function TransactionModal({
+  visible,
+  kind,
+  accounts,
+  amount,
+  title,
+  details,
+  category,
+  categoryGroups,
+  categorySuggestions,
+  accountId,
+  toAccountId,
+  attachments,
+  displayCurrency,
+  exchangeRate,
+  exchangeRates,
+  setAmount,
+  setTitle,
+  setDetails,
+  setCategory,
+  setAccountId,
+  setToAccountId,
+  setAttachments,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  kind: "income" | "expense" | "transfer";
+  accounts: Account[];
+  amount: string;
+  title: string;
+  details: string;
+  category: string;
+  categoryGroups: Record<string, string[]>;
+  categorySuggestions: string[];
+  accountId: string;
+  toAccountId: string;
+  attachments: Attachment[];
+  displayCurrency: string;
+  exchangeRate: number;
+  exchangeRates: Record<string, number>;
+  setAmount: (value: string) => void;
+  setTitle: (value: string) => void;
+  setDetails: (value: string) => void;
+  setCategory: (value: string) => void;
+  setAccountId: (value: string) => void;
+  setToAccountId: (value: string) => void;
+  setAttachments: (value: Attachment[]) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const { t, direction } = useAppLanguage();
+  const heading =
+    kind === "income"
+      ? t("income")
+      : kind === "expense"
+        ? t("expense")
+        : t("transfer");
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [recording, setRecording] = useState(false);
+  const [calculatorVisible, setCalculatorVisible] = useState(false);
+  const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
+  const [calculatorValue, setCalculatorValue] = useState(amount || "");
+  const [inputCurrency, setInputCurrency] = useState(displayCurrency);
+  const [locationEnabled, setLocationEnabled] = useState(false);
+  const inputUsdPerUnit =
+    exchangeRates[inputCurrency] ?? DEFAULT_USD_PER_UNIT[inputCurrency] ?? 1;
+  const targetUsdPerUnit = exchangeRates[displayCurrency] ?? exchangeRate;
+  const convertedValue =
+    ((Number(calculatorValue) || 0) * inputUsdPerUnit) / targetUsdPerUnit;
+  const quickDescriptions =
+    QUICK_DESCRIPTIONS[kind] ?? QUICK_DESCRIPTIONS.expense;
+  const matchingCategories = category.trim()
+    ? categorySuggestions
+        .filter((item) =>
+          item
+            .toLocaleLowerCase()
+            .includes(category.trim().toLocaleLowerCase()),
+        )
+        .slice(0, 12)
+    : categorySuggestions.slice(0, 12);
+  const groupedCategoryOptions = Object.entries(categoryGroups)
+    .map(([parent, children]) => ({
+      parent,
+      children: children.filter(
+        (child) =>
+          !category.trim() ||
+          child
+            .toLocaleLowerCase()
+            .includes(category.trim().toLocaleLowerCase()) ||
+          parent
+            .toLocaleLowerCase()
+            .includes(category.trim().toLocaleLowerCase()),
+      ),
+    }))
+    .filter((group) => group.children.length > 0 || !category.trim());
+  async function enableLocation() {
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.granted) setLocationEnabled(true);
+      else
+        Alert.alert(
+          "الموقع غير مفعّل",
+          "اسمح للتطبيق بالوصول إلى الموقع حتى يحفظ مكان تسجيل العملية.",
+        );
+    } catch {
+      Alert.alert(
+        "تعذر تفعيل الموقع",
+        "تحقق من إعدادات الموقع في الهاتف وحاول مرة أخرى.",
+      );
+    }
+  }
+  async function addImage() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0])
+      setAttachments([
+        ...attachments,
+        { type: "image", uri: result.assets[0].uri, name: "صورة مرفقة" },
+      ]);
+  }
+  async function addFile() {
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+    });
+    if (!result.canceled && result.assets[0])
+      setAttachments([
+        ...attachments,
+        {
+          type: "file",
+          uri: result.assets[0].uri,
+          name: result.assets[0].name,
+        },
+      ]);
+  }
+  async function toggleRecording() {
+    if (recording) {
+      await recorder.stop();
+      if (recorder.uri)
+        setAttachments([
+          ...attachments,
+          { type: "audio", uri: recorder.uri, name: "تسجيل صوتي" },
+        ]);
+      setRecording(false);
+      return;
+    }
+    const permission = await requestRecordingPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        "إذن التسجيل مطلوب",
+        "اسمح للتطبيق باستخدام الميكروفون لإرفاق تسجيل صوتي.",
+      );
+      return;
+    }
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    setRecording(true);
+  }
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.modalBackdrop}
+      >
+        <View style={styles.formSheet}>
+          <View style={styles.sheetHandle} />
+          <View style={styles.receiptHeader}>
+            <Text style={styles.sheetTitle}>{heading}</Text>
+            <Pressable onPress={onClose}>
+              <MaterialIcons name="close" size={23} color="#6A7770" />
+            </Pressable>
+          </View>
+          <View style={styles.amountLabelRow}>
+            <Text style={styles.inputLabel}>المبلغ</Text>
+            <Pressable
+              style={styles.calculatorButton}
+              onPress={() => {
+                setCalculatorValue(amount);
+                setInputCurrency(displayCurrency);
+                setCalculatorVisible(true);
+              }}
+            >
+              <MaterialIcons name="calculate" size={17} color="#287B5B" />
+              <Text style={styles.calculatorButtonText}>آلة حاسبة</Text>
+            </Pressable>
+          </View>
+          <TextInput
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="decimal-pad"
+            placeholder="$ 0.00"
+            placeholderTextColor="#A7B1AA"
+            style={styles.amountInput}
+            textAlign={direction === "rtl" ? "right" : "left"}
+            autoFocus
+          />
+          <Text style={styles.inputLabel}>البيان</Text>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder="مثال: فاتورة الكهرباء"
+            placeholderTextColor="#A7B1AA"
+            style={styles.textInput}
+            textAlign="right"
+          />
+          <Text style={styles.quickHint}>
+            اختر وصفًا جاهزًا أو اكتب وصفك. يمكنك استخدام ميكروفون لوحة مفاتيح
+            الهاتف للإملاء الصوتي.
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.quickDescriptionRow}
+          >
+            {quickDescriptions.map((item) => (
+              <Pressable
+                key={item}
+                onPress={() => setTitle(item)}
+                style={[
+                  styles.quickDescriptionChip,
+                  title === item && styles.quickDescriptionChipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.quickDescriptionText,
+                    title === item && styles.quickDescriptionTextActive,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <AccountDropdown
+            label={kind === "transfer" ? t("fromAccount") : t("account")}
+            accounts={accounts}
+            value={accountId}
+            onChange={setAccountId}
+          />
+          {kind === "transfer" && (
+            <AccountDropdown
+              label={t("toAccount")}
+              accounts={accounts.filter((account) => account.id !== accountId)}
+              value={toAccountId}
+              onChange={setToAccountId}
+            />
+          )}
+          <Text style={styles.inputLabel}>التصنيف والتفاصيل *</Text>
+          <Pressable
+            style={[
+              styles.categorySelect,
+              !category.trim() && styles.categorySelectRequired,
+            ]}
+            onPress={() => setCategoryMenuVisible((value) => !value)}
+          >
+            <Text
+              style={
+                category.trim()
+                  ? styles.categorySelectValue
+                  : styles.categorySelectPlaceholder
+              }
+            >
+              {category.trim() || "اختر التصنيف من القائمة"}
+            </Text>
+            <MaterialIcons
+              name={categoryMenuVisible ? "expand-less" : "expand-more"}
+              size={20}
+              color="#287B5B"
+            />
+          </Pressable>
+          {categoryMenuVisible && (
+            <View style={styles.categoryDropdown}>
+              <Text style={styles.categoryDropdownTitle}>
+                اختر التصنيف الرئيسي أو الفرعي
+              </Text>
+              <ScrollView
+                style={styles.categoryDropdownScroll}
+                nestedScrollEnabled
+              >
+                {groupedCategoryOptions.map((group) => (
+                  <View key={group.parent}>
+                    <Pressable
+                      onPress={() => {
+                        setCategory(group.parent);
+                        setCategoryMenuVisible(false);
+                      }}
+                      style={styles.categoryParentOption}
+                    >
+                      <Text style={styles.categoryParentText}>
+                        {group.parent}
+                      </Text>
+                      <Text style={styles.categoryParentHint}>رئيسي</Text>
+                    </Pressable>
+                    {group.children.map((item) => (
+                      <Pressable
+                        key={item}
+                        onPress={() => {
+                          setCategory(item);
+                          setCategoryMenuVisible(false);
+                        }}
+                        style={styles.categoryChildOption}
+                      >
+                        <Text style={styles.categoryChildText}>{item}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+                {matchingCategories
+                  .filter((item) => !DEFAULT_CATEGORIES.includes(item))
+                  .map((item) => (
+                    <Pressable
+                      key={item}
+                      onPress={() => {
+                        setCategory(item);
+                        setCategoryMenuVisible(false);
+                      }}
+                      style={styles.categoryChildOption}
+                    >
+                      <Text style={styles.categoryChildText}>
+                        {item} · محفوظ سابقًا
+                      </Text>
+                    </Pressable>
+                  ))}
+              </ScrollView>
+            </View>
+          )}
+          <TextInput
+            value={category}
+            onChangeText={setCategory}
+            placeholder="أو اكتب تصنيفًا جديدًا"
+            placeholderTextColor="#A7B1AA"
+            style={styles.textInput}
+            textAlign="right"
+          />
+          <Text style={styles.categorySuggestionHint}>
+            التصنيف إلزامي، ويمكنك اختيار اقتراح محفوظ أو كتابة تصنيف جديد
+          </Text>
+          <TextInput
+            value={details}
+            onChangeText={setDetails}
+            placeholder="ملاحظات اختيارية"
+            placeholderTextColor="#A7B1AA"
+            style={[styles.textInput, styles.detailsInput]}
+            textAlign="right"
+            multiline
+          />
+          <Pressable
+            style={[
+              styles.locationButton,
+              locationEnabled && styles.locationButtonActive,
+            ]}
+            onPress={enableLocation}
+          >
+            <MaterialIcons
+              name={locationEnabled ? "location-on" : "location-off"}
+              size={18}
+              color={locationEnabled ? "#287B5B" : "#68766E"}
+            />
+            <Text style={styles.locationButtonText}>
+              {locationEnabled
+                ? "الموقع مفعّل وسيُحفظ مع العملية"
+                : "تفعيل الموقع الجغرافي"}
+            </Text>
+          </Pressable>
+          <Text style={styles.inputLabel}>المرفقات</Text>
+          <View style={styles.attachmentRow}>
+            <Pressable style={styles.attachmentButton} onPress={addImage}>
+              <MaterialIcons name="photo" size={18} color="#287B5B" />
+              <Text style={styles.attachmentText}>صورة</Text>
+            </Pressable>
+            <Pressable style={styles.attachmentButton} onPress={addFile}>
+              <MaterialIcons name="attach-file" size={18} color="#287B5B" />
+              <Text style={styles.attachmentText}>ملف</Text>
+            </Pressable>
+            <Pressable
+              style={[
+                styles.attachmentButton,
+                recording && styles.recordingButton,
+              ]}
+              onPress={toggleRecording}
+            >
+              <MaterialIcons
+                name={recording ? "stop" : "mic"}
+                size={18}
+                color={recording ? "#C95F52" : "#287B5B"}
+              />
+              <Text style={styles.attachmentText}>
+                {recording ? "إيقاف" : "صوت"}
+              </Text>
+            </Pressable>
+          </View>
+          {attachments.length > 0 && (
+            <Text style={styles.attachmentsSummary}>
+              تم إرفاق {attachments.length} ملف/صورة/تسجيل
+            </Text>
+          )}
+          <Pressable style={styles.saveButton} onPress={onSave}>
+            <Text style={styles.saveButtonText}>{t("save")}</Text>
+            <MaterialIcons name="check" size={20} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+      <Modal
+        visible={calculatorVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCalculatorVisible(false)}
+      >
+        <View style={styles.calculatorBackdrop}>
+          <View style={styles.calculatorSheet}>
+            <Text style={styles.calculatorTitle}>آلة حاسبة وتحويل العملة</Text>
+            <Text style={styles.calculatorHint}>
+              اختر عملة المبلغ وسيحوّلها التطبيق إلى العملة الأساسية:{" "}
+              {displayCurrency}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.calculatorCurrencyRow}
+            >
+              {CURRENCY_OPTIONS.map((item) => (
+                <Pressable
+                  key={item}
+                  onPress={() => setInputCurrency(item)}
+                  style={[
+                    styles.calculatorCurrencyChip,
+                    inputCurrency === item &&
+                      styles.calculatorCurrencyChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.calculatorCurrencyText,
+                      inputCurrency === item &&
+                        styles.calculatorCurrencyTextActive,
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <TextInput
+              value={calculatorValue}
+              onChangeText={setCalculatorValue}
+              keyboardType="decimal-pad"
+              autoFocus
+              placeholder="0.00"
+              placeholderTextColor="#A7B1AA"
+              style={styles.calculatorInput}
+              textAlign="right"
+            />
+            <Text style={styles.calculatorResult}>
+              {(Number(calculatorValue) || 0).toFixed(2)} {inputCurrency} ={" "}
+              {convertedValue.toFixed(2)} {displayCurrency}
+            </Text>
+            <View style={styles.calculatorActions}>
+              <Pressable
+                style={styles.calculatorCancel}
+                onPress={() => setCalculatorVisible(false)}
+              >
+                <Text style={styles.calculatorCancelText}>إلغاء</Text>
+              </Pressable>
+              <Pressable
+                style={styles.calculatorUse}
+                onPress={() => {
+                  setAmount(String(convertedValue));
+                  setCalculatorVisible(false);
+                }}
+              >
+                <Text style={styles.calculatorUseText}>استخدام المبلغ</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  scrollContent: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 135 },
+  headerRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 18,
+  },
+  brandMark: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: "#287B5B",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#287B5B",
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  eyebrow: {
+    color: "#6A7770",
+    fontSize: 12,
+    textAlign: "right",
+    marginBottom: 5,
+    fontWeight: "600",
+  },
+  greeting: {
+    color: "#14221F",
+    fontSize: 24,
+    textAlign: "right",
+    fontWeight: "800",
+    letterSpacing: -0.4,
+  },
+  creatorLine: {
+    color: "#87938C",
+    fontSize: 11,
+    textAlign: "right",
+    marginTop: 4,
+  },
+  balanceCard: {
+    borderRadius: 24,
+    backgroundColor: "#173D32",
+    padding: 20,
+    marginBottom: 14,
+    shadowColor: "#173D32",
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 5,
+  },
+  balanceTopRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cardLabel: {
+    color: "#BBD6C7",
+    fontSize: 13,
+    textAlign: "right",
+    fontWeight: "600",
+  },
+  currencyBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    backgroundColor: "#DFF2E6",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  currencyText: { color: "#287B5B", fontWeight: "800", fontSize: 11 },
+  totalBalance: {
+    color: "#FFFFFF",
+    fontSize: 34,
+    fontWeight: "800",
+    textAlign: "right",
+    marginTop: 7,
+    letterSpacing: -0.8,
+  },
+  balanceMetaRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    marginTop: 18,
+    gap: 16,
+  },
+  controlLabel: {
+    color: "#52625A",
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "right",
+    marginTop: 7,
+    marginBottom: 7,
+  },
+  currencySwitchRow: { flexDirection: "row-reverse", gap: 7, paddingBottom: 8 },
+  currencySwitchChip: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  currencySwitchChipActive: {
+    borderColor: "#287B5B",
+    backgroundColor: "#E1F2E8",
+  },
+  currencySwitchText: { color: "#68766E", fontSize: 11, fontWeight: "700" },
+  currencySwitchTextActive: { color: "#287B5B", fontWeight: "800" },
+  metaDivider: { width: 1, height: 33, backgroundColor: "#4A7365" },
+  metaLabel: {
+    color: "#A7C4B6",
+    fontSize: 11,
+    textAlign: "right",
+    marginBottom: 3,
+  },
+  metaValue: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+    textAlign: "right",
+  },
+  quickActions: {
+    flexDirection: "row-reverse",
+    justifyContent: "space-between",
+    marginBottom: 25,
+    paddingHorizontal: 12,
+  },
+  quickAction: { alignItems: "center", width: 72 },
+  quickIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  quickLabel: { color: "#34453E", fontSize: 13, fontWeight: "700" },
+  sectionHeader: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    color: "#14221F",
+    fontSize: 18,
+    fontWeight: "800",
+    textAlign: "right",
+  },
+  seeAll: { color: "#287B5B", fontSize: 12, fontWeight: "700" },
+  accountScroller: { gap: 10, paddingBottom: 24, flexDirection: "row-reverse" },
+  accountCard: {
+    width: 142,
+    minHeight: 132,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1.5,
+    padding: 13,
+    justifyContent: "space-between",
+    shadowColor: "#14221F",
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
+  accountIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-end",
+  },
+  accountName: {
+    color: "#52625A",
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "right",
+    marginTop: 8,
+  },
+  accountBalance: {
+    color: "#14221F",
+    fontSize: 16,
+    fontWeight: "800",
+    textAlign: "right",
+    marginTop: 6,
+  },
+  monthCaption: { color: "#7A8981", fontSize: 12 },
+  statsGrid: { flexDirection: "row-reverse", gap: 10, marginBottom: 26 },
+  statCard: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 14,
+    minHeight: 117,
+    shadowColor: "#14221F",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
+  statIcon: {
+    width: 31,
+    height: 31,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-end",
+    marginBottom: 9,
+  },
+  statLabel: {
+    color: "#69776F",
+    fontSize: 12,
+    textAlign: "right",
+    marginBottom: 5,
+  },
+  statValue: { fontSize: 18, fontWeight: "800", textAlign: "right" },
+  recentHeader: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  transactionsCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    shadowColor: "#14221F",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
+  transactionRow: {
+    minHeight: 76,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: 10,
+  },
+  transactionBorder: { borderTopWidth: 1, borderTopColor: "#EFF2EF" },
+  transactionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  transactionCopy: { flex: 1 },
+  transactionTitle: {
+    color: "#25352E",
+    fontSize: 13,
+    fontWeight: "800",
+    textAlign: "right",
+  },
+  transactionDetails: {
+    color: "#819087",
+    fontSize: 11,
+    textAlign: "right",
+    marginTop: 4,
+  },
+  transactionAmount: {
+    fontSize: 13,
+    fontWeight: "800",
+    minWidth: 75,
+    textAlign: "left",
+  },
+  hint: { color: "#9AA59E", fontSize: 11, textAlign: "center", marginTop: 12 },
+  reportsLink: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: "#E4F4EA",
+  },
+  reportsLinkText: { color: "#287B5B", fontSize: 12, fontWeight: "800" },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(15, 30, 24, 0.38)",
+  },
+  formSheet: {
+    backgroundColor: "#F8FAF8",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
+    maxHeight: "92%",
+  },
+  receiptSheet: {
+    backgroundColor: "#F8FAF8",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
+    maxHeight: "91%",
+  },
+  sheetHandle: {
+    width: 42,
+    height: 4,
+    borderRadius: 3,
+    backgroundColor: "#CBD4CE",
+    alignSelf: "center",
+    marginBottom: 14,
+  },
+  receiptHeader: {
+    flexDirection: "row-reverse",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  sheetTitle: {
+    color: "#14221F",
+    fontSize: 20,
+    fontWeight: "800",
+    textAlign: "right",
+  },
+  inputLabel: {
+    color: "#52625A",
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "right",
+    marginBottom: 7,
+    marginTop: 10,
+  },
+  amountLabelRow: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  calculatorButton: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#E4F4EA",
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  calculatorButtonText: { color: "#287B5B", fontSize: 11, fontWeight: "800" },
+  amountInput: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#DFE8E1",
+    borderRadius: 14,
+    fontSize: 25,
+    fontWeight: "800",
+    color: "#173D32",
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+  },
+  textInput: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#DFE8E1",
+    borderRadius: 13,
+    fontSize: 14,
+    color: "#25352E",
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  quickHint: {
+    color: "#87938C",
+    fontSize: 10,
+    textAlign: "right",
+    marginTop: 5,
+  },
+  quickDescriptionRow: {
+    flexDirection: "row-reverse",
+    gap: 7,
+    paddingVertical: 8,
+  },
+  quickDescriptionChip: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+  },
+  quickDescriptionChipActive: {
+    borderColor: "#287B5B",
+    backgroundColor: "#E4F4EA",
+  },
+  quickDescriptionText: { color: "#68766E", fontSize: 10, fontWeight: "700" },
+  quickDescriptionTextActive: { color: "#287B5B", fontWeight: "800" },
+  detailsInput: { minHeight: 58, textAlignVertical: "top" },
+  attachmentRow: { flexDirection: "row-reverse", gap: 8, marginBottom: 3 },
+  locationButton: {
+    minHeight: 43,
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    marginTop: 13,
+  },
+  locationButtonActive: { borderColor: "#9DD4B2", backgroundColor: "#E4F4EA" },
+  locationButtonText: { color: "#68766E", fontSize: 12, fontWeight: "800" },
+  attachmentButton: {
+    flex: 1,
+    minHeight: 43,
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
+  recordingButton: { borderColor: "#F0C9C4", backgroundColor: "#FFF5F3" },
+  attachmentText: { color: "#287B5B", fontSize: 12, fontWeight: "800" },
+  attachmentsSummary: {
+    color: "#287B5B",
+    fontSize: 11,
+    textAlign: "right",
+    marginTop: 6,
+  },
+  accountDropdownWrap: { marginBottom: 8, position: "relative", zIndex: 1 },
+  accountDropdownWrapOpen: { zIndex: 50, elevation: 20 },
+  accountSelect: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: "#CFE0D3",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#FFFFFF",
+  },
+  accountDropdown: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    padding: 5,
+    marginTop: 5,
+    maxHeight: 170,
+    zIndex: 60,
+    elevation: 22,
+  },
+  accountEmpty: { padding: 12, backgroundColor: "#F7FBF8", borderRadius: 9 },
+  accountEmptyTitle: {
+    color: "#34453E",
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "right",
+  },
+  accountEmptyHint: {
+    color: "#819087",
+    fontSize: 10,
+    textAlign: "right",
+    marginTop: 4,
+  },
+  accountOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  accountOptionActive: { backgroundColor: "#E4F4EA" },
+  accountOptionText: { color: "#34453E", fontSize: 12, textAlign: "right" },
+  accountOptionTextActive: { color: "#287B5B", fontWeight: "800" },
+  categorySelect: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: "#CFE0D3",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#FFFFFF",
+  },
+  categorySelectRequired: {
+    borderColor: "#D7A85B",
+    backgroundColor: "#FFFDF7",
+  },
+  categorySelectValue: { color: "#25352E", fontSize: 13, fontWeight: "700" },
+  categorySelectPlaceholder: {
+    color: "#A17835",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  categoryDropdown: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    padding: 8,
+    marginTop: 6,
+    maxHeight: 230,
+  },
+  categoryDropdownTitle: {
+    color: "#68766E",
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "right",
+    paddingHorizontal: 5,
+    paddingBottom: 5,
+  },
+  categoryDropdownScroll: { maxHeight: 195 },
+  categoryParentOption: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#E4F4EA",
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 5,
+  },
+  categoryParentText: { color: "#287B5B", fontSize: 12, fontWeight: "800" },
+  categoryParentHint: { color: "#6B9B80", fontSize: 9 },
+  categoryChildOption: {
+    borderBottomWidth: 1,
+    borderBottomColor: "#F0F4F0",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  categoryChildText: { color: "#34453E", fontSize: 11, textAlign: "right" },
+  categorySuggestionHint: {
+    color: "#87938C",
+    fontSize: 10,
+    textAlign: "right",
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  categoryPickerRow: { flexDirection: "row-reverse", gap: 7, paddingBottom: 4 },
+  categoryChip: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  categoryChipActive: { borderColor: "#287B5B", backgroundColor: "#E1F2E8" },
+  categoryChipText: { color: "#637168", fontSize: 11, fontWeight: "600" },
+  categoryChipTextActive: { color: "#287B5B", fontWeight: "800" },
+  pickerRow: { flexDirection: "row-reverse", gap: 8, paddingBottom: 2 },
+  pickerChip: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  pickerChipActive: { borderColor: "#287B5B", backgroundColor: "#E1F2E8" },
+  pickerChipText: { color: "#637168", fontSize: 12, fontWeight: "600" },
+  pickerChipTextActive: { color: "#287B5B", fontWeight: "800" },
+  saveButton: {
+    backgroundColor: "#287B5B",
+    borderRadius: 15,
+    minHeight: 52,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 18,
+  },
+  saveButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  calculatorBackdrop: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(15, 30, 24, 0.48)",
+    padding: 22,
+  },
+  calculatorSheet: {
+    width: "100%",
+    backgroundColor: "#F8FAF8",
+    borderRadius: 22,
+    padding: 20,
+  },
+  calculatorTitle: {
+    color: "#14221F",
+    fontSize: 19,
+    fontWeight: "800",
+    textAlign: "right",
+  },
+  calculatorHint: {
+    color: "#7B8981",
+    fontSize: 11,
+    textAlign: "right",
+    lineHeight: 17,
+    marginTop: 6,
+  },
+  calculatorCurrencyRow: {
+    flexDirection: "row-reverse",
+    gap: 7,
+    paddingVertical: 12,
+  },
+  calculatorCurrencyChip: {
+    borderWidth: 1,
+    borderColor: "#DCE6DE",
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    backgroundColor: "#FFFFFF",
+  },
+  calculatorCurrencyChipActive: {
+    borderColor: "#287B5B",
+    backgroundColor: "#E1F2E8",
+  },
+  calculatorCurrencyText: { color: "#68766E", fontSize: 11, fontWeight: "700" },
+  calculatorCurrencyTextActive: { color: "#287B5B", fontWeight: "800" },
+  calculatorInput: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#DFE8E1",
+    borderRadius: 13,
+    color: "#173D32",
+    fontSize: 25,
+    fontWeight: "800",
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    marginTop: 15,
+  },
+  calculatorResult: {
+    color: "#287B5B",
+    fontSize: 16,
+    fontWeight: "800",
+    textAlign: "center",
+    marginVertical: 16,
+  },
+  calculatorActions: { flexDirection: "row-reverse", gap: 9 },
+  calculatorCancel: {
+    flex: 1,
+    minHeight: 45,
+    borderRadius: 13,
+    backgroundColor: "#EFF3F0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calculatorCancelText: { color: "#68766E", fontSize: 13, fontWeight: "800" },
+  calculatorUse: {
+    flex: 1.5,
+    minHeight: 45,
+    borderRadius: 13,
+    backgroundColor: "#287B5B",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calculatorUseText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  receiptPreview: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    padding: 19,
+    shadowColor: "#14221F",
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  receiptLogo: {
+    width: 35,
+    height: 35,
+    borderRadius: 11,
+    backgroundColor: "#287B5B",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+  },
+  receiptBrand: {
+    color: "#173D32",
+    fontSize: 15,
+    fontWeight: "800",
+    textAlign: "center",
+    marginTop: 7,
+  },
+  receiptKind: {
+    color: "#819087",
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 4,
+  },
+  receiptAmount: {
+    color: "#14221F",
+    fontSize: 28,
+    fontWeight: "800",
+    textAlign: "center",
+    marginTop: 12,
+  },
+  receiptLine: { height: 1, backgroundColor: "#EDF1EE", marginVertical: 14 },
+  receiptLineRow: {
+    flexDirection: "row-reverse",
+    justifyContent: "space-between",
+    marginVertical: 5,
+    gap: 12,
+  },
+  receiptLineLabel: { color: "#86928B", fontSize: 11 },
+  receiptLineValue: {
+    color: "#33443B",
+    fontSize: 12,
+    fontWeight: "700",
+    flex: 1,
+    textAlign: "left",
+  },
+  receiptActions: { flexDirection: "row-reverse", gap: 10, marginTop: 14 },
+  shareButton: {
+    flex: 1,
+    minHeight: 48,
+    backgroundColor: "#E4F4EA",
+    borderRadius: 14,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  shareButtonText: { color: "#287B5B", fontSize: 12, fontWeight: "800" },
+  editActions: { flexDirection: "row-reverse", gap: 10, marginTop: 10 },
+  editButton: {
+    flex: 1,
+    minHeight: 45,
+    borderWidth: 1,
+    borderColor: "#D8E2F2",
+    backgroundColor: "#F0F5FD",
+    borderRadius: 14,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  editButtonText: { color: "#4D6FAE", fontSize: 12, fontWeight: "800" },
+  deleteButton: {
+    flex: 1,
+    minHeight: 45,
+    borderWidth: 1,
+    borderColor: "#F3D9D5",
+    backgroundColor: "#FFF5F3",
+    borderRadius: 14,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  deleteButtonText: { color: "#C95F52", fontSize: 12, fontWeight: "800" },
+  whatsappButton: {
+    minHeight: 50,
+    borderRadius: 14,
+    backgroundColor: "#1F9D60",
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 10,
+  },
+  smsButton: {
+    minHeight: 50,
+    borderRadius: 14,
+    backgroundColor: "#4D6FAE",
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  whatsappText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+});
