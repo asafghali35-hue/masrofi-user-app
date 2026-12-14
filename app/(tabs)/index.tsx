@@ -6,29 +6,24 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Location from "expo-location";
 import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  useAudioRecorder,
+} from "expo-audio";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
   Alert,
   KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
   Pressable,
-  RecordingPresets,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
   View,
-  requestRecordingPermissionsAsync,
-  useAudioRecorder,
-  useEffect,
-  useMemo,
-  useRef,
-  useState } from "react";
-import {
-  Alert,
-  } from "expo-audio";
-import { useCallback,
 } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect, useRouter } from "expo-router";

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Alert,
   Modal,
@@ -7,10 +8,6 @@ import {
   Text,
   TextInput,
   View,
-  useEffect,
-  useState } from "react";
-import {
-  Alert,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
