@@ -1412,6 +1412,23 @@ export default function SettingsScreen() {
           </View>
         </View>
       </Modal>
+      <Modal visible={Boolean(deleteTarget)} transparent animationType="fade" onRequestClose={() => setDeleteTarget(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: "#FFF", borderRadius: 20, padding: 18 }}>
+            <Text style={{ fontSize: 17, fontWeight: "800", textAlign: "right", marginBottom: 8 }}>حذف الصندوق: {deleteTarget?.name}</Text>
+            <Text style={{ textAlign: "right", color: "#4E6359", marginBottom: 10 }}>اكتب ملاحظة توضح سبب تصفير وحذف هذا الصندوق:</Text>
+            <TextInput value={deleteReason} onChangeText={setDeleteReason} placeholder="سبب الحذف..." textAlign="right" multiline style={[styles.input, { minHeight: 80 }]} />
+            <View style={{ flexDirection: "row-reverse", gap: 10, marginTop: 12 }}>
+              <Pressable onPress={confirmDeleteAccount} style={{ flex: 1, backgroundColor: "#C93B3B", padding: 12, borderRadius: 12, alignItems: "center" }}>
+                <Text style={{ color: "#FFF", fontWeight: "800" }}>تأكيد الحذف</Text>
+              </Pressable>
+              <Pressable onPress={() => setDeleteTarget(null)} style={{ flex: 1, backgroundColor: "#EEF4F1", padding: 12, borderRadius: 12, alignItems: "center" }}>
+                <Text style={{ fontWeight: "800" }}>إلغاء</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
@@ -1481,10 +1498,12 @@ function AccountManagementRow({
   account,
   onReset,
   onCorrect,
+  onDelete,
 }: {
   account: SavedAccount;
   onReset: () => void;
   onCorrect: () => void;
+  onDelete?: () => void;
 }) {
   return (
     <View style={styles.accountManagementRow}>
