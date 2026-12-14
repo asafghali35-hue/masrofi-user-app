@@ -4,8 +4,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
-import { Share   Modal,
-} from "react-native";
+import { Share } from "react-native";
 import {
   Alert,
   Image,
