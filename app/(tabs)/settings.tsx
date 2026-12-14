@@ -148,6 +148,9 @@ export default function SettingsScreen() {
   const [newCategoryParent, setNewCategoryParent] = useState("");
   const [newAccountName, setNewAccountName] = useState("");
   const [newAccountBalance, setNewAccountBalance] = useState("0");
+  const [newAccountCurrency, setNewAccountCurrency] = useState("USD");
+  const [deleteTarget, setDeleteTarget] = useState<SavedAccount | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [syncWorkspace, setSyncWorkspace] = useState<SyncWorkspace | null>(
     null,
   );
