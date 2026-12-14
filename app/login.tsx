@@ -22,8 +22,27 @@ import {
 
 type Mode = "login" | "register" | "plans" | "code" | "device" | "reset";
 
+
+const ARAB = ["لبنان","سوريا","الأردن","فلسطين","العراق","مصر","السعودية","الإمارات","الكويت","قطر","البحرين","عُمان","اليمن","ليبيا","تونس","الجزائر","المغرب","موريتانيا","السودان","الصومال","جيبوتي","جزر القمر"];
+const ALL_COUNTRIES = (() => {
+  try {
+    const dn = new Intl.DisplayNames(["ar"], { type: "region" });
+    const list = [];
+    for (let i = 65; i <= 90; i++) {
+      for (let j = 65; j <= 90; j++) {
+        const code = String.fromCharCode(i, j);
+        const name = dn.of(code);
+        if (name && name !== code && !/\d/.test(name)) list.push(name);
+      }
+    }
+    return Array.from(new Set([...ARAB, ...list.sort((a, b) => a.localeCompare(b, "ar"))]));
+  } catch { return ARAB; }
+})();
+
 export default function LoginScreen() {
   const router = useRouter();
+  const [showCountryPicker, setShowCountryPicker] = useState(false);
+  const [countrySearch, setCountrySearch] = useState("");
   const [mode, setMode] = useState<Mode>("login");
   const [busy, setBusy] = useState(false);
   const [username, setUsername] = useState("");
@@ -335,12 +354,31 @@ export default function LoginScreen() {
               />
             )}
           </View>
-          <Field
-            label="البلد"
-            value={form.country}
-            onChangeText={(v: string) => update("country", v)}
-            placeholder="البلد"
-          />
+          <View style={{ marginBottom: 10 }}>
+      <Text style={{ color: "#1A2E25", fontWeight: "700", textAlign: "right", marginBottom: 6 }}>البلد</Text>
+      <Pressable onPress={() => setShowCountryPicker(true)} style={{ backgroundColor: "#F6FAF8", borderWidth: 1, borderColor: "#D6E5DD", borderRadius: 12, padding: 13, flexDirection: "row-reverse", justifyContent: "space-between" }}>
+        <Text style={{ color: form.country ? "#132A20" : "#8FA399", fontWeight: "700" }}>{form.country || "اختر البلد"}</Text>
+        <Text style={{ color: "#1F7A54" }}>▼</Text>
+      </Pressable>
+    </View>
+    <Modal visible={showCountryPicker} transparent animationType="slide">
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
+        <View style={{ backgroundColor: "#FFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "80%", padding: 16 }}>
+          <Text style={{ fontSize: 17, fontWeight: "800", textAlign: "right", marginBottom: 10 }}>اختر البلد</Text>
+          <TextInput value={countrySearch} onChangeText={setCountrySearch} placeholder="ابحث عن الدولة..." textAlign="right" style={{ backgroundColor: "#F3F7F5", borderRadius: 12, padding: 11, marginBottom: 10 }} />
+          <ScrollView keyboardShouldPersistTaps="handled">
+            {ALL_COUNTRIES.filter((c) => c.includes(countrySearch.trim())).map((c) => (
+              <Pressable key={c} onPress={() => { update("country", c); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
+                <Text style={{ textAlign: "right", fontSize: 15, fontWeight: "700" }}>{c}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Pressable onPress={() => setShowCountryPicker(false)} style={{ marginTop: 10, backgroundColor: "#E8F0EC", padding: 12, borderRadius: 12, alignItems: "center" }}>
+            <Text style={{ fontWeight: "800" }}>إغلاق</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
           <Field
             label="رقم الهاتف"
             value={form.phone}

@@ -597,6 +597,14 @@ export default function HomeScreen() {
     }
     const displayRate = exchangeRates[currency] ?? exchangeRate;
     const numericAmount = enteredAmount * (displayRate || 1);
+    if (modal === "transfer") {
+      const sourceAcc = accounts.find((a) => a.id === accountId);
+      const available = Number(sourceAcc?.balance ?? 0);
+      if (numericAmount > available) {
+        Alert.alert("الرصيد غير كافٍ", `لا يمكن تحويل مبلغ أكبر من الرصيد المتوفر في الحساب (${formatMoney(available, currency, displayRate)}).`);
+        return;
+      }
+    }
     if (modal === "transfer" && accountId === toAccountId) {
       Alert.alert("اختيار غير صحيح", "اختر حسابًا مختلفًا للتحويل.");
       return;
@@ -1269,7 +1277,7 @@ function QuickAction({
   );
 }
 
-function SectionHeader({ title, action }: { title: string; action: string }) {
+function SectionHeader({ title, action, onPressAction }: { title: string; action: string; onPressAction?: () => void }) {
   return (
     <View style={styles.sectionHeader}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -1572,6 +1580,7 @@ function TransactionModal({
       >
         <View style={styles.formSheet}>
           <View style={styles.sheetHandle} />
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 85 }}>
           <View style={styles.receiptHeader}>
             <Text style={styles.sheetTitle}>{heading}</Text>
             <Pressable onPress={onClose}>
@@ -1623,7 +1632,11 @@ function TransactionModal({
             {quickDescriptions.map((item) => (
               <Pressable
                 key={item}
-                onPress={() => setTitle(item)}
+                onPress={() => {
+                  setTitle(item);
+                  const matched = transactions.find((tx) => tx.title && tx.title.trim() === item.trim() && tx.category);
+                  if (matched && matched.category) setCategory(matched.category);
+                }}
                 style={[
                   styles.quickDescriptionChip,
                   title === item && styles.quickDescriptionChipActive,
@@ -1807,6 +1820,7 @@ function TransactionModal({
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
           </Pressable>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
       <Modal
