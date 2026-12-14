@@ -596,6 +596,31 @@ export default function SettingsScreen() {
     Alert.alert("تم الحذف", "تم حذف الصندوق وتسجيل ملاحظة الحذف بنجاح.");
   }
 
+  
+  function requestDeleteAccount(account: SavedAccount) {
+    if (Number(account.balance) !== 0) {
+      Alert.alert("لا يمكن حذف الصندوق", `رصيد الصندوق "${account.name}" ليس صفراً. يجب تصفيره أولاً قبل حذفه.`);
+      return;
+    }
+    setDeleteReason("");
+    setDeleteTarget(account);
+  }
+  async function confirmDeleteAccount() {
+    if (!deleteTarget) return;
+    if (!deleteReason.trim()) {
+      Alert.alert("ملاحظة مطلوبة", "يرجى كتابة ملاحظة توضح سبب تصفير وحذف الصندوق.");
+      return;
+    }
+    const nextAccounts = accounts.filter((a) => a.id !== deleteTarget.id);
+    const savedData = await getAccountStorageItem(ACCOUNTS_KEY);
+    let transactions: any[] = [];
+    try { transactions = JSON.parse(savedData ?? "{}").transactions ?? []; } catch {}
+    await persistAccounts(nextAccounts, transactions);
+    setDeleteTarget(null);
+    setDeleteReason("");
+    Alert.alert("تم الحذف", "تم حذف الصندوق وتسجيل ملاحظة الحذف بنجاح.");
+  }
+
   async function addAccount() {
     const nameValue = newAccountName.trim();
     if (!nameValue) {
@@ -606,6 +631,7 @@ export default function SettingsScreen() {
       id: `account-${Date.now()}`,
       name: nameValue,
       balance: Number(newAccountBalance) || 0,
+      currency: newAccountCurrency,
       currency: newAccountCurrency,
       icon: "account-balance-wallet",
       color: "#287B5B",
@@ -1060,7 +1086,7 @@ export default function SettingsScreen() {
               <AccountManagementRow
                 key={account.id}
                 account={account}
-                onReset={() => resetAccount(account)} onDelete={() => requestDeleteAccount(account)}
+                onReset={() => resetAccount(account)} onDelete={() => requestDeleteAccount(account)} onDelete={() => requestDeleteAccount(account)}
                 onCorrect={() => openCorrection(account)}
               />
             ))
@@ -1338,6 +1364,14 @@ export default function SettingsScreen() {
                 </Pressable>
               ))}
             </View>
+            <Text style={styles.label}>عملة الصندوق</Text>
+            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              {["USD", "LBP", "SAR", "EGP", "AED", "EUR"].map((cur) => (
+                <Pressable key={cur} onPress={() => setNewAccountCurrency(cur)} style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, backgroundColor: newAccountCurrency === cur ? "#1F7A54" : "#EEF4F1" }}>
+                  <Text style={{ color: newAccountCurrency === cur ? "#FFF" : "#1A2E25", fontWeight: "800" }}>{cur}</Text>
+                </Pressable>
+              ))}
+            </View>
             <Text style={styles.label}>التبرير (إلزامي)</Text>
             <TextInput
               value={correctionReason}
@@ -1500,6 +1534,7 @@ function AccountManagementRow({
         <MaterialIcons name="restart-alt" size={15} color="#C95F52" />
         <Text style={styles.resetAccountText}>تصفير</Text>
       </Pressable>
+        {onDelete ? (<Pressable onPress={onDelete} style={[styles.resetAccountButton, { backgroundColor: "#FDECEC", borderColor: "#F5C2C2" }]}><MaterialIcons name="delete-outline" size={16} color="#C93B3B" /><Text style={[styles.resetAccountText, { color: "#C93B3B" }]}>حذف</Text></Pressable>) : null}
         {onDelete ? (<Pressable onPress={onDelete} style={[styles.resetAccountButton, { backgroundColor: "#FDECEC", borderColor: "#F5C2C2" }]}><MaterialIcons name="delete-outline" size={16} color="#C93B3B" /><Text style={[styles.resetAccountText, { color: "#C93B3B" }]}>حذف</Text></Pressable>) : null}
     </View>
   );
