@@ -27,6 +27,7 @@ jobs:
       - name: Build Release APK
         run: |
           cd android
+          sed -i "/foojay-resolver/d" settings.gradle
           chmod +x gradlew
           ./gradlew assembleRelease
       - name: Upload APK
