@@ -1530,7 +1530,7 @@ function TransactionModal({
         .slice(0, 12)
     : categorySuggestions.slice(0, 12);
   const mergedCategoryGroups: Record<string, string[]> = { ...categoryGroups };
-  for (const [k, v] of Object.entries(customCategoryGroups)) {
+  for (const [k, v] of Object.entries(modalCustomGroups)) {
     mergedCategoryGroups[k] = Array.from(new Set([...(mergedCategoryGroups[k] || []), ...v]));
   }
   const groupedCategoryOptions = Object.entries(mergedCategoryGroups)
