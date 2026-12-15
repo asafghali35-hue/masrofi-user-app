@@ -341,64 +341,6 @@ export default function HomeScreen() {
   }, []);
 
   
-  const loadSavedCategories = useCallback(() => {
-    Promise.all([
-      getAccountStorageItem(CATEGORY_GROUPS_STORAGE_KEY),
-      AsyncStorage.getItem(CATEGORY_GROUPS_STORAGE_KEY),
-      getAccountStorageItem(CATEGORY_STORAGE_KEY),
-      AsyncStorage.getItem(CATEGORY_STORAGE_KEY),
-    ]).then(([accGroups, globalGroups, accCats, globalCats]) => {
-      const mergedGroups: Record<string, string[]> = {};
-      for (const raw of [globalGroups, accGroups]) {
-        if (!raw) continue;
-        try {
-          const p = JSON.parse(raw);
-          if (p && typeof p === "object" && !Array.isArray(p)) {
-            for (const [k, v] of Object.entries(p)) {
-              const main = canonicalCategory(String(k || "").trim());
-              if (!main) continue;
-              const subs = Array.isArray(v) ? v.map((s) => canonicalCategory(String(s || "").trim())).filter(Boolean) : [];
-              mergedGroups[main] = Array.from(new Set([...(mergedGroups[main] || []), ...subs]));
-            }
-          }
-        } catch {}
-      }
-      if (Object.keys(mergedGroups).length > 0) {
-        setCustomCategoryGroups(mergedGroups);
-        setCategoryGroups((prev) => {
-          const next = { ...prev };
-          for (const [k, v] of Object.entries(mergedGroups)) {
-            next[k] = Array.from(new Set([...(next[k] || []), ...v]));
-          }
-          return next;
-        });
-      }
-      const flat: string[] = [];
-      for (const raw of [globalCats, accCats]) {
-        if (!raw) continue;
-        try {
-          const p = JSON.parse(raw);
-          if (Array.isArray(p)) {
-            flat.push(...p.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map(canonicalCategory));
-          }
-        } catch {}
-      }
-      for (const [k, v] of Object.entries(mergedGroups)) {
-        flat.push(k, ...v);
-      }
-      if (flat.length > 0) setCustomCategories(uniqueCategories(flat));
-    });
-  }, []);
-
-  useEffect(() => {
-    loadSavedCategories();
-  }, [loadSavedCategories]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadSavedCategories();
-    }, [loadSavedCategories]),
-  );
 
   const applyPulledPayload = useCallback(
     async (
@@ -1530,6 +1472,44 @@ function TransactionModal({
   const [recording, setRecording] = useState(false);
   const [calculatorVisible, setCalculatorVisible] = useState(false);
   const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
+  const [modalCustomGroups, setModalCustomGroups] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    Promise.all([
+      getAccountStorageItem(CATEGORY_GROUPS_STORAGE_KEY),
+      AsyncStorage.getItem(CATEGORY_GROUPS_STORAGE_KEY),
+      getAccountStorageItem(CATEGORY_STORAGE_KEY),
+      AsyncStorage.getItem(CATEGORY_STORAGE_KEY),
+    ]).then(([accG, globG, accC, globC]) => {
+      const merged: Record<string, string[]> = {};
+      for (const raw of [globG, accG]) {
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (p && typeof p === "object" && !Array.isArray(p)) {
+            for (const [k, v] of Object.entries(p)) {
+              const main = canonicalCategory(String(k || "").trim());
+              if (!main) continue;
+              const subs = Array.isArray(v) ? v.map((s) => canonicalCategory(String(s || "").trim())).filter(Boolean) : [];
+              merged[main] = Array.from(new Set([...(merged[main] || []), ...subs]));
+            }
+          }
+        } catch {}
+      }
+      for (const raw of [globC, accC]) {
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (Array.isArray(p)) {
+            for (const item of p) {
+              const name = canonicalCategory(String(item || "").trim());
+              if (name && !merged[name]) merged[name] = [];
+            }
+          }
+        } catch {}
+      }
+      setModalCustomGroups(merged);
+    });
+  }, []);
   const [calculatorValue, setCalculatorValue] = useState(amount || "");
   const [inputCurrency, setInputCurrency] = useState(displayCurrency);
   const [locationEnabled, setLocationEnabled] = useState(false);
