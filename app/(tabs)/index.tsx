@@ -263,6 +263,7 @@ export default function HomeScreen() {
   const [categoryGroups, setCategoryGroups] =
     useState<Record<string, string[]>>(CATEGORY_GROUPS);
   const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [customCategoryGroups, setCustomCategoryGroups] = useState<Record<string, string[]>>({});
   const [accountId, setAccountId] = useState("card");
   const [toAccountId, setToAccountId] = useState("wallet");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -338,6 +339,42 @@ export default function HomeScreen() {
       }
     });
   }, []);
+
+  
+  const loadSavedCategories = useCallback(() => {
+    getAccountStorageItem(CATEGORY_STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setCustomCategories(uniqueCategories(parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map(canonicalCategory)));
+        } else if (parsed && typeof parsed === "object") {
+          const groups: Record<string, string[]> = {};
+          const flat: string[] = [];
+          for (const [k, v] of Object.entries(parsed)) {
+            const main = canonicalCategory(String(k || "").trim());
+            if (!main) continue;
+            flat.push(main);
+            const subs = Array.isArray(v) ? v.map((s) => canonicalCategory(String(s || "").trim())).filter(Boolean) : [];
+            groups[main] = subs;
+            flat.push(...subs);
+          }
+          setCustomCategoryGroups(groups);
+          setCustomCategories(uniqueCategories(flat));
+        }
+      } catch {}
+    });
+  }, []);
+
+  useEffect(() => {
+    loadSavedCategories();
+  }, [loadSavedCategories]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadSavedCategories();
+    }, [loadSavedCategories]),
+  );
 
   const applyPulledPayload = useCallback(
     async (
@@ -1488,7 +1525,11 @@ function TransactionModal({
         )
         .slice(0, 12)
     : categorySuggestions.slice(0, 12);
-  const groupedCategoryOptions = Object.entries(categoryGroups)
+  const mergedCategoryGroups: Record<string, string[]> = { ...categoryGroups };
+  for (const [k, v] of Object.entries(customCategoryGroups)) {
+    mergedCategoryGroups[k] = Array.from(new Set([...(mergedCategoryGroups[k] || []), ...v]));
+  }
+  const groupedCategoryOptions = Object.entries(mergedCategoryGroups)
     .map(([parent, children]) => ({
       parent,
       children: children.filter(
@@ -1748,7 +1789,7 @@ function TransactionModal({
           )}
           <TextInput
             value={category}
-            onChangeText={setCategory}
+            onChangeText={(txt) => { setCategory(txt); if (txt.trim().length > 0) setCategoryMenuVisible(true); }}
             placeholder="أو اكتب تصنيفًا جديدًا"
             placeholderTextColor="#A7B1AA"
             style={styles.textInput}
