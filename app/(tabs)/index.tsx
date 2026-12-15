@@ -342,27 +342,51 @@ export default function HomeScreen() {
 
   
   const loadSavedCategories = useCallback(() => {
-    getAccountStorageItem(CATEGORY_STORAGE_KEY).then((saved) => {
-      if (!saved) return;
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setCustomCategories(uniqueCategories(parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map(canonicalCategory)));
-        } else if (parsed && typeof parsed === "object") {
-          const groups: Record<string, string[]> = {};
-          const flat: string[] = [];
-          for (const [k, v] of Object.entries(parsed)) {
-            const main = canonicalCategory(String(k || "").trim());
-            if (!main) continue;
-            flat.push(main);
-            const subs = Array.isArray(v) ? v.map((s) => canonicalCategory(String(s || "").trim())).filter(Boolean) : [];
-            groups[main] = subs;
-            flat.push(...subs);
+    Promise.all([
+      getAccountStorageItem(CATEGORY_GROUPS_STORAGE_KEY),
+      AsyncStorage.getItem(CATEGORY_GROUPS_STORAGE_KEY),
+      getAccountStorageItem(CATEGORY_STORAGE_KEY),
+      AsyncStorage.getItem(CATEGORY_STORAGE_KEY),
+    ]).then(([accGroups, globalGroups, accCats, globalCats]) => {
+      const mergedGroups: Record<string, string[]> = {};
+      for (const raw of [globalGroups, accGroups]) {
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (p && typeof p === "object" && !Array.isArray(p)) {
+            for (const [k, v] of Object.entries(p)) {
+              const main = canonicalCategory(String(k || "").trim());
+              if (!main) continue;
+              const subs = Array.isArray(v) ? v.map((s) => canonicalCategory(String(s || "").trim())).filter(Boolean) : [];
+              mergedGroups[main] = Array.from(new Set([...(mergedGroups[main] || []), ...subs]));
+            }
           }
-          setCustomCategoryGroups(groups);
-          setCustomCategories(uniqueCategories(flat));
-        }
-      } catch {}
+        } catch {}
+      }
+      if (Object.keys(mergedGroups).length > 0) {
+        setCustomCategoryGroups(mergedGroups);
+        setCategoryGroups((prev) => {
+          const next = { ...prev };
+          for (const [k, v] of Object.entries(mergedGroups)) {
+            next[k] = Array.from(new Set([...(next[k] || []), ...v]));
+          }
+          return next;
+        });
+      }
+      const flat: string[] = [];
+      for (const raw of [globalCats, accCats]) {
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (Array.isArray(p)) {
+            flat.push(...p.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map(canonicalCategory));
+          }
+        } catch {}
+      }
+      for (const [k, v] of Object.entries(mergedGroups)) {
+        flat.push(k, ...v);
+      }
+      if (flat.length > 0) setCustomCategories(uniqueCategories(flat));
     });
   }, []);
 
@@ -1525,7 +1549,7 @@ function TransactionModal({
         )
         .slice(0, 12)
     : categorySuggestions.slice(0, 12);
-  const mergedCategoryGroups: Record<string, string[]> = { ...CATEGORY_GROUPS };
+  const mergedCategoryGroups: Record<string, string[]> = { ...categoryGroups };
   for (const [k, v] of Object.entries(customCategoryGroups)) {
     mergedCategoryGroups[k] = Array.from(new Set([...(mergedCategoryGroups[k] || []), ...v]));
   }
