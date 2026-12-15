@@ -1529,8 +1529,8 @@ function TransactionModal({
         )
         .slice(0, 12)
     : categorySuggestions.slice(0, 12);
-  const mergedCategoryGroups: Record<string, string[]> = { ...categoryGroups };
-  for (const [k, v] of Object.entries(modalCustomGroups)) {
+  const mergedCategoryGroups: Record<string, string[]> = { ...modalCustomGroups };
+  for (const [k, v] of Object.entries(categoryGroups)) {
     mergedCategoryGroups[k] = Array.from(new Set([...(mergedCategoryGroups[k] || []), ...v]));
   }
   const groupedCategoryOptions = Object.entries(mergedCategoryGroups)
@@ -1713,6 +1713,31 @@ function TransactionModal({
             />
           )}
           <Text style={styles.inputLabel}>التصنيف والتفاصيل *</Text>
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", marginBottom: 8 }}>
+            <TextInput
+              value={category}
+              onChangeText={(txt) => {
+                setCategory(txt);
+                setCategoryMenuVisible(true);
+              }}
+              onFocus={() => setCategoryMenuVisible(true)}
+              placeholder="اكتب اسم التصنيف للبحث المباشر..."
+              placeholderTextColor="#8B9A8E"
+              style={[styles.input, { flex: 1, marginBottom: 0 }]}
+              textAlign="right"
+            />
+            {category.trim().length > 0 && (
+              <Pressable
+                onPress={() => {
+                  setCategory("");
+                  setCategoryMenuVisible(true);
+                }}
+                style={{ paddingHorizontal: 10, paddingVertical: 8 }}
+              >
+                <Text style={{ color: "#C62828", fontWeight: "700", fontSize: 16 }}>✕</Text>
+              </Pressable>
+            )}
+          </View>
           <Pressable
             style={[
               styles.categorySelect,
