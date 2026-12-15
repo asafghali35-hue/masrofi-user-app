@@ -103,5 +103,8 @@
       "esbuild",
       "unrs-resolver"
     ]
+  },
+  "overrides": {
+    "@babel/helpers": "7.26.0"
   }
 }
