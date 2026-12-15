@@ -260,6 +260,15 @@ export default function HomeScreen() {
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [category, setCategory] = useState("أخرى");
+  const [p2pModalOpen, setP2pModalOpen] = useState(false);
+  const [p2pAccountId, setP2pAccountId] = useState("");
+  const [p2pToUser, setP2pToUser] = useState("");
+  const [p2pVerifiedName, setP2pVerifiedName] = useState("");
+  const [p2pAmount, setP2pAmount] = useState("");
+  const [p2pNote, setP2pNote] = useState("");
+  const [p2pBusy, setP2pBusy] = useState(false);
+  const [incomingTransfers, setIncomingTransfers] = useState<any[]>([]);
+  const [receiveTargetAccountId, setReceiveTargetAccountId] = useState("");
   const [categoryGroups, setCategoryGroups] =
     useState<Record<string, string[]>>(CATEGORY_GROUPS);
   const [customCategories, setCustomCategories] = useState<string[]>([]);
@@ -794,6 +803,124 @@ export default function HomeScreen() {
     }
   }
 
+  async function callP2PServer(procedure: string, payload: Record<string, any>) {
+    const ws = await getSyncWorkspace();
+    const base = (ws?.apiBaseUrl || "https://onrender.com").replace(/\/$/, "");
+    const res = await fetch(`${base}/api/trpc/${procedure}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ json: payload }),
+    });
+    const data = await res.json();
+    return { result: data?.result?.data?.json ?? data?.result?.data ?? data, ws };
+  }
+
+  async function lookupRecipient() {
+    const q = p2pToUser.trim();
+    if (!q) return Alert.alert("تنبيه", "أدخل اسم المستخدم المستلم أولاً");
+    try {
+      setP2pBusy(true);
+      const { result } = await callP2PServer("transfer.lookupUser", { username: q });
+      if (result?.ok && result?.user) {
+        setP2pVerifiedName(result.user.fullName || result.user.username);
+      } else {
+        setP2pVerifiedName("");
+        Alert.alert("غير موجود", result?.error || "المستخدم غير موجود");
+      }
+    } catch {
+      Alert.alert("خطأ اتصال", "تعذر التحقق من المستلم");
+    } finally {
+      setP2pBusy(false);
+    }
+  }
+
+  async function submitP2PTransfer() {
+    const num = Number(p2pAmount);
+    const toQ = p2pToUser.trim();
+    const srcAcc = accounts.find((a) => a.id === p2pAccountId) || accounts[0];
+    if (!srcAcc || !toQ || !(num > 0)) return Alert.alert("تنبيه", "يرجى إكمال جميع الحقول بشكل صحيح");
+    if (srcAcc.balance < num) return Alert.alert("رصيد غير كافٍ", `رصيد ${srcAcc.name} هو ${srcAcc.balance}`);
+    try {
+      setP2pBusy(true);
+      const ws = await getSyncWorkspace();
+      if (!ws?.username) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
+      const currency = srcAcc.id.toLowerCase().includes("lbp") ? "LBP" : "USD";
+      const { result } = await callP2PServer("transfer.send", {
+        fromUsername: ws.username, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
+      });
+      if (!result?.ok || !result?.transfer) return Alert.alert("تعذر الإرسال", result?.error || "حدث خطأ");
+      const tx = result.transfer;
+      setAccounts((prev) => prev.map((a) => (a.id === srcAcc.id ? { ...a, balance: Number((a.balance - num).toFixed(2)) } : a)));
+      setTransactions((prev) => [{
+        id: tx.id, type: "expense", title: `حوالة صادرة إلى ${tx.toFullName || tx.toUsername}`,
+        amount: num, accountId: srcAcc.id, category: "تحويل لمستخدم",
+        details: `رقم الحوالة: ${tx.id} — بانتظار تأكيد المستلم`, date: new Date().toISOString(),
+      } as any, ...prev]);
+      setP2pModalOpen(false);
+      Alert.alert("تم إرسال الحوالة ✓", `أُرسلت ${num} ${currency} إلى ${tx.toFullName || tx.toUsername}`);
+    } catch {
+      Alert.alert("خطأ", "تعذر إرسال الحوالة");
+    } finally {
+      setP2pBusy(false);
+    }
+  }
+
+  async function confirmIncomingTransfer(tx: any) {
+    try {
+      setP2pBusy(true);
+      const ws = await getSyncWorkspace();
+      const { result } = await callP2PServer("transfer.confirmReceipt", { transferId: tx.id, username: ws?.username || "" });
+      if (!result?.ok) return Alert.alert("تنبيه", result?.error || "تعذر تأكيد الاستلام");
+      const isLbp = String(tx.currency || "").toUpperCase() === "LBP";
+      const targetAcc = accounts.find((a) => a.id === receiveTargetAccountId) || accounts.find((a) => (isLbp ? a.id.toLowerCase().includes("lbp") : !a.id.toLowerCase().includes("lbp"))) || accounts[0];
+      if (targetAcc && !result?.alreadyConfirmed) {
+        setAccounts((prev) => prev.map((a) => (a.id === targetAcc.id ? { ...a, balance: Number((a.balance + Number(tx.amount)).toFixed(2)) } : a)));
+        setTransactions((prev) => [{
+          id: tx.id + "-IN", type: "income", title: `حوالة واردة من ${tx.fromFullName || tx.fromUsername}`,
+          amount: Number(tx.amount), accountId: targetAcc.id, category: "حوالة مستلمة",
+          details: `رقم الحوالة: ${tx.id} — مؤكدة الاستلام`, date: new Date().toISOString(),
+        } as any, ...prev]);
+      }
+      setIncomingTransfers((prev) => prev.filter((item) => item.id !== tx.id));
+      Alert.alert("تم تأكيد الاستلام ✓", `أُودعت ${tx.amount} ${tx.currency} في ${targetAcc?.name || ""} وأُرسل إشعار للمرسل.`);
+    } catch {
+      Alert.alert("خطأ", "تعذر تأكيد الاستلام");
+    } finally {
+      setP2pBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function pollP2P() {
+      try {
+        const ws = await getSyncWorkspace();
+        if (!ws?.username) return;
+        const { result } = await callP2PServer("transfer.pollNotifications", { username: ws.username });
+        if (!active || !result?.ok) return;
+        if (Array.isArray(result.incoming) && result.incoming.length > 0) {
+          setIncomingTransfers((prev) => {
+            const ids = new Set(prev.map((x) => x.id));
+            const fresh = result.incoming.filter((x: any) => !ids.has(x.id));
+            for (const f of fresh) {
+              notifyRemoteTransaction({ id: f.id, title: `حوالة واردة (${f.amount} ${f.currency})`, body: `من ${f.fromFullName || f.fromUsername}` } as any).catch(() => {});
+            }
+            return fresh.length > 0 ? [...fresh, ...prev] : prev;
+          });
+        }
+        if (Array.isArray(result.receipts) && result.receipts.length > 0) {
+          for (const r of result.receipts) {
+            notifyRemoteTransaction({ id: r.id + "-ACK", title: `تم استلام حوالتك ✓`, body: `استلم ${r.toFullName || r.toUsername} الحوالة ${r.id}` } as any).catch(() => {});
+            Alert.alert("إشعار وصول حوالة ✓", `استلم ${r.toFullName || r.toUsername} حوالتك بقيمة ${r.amount} ${r.currency} بنجاح!`);
+          }
+        }
+      } catch {}
+    }
+    pollP2P();
+    const timer = setInterval(pollP2P, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
   async function shareToWhatsApp() {
     if (!selectedTransaction) return;
     const url = `whatsapp://send?text=${encodeURIComponent(receiptText(selectedTransaction))}`;
@@ -955,6 +1082,7 @@ export default function HomeScreen() {
             color="#4D6FAE"
             onPress={() => openTransaction("transfer")}
           />
+          <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
         </View>
 
         <SectionHeader title="حساباتك" action="إدارة الحسابات" />
@@ -1250,6 +1378,56 @@ export default function HomeScreen() {
         </View>
       </Modal>
     </ScreenContainer>
+      {incomingTransfers.length > 0 && (
+        <View style={{ position: "absolute", left: 16, right: 16, top: 70, zIndex: 999, backgroundColor: "#FFF", borderRadius: 16, padding: 16, borderWidth: 2, borderColor: "#0D7A5F", elevation: 10 }}>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>🔔 حوالة واردة ({incomingTransfers.length})</Text>
+          <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "right" }}>المُرسِل: {incomingTransfers[0].fromFullName || incomingTransfers[0].fromUsername}</Text>
+          <Text style={{ fontSize: 18, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginVertical: 4 }}>المبلغ: {incomingTransfers[0].amount} {incomingTransfers[0].currency}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+            {accounts.map((acc) => {
+              const sel = (receiveTargetAccountId || accounts[0]?.id) === acc.id;
+              return (
+                <Pressable key={acc.id} onPress={() => setReceiveTargetAccountId(acc.id)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, marginRight: 8, backgroundColor: sel ? "#0D7A5F" : "#EEF3F0" }}>
+                  <Text style={{ color: sel ? "#FFF" : "#14221F", fontWeight: "700" }}>{acc.name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Pressable disabled={p2pBusy} onPress={() => confirmIncomingTransfer(incomingTransfers[0])} style={{ backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
+            <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري التأكيد..." : "✓ تأكيد الاستلام وإيداع في صندوقي"}</Text>
+          </Pressable>
+        </View>
+      )}
+      {p2pModalOpen && (
+        <View style={{ position: "absolute", left: 16, right: 16, top: 75, zIndex: 998, backgroundColor: "#FFF", borderRadius: 18, padding: 18, borderWidth: 1.5, borderColor: "#0D7A5F", elevation: 12 }}>
+          <Text style={{ fontSize: 18, fontWeight: "800", textAlign: "right", marginBottom: 10 }}>تحويل مالي لمستخدم آخر</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+            {accounts.map((acc) => {
+              const sel = (p2pAccountId || accounts[0]?.id) === acc.id;
+              return (
+                <Pressable key={acc.id} onPress={() => setP2pAccountId(acc.id)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, marginRight: 8, backgroundColor: sel ? "#0D7A5F" : "#EEF3F0" }}>
+                  <Text style={{ color: sel ? "#FFF" : "#14221F", fontWeight: "700" }}>{acc.name} ({acc.balance})</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <TextInput value={p2pToUser} onChangeText={(t) => { setP2pToUser(t); setP2pVerifiedName(""); }} placeholder="اسم المستخدم المستلم" style={[styles.input, { flex: 1, marginBottom: 0 }]} textAlign="right" autoCapitalize="none" />
+            <Pressable onPress={lookupRecipient} style={{ backgroundColor: "#2B5B4E", paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10 }}>
+              <Text style={{ color: "#FFF", fontWeight: "700" }}>تحقق</Text>
+            </Pressable>
+          </View>
+          {p2pVerifiedName ? <Text style={{ color: "#0D7A5F", fontWeight: "800", textAlign: "right", marginBottom: 8 }}>✓ المستلم: {p2pVerifiedName}</Text> : null}
+          <TextInput value={p2pAmount} onChangeText={setP2pAmount} keyboardType="numeric" placeholder="المبلغ" style={styles.input} textAlign="right" />
+          <TextInput value={p2pNote} onChangeText={setP2pNote} placeholder="ملاحظة (اختياري)" style={styles.input} textAlign="right" />
+          <Pressable disabled={p2pBusy} onPress={submitP2PTransfer} style={{ backgroundColor: "#0D7A5F", paddingVertical: 13, borderRadius: 12, alignItems: "center", marginTop: 4 }}>
+            <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري الإرسال..." : "إرسال الحوالة الآن"}</Text>
+          </Pressable>
+          <Pressable onPress={() => setP2pModalOpen(false)} style={{ paddingVertical: 10, alignItems: "center" }}>
+            <Text style={{ color: "#C62828", fontWeight: "700" }}>إلغاء</Text>
+          </Pressable>
+        </View>
+      )}
   );
 }
 
