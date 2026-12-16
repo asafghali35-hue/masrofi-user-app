@@ -857,7 +857,7 @@ export default function HomeScreen() {
         details: `رقم الحوالة: ${tx.id} — بانتظار تأكيد المستلم`, date: new Date().toISOString(),
       } as any, ...prev]);
       setP2pModalOpen(false);
-      Alert.alert("تم إرسال الحوالة ✓", `أُرسلت ${num} ${currency} إلى ${tx.toFullName || tx.toUsername}`);
+      Alert.alert("تم إرسال الحوالة ", `أُرسلت ${num} ${currency} إلى ${tx.toFullName || tx.toUsername}`);
     } catch {
       Alert.alert("خطأ", "تعذر إرسال الحوالة");
     } finally {
@@ -882,7 +882,7 @@ export default function HomeScreen() {
         } as any, ...prev]);
       }
       setIncomingTransfers((prev) => prev.filter((item) => item.id !== tx.id));
-      Alert.alert("تم تأكيد الاستلام ✓", `أُودعت ${tx.amount} ${tx.currency} في ${targetAcc?.name || ""} وأُرسل إشعار للمرسل.`);
+      Alert.alert("تم تأكيد الاستلام ", `أُودعت ${tx.amount} ${tx.currency} في ${targetAcc?.name || ""} وأُرسل إشعار للمرسل.`);
     } catch {
       Alert.alert("خطأ", "تعذر تأكيد الاستلام");
     } finally {
@@ -910,8 +910,8 @@ export default function HomeScreen() {
         }
         if (Array.isArray(result.receipts) && result.receipts.length > 0) {
           for (const r of result.receipts) {
-            notifyRemoteTransaction({ id: r.id + "-ACK", title: `تم استلام حوالتك ✓`, body: `استلم ${r.toFullName || r.toUsername} الحوالة ${r.id}` } as any).catch(() => {});
-            Alert.alert("إشعار وصول حوالة ✓", `استلم ${r.toFullName || r.toUsername} حوالتك بقيمة ${r.amount} ${r.currency} بنجاح!`);
+            notifyRemoteTransaction({ id: r.id + "-ACK", title: `تم استلام حوالتك `, body: `استلم ${r.toFullName || r.toUsername} الحوالة ${r.id}` } as any).catch(() => {});
+            Alert.alert("إشعار وصول حوالة ", `استلم ${r.toFullName || r.toUsername} حوالتك بقيمة ${r.amount} ${r.currency} بنجاح!`);
           }
         }
       } catch {}
@@ -1380,7 +1380,7 @@ export default function HomeScreen() {
     </ScreenContainer>
       {incomingTransfers.length > 0 && (
         <View style={{ position: "absolute", left: 16, right: 16, top: 70, zIndex: 999, backgroundColor: "#FFF", borderRadius: 16, padding: 16, borderWidth: 2, borderColor: "#0D7A5F", elevation: 10 }}>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>🔔 حوالة واردة ({incomingTransfers.length})</Text>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>حوالة واردة ({incomingTransfers.length})</Text>
           <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "right" }}>المُرسِل: {incomingTransfers[0].fromFullName || incomingTransfers[0].fromUsername}</Text>
           <Text style={{ fontSize: 18, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginVertical: 4 }}>المبلغ: {incomingTransfers[0].amount} {incomingTransfers[0].currency}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
@@ -1394,7 +1394,7 @@ export default function HomeScreen() {
             })}
           </ScrollView>
           <Pressable disabled={p2pBusy} onPress={() => confirmIncomingTransfer(incomingTransfers[0])} style={{ backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
-            <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري التأكيد..." : "✓ تأكيد الاستلام وإيداع في صندوقي"}</Text>
+            <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري التأكيد..." : "تأكيد الاستلام وإيداع في صندوقي"}</Text>
           </Pressable>
         </View>
       )}
@@ -1417,7 +1417,7 @@ export default function HomeScreen() {
               <Text style={{ color: "#FFF", fontWeight: "700" }}>تحقق</Text>
             </Pressable>
           </View>
-          {p2pVerifiedName ? <Text style={{ color: "#0D7A5F", fontWeight: "800", textAlign: "right", marginBottom: 8 }}>✓ المستلم: {p2pVerifiedName}</Text> : null}
+          {p2pVerifiedName ? <Text style={{ color: "#0D7A5F", fontWeight: "800", textAlign: "right", marginBottom: 8 }}>المستلم: {p2pVerifiedName}</Text> : null}
           <TextInput value={p2pAmount} onChangeText={setP2pAmount} keyboardType="numeric" placeholder="المبلغ" style={styles.input} textAlign="right" />
           <TextInput value={p2pNote} onChangeText={setP2pNote} placeholder="ملاحظة (اختياري)" style={styles.input} textAlign="right" />
           <Pressable disabled={p2pBusy} onPress={submitP2PTransfer} style={{ backgroundColor: "#0D7A5F", paddingVertical: 13, borderRadius: 12, alignItems: "center", marginTop: 4 }}>
