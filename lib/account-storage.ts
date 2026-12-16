@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Auth from "@/lib/_core/auth";
 import { getApiBaseUrl } from "@/constants/oauth";
 
-const CLOUD_URL = "https://onrender.com";
+const CLOUD_URL = "https://masrofi-admin-new.onrender.com";
 
 function getServerUrl(): string {
   const url = getApiBaseUrl();
