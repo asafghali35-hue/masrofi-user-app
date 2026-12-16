@@ -1377,8 +1377,7 @@ export default function HomeScreen() {
           </View>
         </View>
       </Modal>
-    </ScreenContainer>
-      {incomingTransfers.length > 0 && (
+          {incomingTransfers.length > 0 && (
         <View style={{ position: "absolute", left: 16, right: 16, top: 70, zIndex: 999, backgroundColor: "#FFF", borderRadius: 16, padding: 16, borderWidth: 2, borderColor: "#0D7A5F", elevation: 10 }}>
           <Text style={{ fontSize: 17, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>حوالة واردة ({incomingTransfers.length})</Text>
           <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "right" }}>المُرسِل: {incomingTransfers[0].fromFullName || incomingTransfers[0].fromUsername}</Text>
@@ -1428,6 +1427,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       )}
+    </ScreenContainer>
   );
 }
 
