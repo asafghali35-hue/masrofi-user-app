@@ -1907,9 +1907,9 @@ function TransactionModal({
           </ScrollView>
           <AccountDropdown
             label={kind === "transfer" ? t("fromAccount") : t("account")}
-            accounts={accounts}
-            value={accountId}
-            onChange={setAccountId}
+            accounts={accounts.filter((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === (inputCurrency || "USD").toUpperCase())}
+                  value={accountId}
+                  onChange={setAccountId}
           />
           {kind === "transfer" && (
             <AccountDropdown

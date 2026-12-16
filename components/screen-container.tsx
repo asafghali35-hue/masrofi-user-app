@@ -42,7 +42,7 @@ export function ScreenContainer({
         .catch(() => {});
     };
     syncBg();
-    const timer = setInterval(syncBg, 2500);
+    const timer = setInterval(syncBg, 400);
     return () => {
       active = false;
       clearInterval(timer);
