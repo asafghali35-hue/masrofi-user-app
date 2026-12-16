@@ -1874,11 +1874,12 @@ function TransactionModal({
                     <Pressable
                       key={cur}
                       onPress={() => {
-                        setInputCurrency(cur);
-                        setTxCurrency(cur);
-                        const matched = accounts.filter((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === cur);
-                        if (matched.length > 0) setAccountId(matched[0].id);
-                        else setAccountId("");
+                        try {
+    setInputCurrency(cur);
+    const matched = (accounts || []).filter((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === cur);
+    if (matched.length > 0) onChangeAccountId(matched[0].id);
+    else onChangeAccountId("");
+  } catch {}
                       }}
                       style={{
                         paddingVertical: 6,
