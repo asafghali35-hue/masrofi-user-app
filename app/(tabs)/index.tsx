@@ -851,10 +851,12 @@ export default function HomeScreen() {
     try {
       setP2pBusy(true);
       const ws = await getSyncWorkspace();
-      if (!ws?.username) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
+      const authUser = await Auth.getUserInfo();
+      const senderUsername = (ws?.username || (authUser as any)?.username || (authUser as any)?.name || "").trim();
+      if (!senderUsername) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
       const currency = (srcAcc.currency || (srcAcc.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
       const { result } = await callP2PServer("transfer.send", {
-        fromUsername: ws.username, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
+        fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
       });
       if (!result?.ok || !result?.transfer) return Alert.alert("تعذر الإرسال", result?.error || "حدث خطأ");
       const tx = result.transfer;
