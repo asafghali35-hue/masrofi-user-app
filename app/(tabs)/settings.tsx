@@ -1380,6 +1380,7 @@ export default function SettingsScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.accountSheet}>
+<ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={styles.modalTitle}>إضافة حساب أو صندوق</Text>
             <Text style={styles.label}>اسم الحساب أو الصندوق</Text>
             <TextInput
