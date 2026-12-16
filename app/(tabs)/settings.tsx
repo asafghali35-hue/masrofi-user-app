@@ -595,7 +595,17 @@ export default function SettingsScreen() {
     const savedData = await getAccountStorageItem(ACCOUNTS_KEY);
     let transactions: any[] = [];
     try { transactions = JSON.parse(savedData ?? "{}").transactions ?? []; } catch {}
-    await persistAccounts(nextAccounts, transactions);
+    const deleteTx = {
+      id: `delete-${Date.now()}`,
+      type: "expense",
+      amount: deleteTarget.balance ?? 0,
+      title: "حذف صندوق",
+      details: `${deleteTarget.name} (${deleteTarget.currency || "USD"}) — ${deleteReason.trim()}`,
+      category: "عمليات استثنائية",
+      accountId: deleteTarget.id,
+      date: new Date().toISOString().slice(0, 10),
+    };
+    await persistAccounts(nextAccounts, [deleteTx, ...transactions]);
     setDeleteTarget(null);
     setDeleteReason("");
     Alert.alert("تم الحذف", "تم حذف الصندوق وتسجيل ملاحظة الحذف بنجاح.");

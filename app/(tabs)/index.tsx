@@ -532,7 +532,15 @@ export default function HomeScreen() {
     [selectableAccounts, balanceScope],
   );
   const totalBalance = useMemo(
-    () => visibleAccounts.reduce((sum, account) => sum + account.balance, 0),
+    () => visibleAccounts.reduce((sum, account) => {
+      const c = (account.currency || (account.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+      if (c === "LBP") return sum + account.balance / (exchangeRate || 89500);
+      if (c === "SAR") return sum + account.balance / 3.75;
+      if (c === "AED") return sum + account.balance / 3.67;
+      if (c === "EGP") return sum + account.balance / 50;
+      if (c === "EUR") return sum + account.balance * 1.08;
+      return sum + account.balance;
+    }, 0),
     [visibleAccounts],
   );
   const incomeTotal = useMemo(
@@ -1129,9 +1137,7 @@ export default function HomeScreen() {
               <Text style={styles.accountName} numberOfLines={1}>
                 {account.name}
               </Text>
-              <Text style={styles.accountBalance}>
-                {displayMoney(account.balance)}
-              </Text>
+              <Text style={styles.accountBalance}>{formatMoney(account.balance, (account.currency || (account.id.toLowerCase().includes("lbp") ? "LBP" : "USD")) as any)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -1429,7 +1435,18 @@ export default function HomeScreen() {
             </Pressable>
           </View>
           {p2pVerifiedName ? <Text style={{ color: "#0D7A5F", fontWeight: "800", textAlign: "right", marginBottom: 8 }}>المستلم: {p2pVerifiedName}</Text> : null}
-          <TextInput value={p2pAmount} onChangeText={setP2pAmount} keyboardType="numeric" placeholder="المبلغ" style={styles.input} textAlign="right" />
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, marginBottom: 8 }}>
+    <View style={{ flex: 1 }}><TextInput value={p2pAmount} onChangeText={setP2pAmount} keyboardType="numeric" placeholder="المبلغ" style={styles.input} textAlign="right" /></View>
+    <View style={{ backgroundColor: "#E8F4EE", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12 }}>
+      <Text style={{ fontWeight: "900", fontSize: 15, color: "#0D7A5F" }}>
+        {(() => {
+          const a = accounts.find((x) => x.id === (p2pAccountId || accounts[0]?.id));
+          const c = (a?.currency || (a?.id?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          return c === "USD" ? "$" : c === "LBP" ? "ل.ل" : c === "EUR" ? "€" : c;
+        })()}
+      </Text>
+    </View>
+  </View>
           <TextInput value={p2pNote} onChangeText={setP2pNote} placeholder="ملاحظة (اختياري)" style={styles.input} textAlign="right" />
           <Pressable disabled={p2pBusy} onPress={submitP2PTransfer} style={{ backgroundColor: "#0D7A5F", paddingVertical: 13, borderRadius: 12, alignItems: "center", marginTop: 4 }}>
             <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري الإرسال..." : "إرسال الحوالة الآن"}</Text>
