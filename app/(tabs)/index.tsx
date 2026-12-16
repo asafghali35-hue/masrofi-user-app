@@ -2088,7 +2088,7 @@ function TransactionModal({
               تم إرفاق {attachments.length} ملف/صورة/تسجيل
             </Text>
           )}
-          <Pressable style={[styles.saveButton, { backgroundColor: accentHex }]} onPress={onSave}>
+          <Pressable style={styles.saveButton} onPress={onSave}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
           </Pressable>
