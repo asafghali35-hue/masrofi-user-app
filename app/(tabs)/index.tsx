@@ -1,4 +1,3 @@
-import { getAccountStorageItem, setAccountStorageItem } from "@/lib/account-storage";
 import * as Auth from "@/lib/_core/auth";
 import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
