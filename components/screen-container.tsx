@@ -12,11 +12,7 @@ export interface ScreenContainerProps extends ViewProps {
   safeAreaClassName?: string;
 }
 
-const BG_MAP: Record<string, string> = {
-  light: "#F4F7F5",
-  cream: "#F6F1E7",
-  gray: "#EAECEF",
-};
+const BG_MAP: Record<string, string> = { light: "#F5F7F4", cream: "#F5ECD7", gray: "#E2E6EC", sky: "#E3F0FA", mint: "#E1F3EA", lavender: "#EDE7F6", rose: "#FBE8EE", peach: "#FCECE1", sand: "#EFE6D5", slate: "#CFD8E3" };
 
 export function ScreenContainer({
   children,

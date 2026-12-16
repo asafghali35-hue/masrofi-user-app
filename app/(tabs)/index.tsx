@@ -250,6 +250,10 @@ function transactionTone(type: Transaction["type"]) {
   };
 }
 
+function normalizeArabicPhrase(text: string): string {
+  return (text || "").trim().replace(/\s+/g, " ").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .split(" ").map((w) => (w.startsWith("ال") && w.length > 3 ? w.slice(2) : w)).join(" ").toLowerCase();
+}
 export default function HomeScreen() {
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
@@ -594,6 +598,13 @@ export default function HomeScreen() {
   }
 
   async function saveTransaction() {
+    const chosenCurr = (txCurrency || currency || "USD").toUpperCase();
+    const validAccs = accounts.filter((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === chosenCurr);
+    const chosenAcc = validAccs.find((a) => a.id === accountId);
+    if (!chosenAcc) {
+      Alert.alert("تنبيه العملة", `لا يمكن وضع مبلغ بعملة ${chosenCurr} إلا في صندوق بنفس العملة. يرجى اختيار أو إنشاء صندوق بعملة ${chosenCurr}.`);
+      return;
+    }
     const targetAcc = accounts.find((a) => a.id === accountId);
     const numVal = Number(amount);
     if ((modal === "expense" || modal === "transfer") && !editingId && targetAcc && (targetAcc.balance ?? 0) < numVal) {
@@ -1014,11 +1025,7 @@ export default function HomeScreen() {
         </View>
 
         <Text style={styles.controlLabel}>العملة المعروضة</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.currencySwitchRow}
-        >
+        <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
           {CURRENCY_OPTIONS.map((item) => (
             <Pressable
               key={item}
@@ -1040,11 +1047,7 @@ export default function HomeScreen() {
           ))}
         </ScrollView>
         <Text style={styles.controlLabel}>عرض الأرصدة</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.currencySwitchRow}
-        >
+        <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
           <Pressable
             onPress={() => setBalanceScope("all")}
             style={[
@@ -1106,11 +1109,7 @@ export default function HomeScreen() {
         </View>
 
         <SectionHeader title="حساباتك" action="إدارة الحسابات" />
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.accountScroller}
-        >
+        <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
           {visibleAccounts.map((account) => (
             <Pressable
               key={account.id}
@@ -1400,7 +1399,7 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 17, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>حوالة واردة ({incomingTransfers.length})</Text>
           <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "right" }}>المُرسِل: {incomingTransfers[0].fromFullName || incomingTransfers[0].fromUsername}</Text>
           <Text style={{ fontSize: 18, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginVertical: 4 }}>المبلغ: {incomingTransfers[0].amount} {incomingTransfers[0].currency}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+          <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
             {accounts.map((acc) => {
               const sel = (receiveTargetAccountId || accounts[0]?.id) === acc.id;
               return (
@@ -1418,7 +1417,7 @@ export default function HomeScreen() {
       {p2pModalOpen && (
         <View style={{ position: "absolute", left: 16, right: 16, top: 75, zIndex: 998, backgroundColor: "#FFF", borderRadius: 18, padding: 18, borderWidth: 1.5, borderColor: "#0D7A5F", elevation: 12 }}>
           <Text style={{ fontSize: 18, fontWeight: "800", textAlign: "right", marginBottom: 10 }}>تحويل مالي لمستخدم آخر</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+          <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
             {accounts.map((acc) => {
               const sel = (p2pAccountId || accounts[0]?.id) === acc.id;
               return (
@@ -1876,11 +1875,7 @@ function TransactionModal({
             اختر وصفًا جاهزًا أو اكتب وصفك. يمكنك استخدام ميكروفون لوحة مفاتيح
             الهاتف للإملاء الصوتي.
           </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.quickDescriptionRow}
-          >
+          <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
             {quickDescriptions.map((item) => (
               <Pressable
                 key={item}
@@ -2093,7 +2088,7 @@ function TransactionModal({
               تم إرفاق {attachments.length} ملف/صورة/تسجيل
             </Text>
           )}
-          <Pressable style={styles.saveButton} onPress={onSave}>
+          <Pressable style={[styles.saveButton, { backgroundColor: accentHex }]} onPress={onSave}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
           </Pressable>
@@ -2113,11 +2108,7 @@ function TransactionModal({
               اختر عملة المبلغ وسيحوّلها التطبيق إلى العملة الأساسية:{" "}
               {displayCurrency}
             </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.calculatorCurrencyRow}
-            >
+            <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
@@ -2330,7 +2321,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   seeAll: { color: "#287B5B", fontSize: 12, fontWeight: "700" },
-  accountScroller: { gap: 10, paddingBottom: 24, flexDirection: "row-reverse" },
+  accountScroller: { gap: 10, paddingBottom: 96, flexDirection: "row-reverse" },
   accountCard: {
     width: 142,
     minHeight: 132,
@@ -2469,7 +2460,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 28,
+    paddingBottom: 96,
     maxHeight: "92%",
   },
   receiptSheet: {
@@ -2478,7 +2469,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 28,
+    paddingBottom: 96,
     maxHeight: "91%",
   },
   sheetHandle: {

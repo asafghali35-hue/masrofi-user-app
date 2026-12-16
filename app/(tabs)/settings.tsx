@@ -45,7 +45,7 @@ const PROFILE_KEY = "masrofi-profile-v1";
 const ACCOUNTS_KEY = "masrofi-dashboard-v1";
 const SETTINGS_KEY = "masrofi-settings-v1";
 const CATEGORY_GROUPS_KEY = "masrofi-category-groups-v1";
-const CURRENCY_OPTIONS = ["USD", "LBP", "SAR", "EGP", "AED", "EUR"];
+const CURRENCY_OPTIONS = ["USD", "LBP", "SAR", "EGP", "AED", "EUR", "GBP"];
 const DEFAULT_RATES: Record<string, number> = {
   USD: 1,
   LBP: 1 / 89500,
@@ -87,15 +87,28 @@ const LANGUAGE_OPTIONS = [
   { id: "en", label: "English" },
 ];
 const COLOR_OPTIONS = [
-  { id: "green", label: "أخضر", color: "#287B5B" },
-  { id: "blue", label: "أزرق", color: "#4D6FAE" },
-  { id: "purple", label: "بنفسجي", color: "#7D65A8" },
-  { id: "orange", label: "برتقالي", color: "#C87842" },
+  { id: "green", label: "زمردي", color: "#287B5B" },
+  { id: "blue", label: "أزرق ملكي", color: "#2563EB" },
+  { id: "purple", label: "بنفسجي", color: "#7C3AED" },
+  { id: "orange", label: "برتقالي", color: "#D97706" },
+  { id: "crimson", label: "ياقوتي", color: "#DC2626" },
+  { id: "teal", label: "تركوازي", color: "#0D9488" },
+  { id: "navy", label: "كحلي", color: "#1E3A8A" },
+  { id: "magenta", label: "وردي", color: "#DB2777" },
+  { id: "olive", label: "زيتوني", color: "#65A30D" },
+  { id: "charcoal", label: "فحمي", color: "#334155" },
 ];
 const BACKGROUND_OPTIONS = [
   { id: "light", label: "فاتح", color: "#F5F7F4" },
-  { id: "cream", label: "كريمي", color: "#FFF8ED" },
-  { id: "gray", label: "رمادي", color: "#EEF1F3" },
+  { id: "cream", label: "كريمي", color: "#F5ECD7" },
+  { id: "gray", label: "رمادي", color: "#E2E6EC" },
+  { id: "sky", label: "سماوي", color: "#E3F0FA" },
+  { id: "mint", label: "نعناعي", color: "#E1F3EA" },
+  { id: "lavender", label: "بنفسجي", color: "#EDE7F6" },
+  { id: "rose", label: "وردي", color: "#FBE8EE" },
+  { id: "peach", label: "خوخي", color: "#FCECE1" },
+  { id: "sand", label: "رملي", color: "#EFE6D5" },
+  { id: "slate", label: "أزرق داكن", color: "#CFD8E3" },
 ];
 const NOTIFICATION_TONES = [
   { id: "default", label: "نغمة النظام" },
@@ -1007,7 +1020,7 @@ export default function SettingsScreen() {
             {COLOR_OPTIONS.map((item) => (
               <Pressable
                 key={item.id}
-                onPress={() => setThemeColor(item.id)}
+                onPress={() => { setThemeColor(item.id); getAccountStorageItem(SETTINGS_KEY).then((r) => setAccountStorageItem(SETTINGS_KEY, JSON.stringify({ ...(r ? JSON.parse(r) : {}), themeColor: item.id, color: item.id }))).catch(() => {}); }}
                 style={[
                   styles.optionChip,
                   themeColor === item.id && styles.optionChipActive,
@@ -1032,7 +1045,7 @@ export default function SettingsScreen() {
             {BACKGROUND_OPTIONS.map((item) => (
               <Pressable
                 key={item.id}
-                onPress={() => setBackground(item.id)}
+                onPress={() => { setBackground(item.id); getAccountStorageItem(SETTINGS_KEY).then((r) => setAccountStorageItem(SETTINGS_KEY, JSON.stringify({ ...(r ? JSON.parse(r) : {}), background: item.id }))).catch(() => {}); }}
                 style={[
                   styles.optionChip,
                   background === item.id && styles.optionChipActive,
@@ -1290,7 +1303,7 @@ export default function SettingsScreen() {
               }
               placeholderTextColor="#9AA59E"
             />
-            <View style={styles.modalActions}>
+            <View style={[styles.modalActions, { paddingBottom: 24, marginTop: 12 }]}>
               <Pressable
                 style={styles.modalCancel}
                 onPress={() => setCategoryModalVisible(false)}
@@ -1367,7 +1380,7 @@ export default function SettingsScreen() {
               سيتم حفظ التصحيح كحركة موثقة مع التبرير، ولن يتم تعديل الرصيد
               بصمت.
             </Text>
-            <View style={styles.modalActions}>
+            <View style={[styles.modalActions, { paddingBottom: 24, marginTop: 12 }]}>
               <Pressable
                 style={styles.modalCancel}
                 onPress={() => setCorrectionModalVisible(false)}
@@ -1431,7 +1444,7 @@ export default function SettingsScreen() {
                 </Pressable>
               ))}
             </View>
-            <View style={styles.modalActions}>
+            <View style={[styles.modalActions, { paddingBottom: 24, marginTop: 12 }]}>
               <Pressable
                 style={styles.modalCancel}
                 onPress={() => setAccountModalVisible(false)}
