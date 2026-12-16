@@ -2147,7 +2147,7 @@ function TransactionModal({
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => setInputCurrency(item); const mAcc = accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === String(item).toUpperCase()); if (mAcc) onChangeAccountId(mAcc.id)}
+                  onPress={() => { setInputCurrency(item); setTxCurrency(item); const mAcc = accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === String(item).toUpperCase()); if (mAcc) onChangeAccountId(mAcc.id) }}
                   style={[
                     styles.calculatorCurrencyChip,
                     inputCurrency === item &&

@@ -1386,6 +1386,7 @@ export default function SettingsScreen() {
             <Text style={styles.label}>اسم الحساب أو الصندوق</Text>
             <TextInput
               value={newAccountName}
+<Text style={{ fontWeight: "700", marginBottom: 6, textAlign: "right" }}>عملة الصندوق:</Text><View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>{["USD", "LBP", "EUR", "SAR", "AED", "JOD"].map((c) => (<Pressable key={c} onPress={() => setNewAccCurrency(c)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: newAccCurrency === c ? "#287B5B" : "#EEF2F0" }}><Text style={{ color: newAccCurrency === c ? "#FFF" : "#1F2937", fontWeight: "700" }}>{c}</Text></Pressable>))}</View>
               onChangeText={setNewAccountName}
               style={styles.input}
               textAlign="right"

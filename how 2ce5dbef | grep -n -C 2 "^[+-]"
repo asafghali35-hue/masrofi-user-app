@@ -1,0 +1,49 @@
+[33mcommit 8060a40e694cf66c672be42d0a6fa63cc045f6eb[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m
+Author: Abu Mohammad Dehaini <asafghali35@gmail.com>
+Date:   Wed Dec 16 13:36:04 2026 +0200
+
+    Remove foojay-resolver-convention line before Gradle build
+
+ .github/workflows/build-apk.yml | 6 [32m+++[m[31m---[m
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+[33mcommit 041832728d04945e865183f3ba9a66ac326d80a3[m
+Author: Abu Mohammad Dehaini <asafghali35@gmail.com>
+Date:   Wed Dec 16 10:27:04 2026 +0200
+
+    Fix Gradle foojay-resolver-convention plugin error in CI
+
+ .github/workflows/build-apk.yml | 5 [32m+++++[m
+ 1 file changed, 5 insertions(+)
+
+[33mcommit 2ce5dbef3515b8b3963a71eeb886c69ec2c7436e[m
+Author: Abu Mohammad Dehaini <asafghali35@gmail.com>
+Date:   Wed Dec 16 09:57:31 2026 +0200
+
+    All requested updates: multi-currency boxes, category dropdown, theme bg fix, P2P sender & balance guard, and registration validation
+
+ app/(tabs)/index.tsx    | 49 [32m++++++++++++++++++++++[m[31m---[m
+ app/(tabs)/settings.tsx |  2 [32m+[m
+ app/login.tsx           |  2 [32m+[m[31m-[m
+ 3 files changed, 47 insertions(+), 6 deletions(-)
+
+[33mcommit 300beecabe1352422c7b91dbc79438b02cf69415[m
+Author: Abu Mohammad Dehaini <asafghali35@gmail.com>
+Date:   Wed Dec 16 09:23:54 2026 +0200
+
+    Fix P2P auth user detection and complete registration enhancements
+
+ app/(tabs)/index.tsx |  6 [32m++[m[31m--[m
+ app/login.tsx        | 52 [32m++++++++++++++++++++++++++++[m
+ 2 files changed, 56 insertions(+), 2 deletions(-)
+
+[33mcommit a3b9ba41e55b2d00bc2204677e490598019d06ed[m
+Author: Abu Mohammad Dehaini <asafghali35@gmail.com>
+Date:   Wed Dec 16 08:40:55 2026 +0200
+
+    Add multi-currency accounts, balance guards, sender name, and enhanced registration
+
+ app/(tabs)/index.tsx       | 16 [32m+++++[m[31m-[m
+ app/login.tsx              | 34 [32m++++++++++++[m
+ lib/account-storage.ts.bak | 63 [32m++++++++++++++++++++++[m
+ 3 files changed, 112 insertions(+), 1 deletion(-)
