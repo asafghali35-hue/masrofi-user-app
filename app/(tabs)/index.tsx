@@ -44,6 +44,7 @@ import { useAppLanguage } from "@/lib/i18n";
 import { notifyRemoteTransaction } from "@/lib/notifications";
 
 type Account = {
+  currency?: string;
   id: string;
   name: string;
   balance: number;
@@ -585,6 +586,12 @@ export default function HomeScreen() {
   }
 
   async function saveTransaction() {
+    const targetAcc = accounts.find((a) => a.id === accountId);
+    const numVal = Number(amount);
+    if ((modal === "expense" || modal === "transfer") && !editingId && targetAcc && (targetAcc.balance ?? 0) < numVal) {
+      Alert.alert("رصيد غير كافٍ", `الرصيد المتوفر في الصندوق غير كافٍ (${targetAcc.balance ?? 0}). لا يمكن سحب أو تحويل مبلغ غير موجود.`);
+      return;
+    }
     const enteredAmount = Number(amount.replace(/[^0-9.]/g, ""));
     if (!enteredAmount || enteredAmount <= 0) {
       Alert.alert("المبلغ مطلوب", "أدخل مبلغًا صحيحًا للمتابعة.");
@@ -840,7 +847,7 @@ export default function HomeScreen() {
     const toQ = p2pToUser.trim();
     const srcAcc = accounts.find((a) => a.id === p2pAccountId) || accounts[0];
     if (!srcAcc || !toQ || !(num > 0)) return Alert.alert("تنبيه", "يرجى إكمال جميع الحقول بشكل صحيح");
-    if (srcAcc.balance < num) return Alert.alert("رصيد غير كافٍ", `رصيد ${srcAcc.name} هو ${srcAcc.balance}`);
+    if (!srcAcc || (srcAcc.balance ?? 0) < num) return Alert.alert("رصيد غير كافٍ", `لا يمكن تحويل مبلغ غير موجود. رصيد ${srcAcc?.name || "الصندوق"} هو ${srcAcc?.balance ?? 0}`);
     try {
       setP2pBusy(true);
       const ws = await getSyncWorkspace();
@@ -1730,7 +1737,7 @@ function TransactionModal({
             .includes(category.trim().toLocaleLowerCase()),
       ),
     }))
-    .filter((group) => group.children.length > 0 || !category.trim());
+    /* show all categories in dropdown */;
   async function enableLocation() {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
@@ -2097,7 +2104,7 @@ function TransactionModal({
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => setInputCurrency(item)}
+                  onPress={() => { setInputCurrency(item); const found = accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === item.toUpperCase()); if (found) onChangeAccountId(found.id); }}
                   style={[
                     styles.calculatorCurrencyChip,
                     inputCurrency === item &&

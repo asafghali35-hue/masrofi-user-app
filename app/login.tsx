@@ -30,6 +30,8 @@ const ALL_COUNTRIES = [
   "أفغانستان", "ألبانيا", "ألمانيا", "أندورا", "أنغولا", "الأرجنتين", "أرمينيا", "أستراليا", "النمسا", "أذربيجان", "البحرين", "بنغلاديش", "بيلاروسيا", "بلجيكا", "بليز", "بنين", "بوتان", "بوليفيا", "البوسنة والهرسك", "بوتسوانا", "البرازيل", "بروناي", "بلغاريا", "بوركينا فاسو", "بوروندي", "كمبوديا", "الكاميرون", "كندا", "تشاد", "تشيلي", "الصين", "كولومبيا", "الكونغو", "كوستاريكا", "ساحل العاج", "كرواتيا", "كوبا", "قبرص", "التشيك", "الدنمارك", "جمهورية الدومينيكان", "الإكوادور", "السلفادور", "إريتريا", "إستونيا", "إثيوبيا", "فنلندا", "فرنسا", "الغابون", "غامبيا", "جورجيا", "غانا", "اليونان", "غواتيمالا", "غينيا", "هايتي", "هندوراس", "المجر", "آيسلندا", "الهند", "إندونيسيا", "إيران", "أيرلندا", "إيطاليا", "جامايكا", "اليابان", "كازاخستان", "كينيا", "كوريا الجنوبية", "قيرغيزستان", "لاوس", "لاتفيا", "ليبيريا", "ليختنشتاين", "ليتوانيا", "لوكسمبورغ", "مدغشقر", "مالاوي", "ماليزيا", "المالديف", "مالي", "مالطا", "موريشيوس", "المكسيك", "مولدوفا", "موناكو", "منغوليا", "الجبل الأسود", "موزمبيق", "ميانمار", "ناميبيا", "نيبال", "هولندا", "نيوزيلندا", "نيكاراغوا", "النيجر", "نيجيريا", "مقدونيا الشمالية", "النرويج", "باكستان", "بنما", "باراغواي", "بيرو", "الفلبين", "بولندا", "البرتغال", "رومانيا", "روسيا", "رواندا", "السنغال", "صربيا", "سيراليون", "سنغافورة", "سلوفاكيا", "سلوفينيا", "جنوب أفريقيا", "جنوب السودان", "إسبانيا", "سريلانكا", "السويد", "سويسرا", "طاجيكستان", "تنزانيا", "تايلاند", "توغو", "تركيا", "تركمانستان", "أوغندا", "أوكرانيا", "المملكة المتحدة", "الولايات المتحدة", "أوروغواي", "أوزبكستان", "فنزويلا", "فيتنام", "زامبيا", "زيمبابوي"
 ];
 
+const COUNTRY_DIAL_CODES: Record<string, string> = {"لبنان":"+961","Lebanon":"+961","السعودية":"+966","Saudi Arabia":"+966","الإمارات":"+971","UAE":"+971","سوريا":"+963","Syria":"+963","الأردن":"+962","Jordan":"+962","مصر":"+20","Egypt":"+20","العراق":"+964","Iraq":"+964","الكويت":"+965","Kuwait":"+965","قطر":"+974","Qatar":"+974","البحرين":"+973","Bahrain":"+973","عمان":"+968","Oman":"+968","فلسطين":"+970","Palestine":"+970","اليمن":"+967","Yemen":"+967","المغرب":"+212","الجزائر":"+213","تونس":"+216","ليبيا":"+218","السودان":"+249","تركيا":"+90","Turkey":"+90","USA":"+1","أمريكا":"+1","France":"+33","فرنسا":"+33","Germany":"+49","ألمانيا":"+49","UK":"+44","بريطانيا":"+44"};
+function getDialCodeForCountry(c: string): string { for (const [k, v] of Object.entries(COUNTRY_DIAL_CODES)) { if (c.includes(k) || k.includes(c)) return v; } return ""; }
 export default function LoginScreen() {
   const router = useRouter();
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -43,6 +45,9 @@ export default function LoginScreen() {
   const [resetCode, setResetCode] = useState("");
   const [resetPassword, setResetPassword] = useState("");
   const [showCalendar, setShowCalendar] = useState(false);
+  const [dobDay, setDobDay] = useState("");
+  const [dobMonth, setDobMonth] = useState("");
+  const [dobYear, setDobYear] = useState("");
   const [rememberLogin, setRememberLogin] = useState(false);
   const [form, setForm] = useState({
     username: "",
@@ -97,6 +102,12 @@ export default function LoginScreen() {
     }
   };
   const doRegister = async () => {
+    const manualDob = (dobYear && dobMonth && dobDay) ? `${dobYear.padStart(4,"0")}-${dobMonth.padStart(2,"0")}-${dobDay.padStart(2,"0")}` : form.birthDate;
+    if (!form.name.trim() || !form.familyName.trim() || !form.username.trim() || !form.password.trim() || !form.country.trim() || !form.phone.replace(/\+\d+\s*/, "").trim() || !manualDob.trim()) {
+      Alert.alert("تنبيه", "جميع الحقول إلزامية (الاسم، العائلة، اسم المستخدم، كلمة المرور، البلد، رقم الجوال، وتاريخ الميلاد) ما عدا البريد الإلكتروني.");
+      return;
+    }
+    if (manualDob !== form.birthDate) { form.birthDate = manualDob; update("birthDate", manualDob); }
     setBusy(true);
     try {
       const result = await register.mutateAsync({
@@ -327,6 +338,11 @@ export default function LoginScreen() {
                 {form.birthDate || "اختر التاريخ من التقويم"}
               </Text>
             </Pressable>
+            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 8, marginBottom: 8 }}>
+              <TextInput value={dobDay} onChangeText={(v) => { const d = v.replace(/[^0-9]/g, "").slice(0, 2); setDobDay(d); if (dobYear && dobMonth && d) update("birthDate", `${dobYear.padStart(4,"0")}-${dobMonth.padStart(2,"0")}-${d.padStart(2,"0")}`); }} placeholder="اليوم (DD)" keyboardType="number-pad" maxLength={2} style={{ flex: 1, backgroundColor: "#F3F7F5", borderRadius: 12, padding: 10, textAlign: "center" }} />
+              <TextInput value={dobMonth} onChangeText={(v) => { const m = v.replace(/[^0-9]/g, "").slice(0, 2); setDobMonth(m); if (dobYear && m && dobDay) update("birthDate", `${dobYear.padStart(4,"0")}-${m.padStart(2,"0")}-${dobDay.padStart(2,"0")}`); }} placeholder="الشهر (MM)" keyboardType="number-pad" maxLength={2} style={{ flex: 1, backgroundColor: "#F3F7F5", borderRadius: 12, padding: 10, textAlign: "center" }} />
+              <TextInput value={dobYear} onChangeText={(v) => { const y = v.replace(/[^0-9]/g, "").slice(0, 4); setDobYear(y); if (y.length === 4 && dobMonth && dobDay) update("birthDate", `${y}-${dobMonth.padStart(2,"0")}-${dobDay.padStart(2,"0")}`); }} placeholder="السنة (YYYY)" keyboardType="number-pad" maxLength={4} style={{ flex: 1.4, backgroundColor: "#F3F7F5", borderRadius: 12, padding: 10, textAlign: "center" }} />
+            </View>
             {showCalendar && (
               <DateTimePicker
                 value={
@@ -359,7 +375,7 @@ export default function LoginScreen() {
           <TextInput value={countrySearch} onChangeText={setCountrySearch} placeholder="ابحث عن الدولة..." textAlign="right" style={{ backgroundColor: "#F3F7F5", borderRadius: 12, padding: 11, marginBottom: 10 }} />
           <ScrollView keyboardShouldPersistTaps="handled">
             {ALL_COUNTRIES.filter((c) => c.includes(countrySearch.trim())).map((c) => (
-              <Pressable key={c} onPress={() => { update("country", c); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
+              <Pressable key={c} onPress={() => { update("country", c); const dial = getDialCodeForCountry(c); if (dial) update("phone", dial + " "); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
                 <Text style={{ textAlign: "right", fontSize: 15, fontWeight: "700" }}>{c}</Text>
               </Pressable>
             ))}

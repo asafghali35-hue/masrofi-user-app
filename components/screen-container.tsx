@@ -1,43 +1,23 @@
+import React, { useEffect, useState } from "react";
 import { View, type ViewProps } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
-
 import { cn } from "@/lib/utils";
+import { getAccountStorageItem } from "@/lib/account-storage";
 
 export interface ScreenContainerProps extends ViewProps {
-  /**
-   * SafeArea edges to apply. Defaults to ["top", "left", "right"].
-   * Bottom is typically handled by Tab Bar.
-   */
+  children: React.ReactNode;
   edges?: Edge[];
-  /**
-   * Tailwind className for the content area.
-   */
   className?: string;
-  /**
-   * Additional className for the outer container (background layer).
-   */
   containerClassName?: string;
-  /**
-   * Additional className for the SafeAreaView (content layer).
-   */
   safeAreaClassName?: string;
 }
 
-/**
- * A container component that properly handles SafeArea and background colors.
- *
- * The outer View extends to full screen (including status bar area) with the background color,
- * while the inner SafeAreaView ensures content is within safe bounds.
- *
- * Usage:
- * ```tsx
- * <ScreenContainer className="p-4">
- *   <Text className="text-2xl font-bold text-foreground">
- *     Welcome
- *   </Text>
- * </ScreenContainer>
- * ```
- */
+const BG_MAP: Record<string, string> = {
+  light: "#F4F7F5",
+  cream: "#F6F1E7",
+  gray: "#EAECEF",
+};
+
 export function ScreenContainer({
   children,
   edges = ["top", "left", "right"],
@@ -47,13 +27,32 @@ export function ScreenContainer({
   style,
   ...props
 }: ScreenContainerProps) {
+  const [bgHex, setBgHex] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    let active = true;
+    const syncBg = () => {
+      getAccountStorageItem("masrofi-settings-v1")
+        .then((raw) => {
+          if (!active || !raw) return;
+          const parsed = JSON.parse(raw);
+          const id = parsed?.background;
+          if (id && BG_MAP[id]) setBgHex(BG_MAP[id]);
+        })
+        .catch(() => {});
+    };
+    syncBg();
+    const timer = setInterval(syncBg, 2500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
   return (
     <View
-      className={cn(
-        "flex-1",
-        "bg-background",
-        containerClassName
-      )}
+      className={cn("flex-1", "bg-background", containerClassName)}
+      style={bgHex ? { backgroundColor: bgHex } : undefined}
       {...props}
     >
       <SafeAreaView
