@@ -1428,7 +1428,431 @@ export default function HomeScreen() {
             })}
           </ScrollView>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, marginBottom: 6 }}>
-            <View style={{ flexDirection: "row-reverse", alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1.5, borderColor: "#287B5B", paddingHorizontal: 12 }}>
+            <TextInput value={p2pToUser} onChangeText={(t) => { setP2pToUser(t); setP2pVerifiedName(""); }} placeholder="اسم المستخدم المستلم" style={[styles.input, { flex: 1, marginBottom: 0 }]} textAlign="right" autoCapitalize="none" />
+            <Pressable onPress={lookupRecipient} style={{ backgroundColor: "#2B5B4E", paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10 }}>
+              <Text style={{ color: "#FFF", fontWeight: "700" }}>تحقق</Text>
+            </Pressable>
+          </View>
+          {p2pVerifiedName ? <Text style={{ color: "#0D7A5F", fontWeight: "800", textAlign: "right", marginBottom: 8 }}>المستلم: {p2pVerifiedName}</Text> : null}
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, marginBottom: 8 }}>
+    <View style={{ flex: 1 }}><TextInput value={p2pAmount} onChangeText={setP2pAmount} keyboardType="numeric" placeholder="المبلغ" style={styles.input} textAlign="right" /></View>
+    <View style={{ backgroundColor: "#E8F4EE", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12 }}>
+      <Text style={{ fontWeight: "900", fontSize: 15, color: "#0D7A5F" }}>
+        {(() => {
+          const a = accounts.find((x) => x.id === (p2pAccountId || accounts[0]?.id));
+          const c = (a?.currency || (a?.id?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          return c === "USD" ? "$" : c === "LBP" ? "ل.ل" : c === "EUR" ? "€" : c;
+        })()}
+      </Text>
+    </View>
+  </View>
+          <TextInput value={p2pNote} onChangeText={setP2pNote} placeholder="ملاحظة (اختياري)" style={styles.input} textAlign="right" />
+          <Pressable disabled={p2pBusy} onPress={submitP2PTransfer} style={{ backgroundColor: "#0D7A5F", paddingVertical: 13, borderRadius: 12, alignItems: "center", marginTop: 4 }}>
+            <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري الإرسال..." : "إرسال الحوالة الآن"}</Text>
+          </Pressable>
+          <Pressable onPress={() => setP2pModalOpen(false)} style={{ paddingVertical: 10, alignItems: "center" }}>
+            <Text style={{ color: "#C62828", fontWeight: "700" }}>إلغاء</Text>
+          </Pressable>
+        </View>
+      )}
+    </ScreenContainer>
+  );
+}
+
+function QuickAction({
+  icon,
+  label,
+  color,
+  onPress,
+}: {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  label: string;
+  color: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.quickAction,
+        pressed && { opacity: 0.75 },
+      ]}
+    >
+      <View style={[styles.quickIcon, { backgroundColor: `${color}18` }]}>
+        <MaterialIcons name={icon} size={21} color={color} />
+      </View>
+      <Text style={styles.quickLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function SectionHeader({ title, action, onPressAction }: { title: string; action: string; onPressAction?: () => void }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.seeAll}>{action}</Text>
+    </View>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  icon,
+  color,
+  background,
+}: {
+  label: string;
+  value: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  color: string;
+  background: string;
+}) {
+  return (
+    <View style={styles.statCard}>
+      <View style={[styles.statIcon, { backgroundColor: background }]}>
+        <MaterialIcons name={icon} size={18} color={color} />
+      </View>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
+    </View>
+  );
+}
+
+function ReceiptLine({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.receiptLineRow}>
+      <Text style={styles.receiptLineLabel}>{label}</Text>
+      <Text style={styles.receiptLineValue}>{value}</Text>
+    </View>
+  );
+}
+
+function AccountDropdown({
+  label,
+  accounts,
+  value,
+  onChange,
+}: {
+  label: string;
+  accounts: Account[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = accounts.find((account) => account.id === value);
+  const { t, direction } = useAppLanguage();
+  return (
+    <View
+      style={[
+        styles.accountDropdownWrap,
+        open && styles.accountDropdownWrapOpen,
+      ]}
+    >
+      <Text
+        style={[
+          styles.inputLabel,
+          { textAlign: direction === "rtl" ? "right" : "left" },
+        ]}
+      >
+        {label}
+      </Text>
+      <Pressable
+        style={styles.accountSelect}
+        onPress={() => setOpen((current) => !current)}
+      >
+        <Text
+          style={[
+            selected
+              ? styles.categorySelectValue
+              : styles.categorySelectPlaceholder,
+            { textAlign: direction === "rtl" ? "right" : "left" },
+          ]}
+        >
+          {selected?.name || t("chooseAccount")}
+        </Text>
+        <MaterialIcons
+          name={open ? "expand-less" : "expand-more"}
+          size={20}
+          color="#287B5B"
+        />
+      </Pressable>
+      {open && (
+        <View style={styles.accountDropdown}>
+          {accounts.length === 0 ? (
+            <View style={styles.accountEmpty}>
+              <Text style={styles.accountEmptyTitle}>{t("noAccounts")}</Text>
+              <Text style={styles.accountEmptyHint}>{t("addAccountHint")}</Text>
+            </View>
+          ) : (
+            <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              {accounts.map((account) => (
+                <Pressable
+                  key={account.id}
+                  onPress={() => {
+                    onChange(account.id);
+                    setOpen(false);
+                  }}
+                  style={[
+                    styles.accountOption,
+                    value === account.id && styles.accountOptionActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.accountOptionText,
+                      value === account.id && styles.accountOptionTextActive,
+                    ]}
+                  >
+                    {account.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function TransactionModal({
+  visible,
+  kind,
+  accounts,
+  amount,
+  title,
+  details,
+  category,
+  categoryGroups,
+  categorySuggestions,
+  accountId,
+  toAccountId,
+  attachments,
+  displayCurrency,
+  exchangeRate,
+  exchangeRates,
+  setAmount,
+  setTitle,
+  setDetails,
+  setCategory,
+  setAccountId,
+  setToAccountId,
+  setAttachments,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  kind: "income" | "expense" | "transfer";
+  accounts: Account[];
+  amount: string;
+  title: string;
+  details: string;
+  category: string;
+  categoryGroups: Record<string, string[]>;
+  categorySuggestions: string[];
+  accountId: string;
+  toAccountId: string;
+  attachments: Attachment[];
+  displayCurrency: string;
+  exchangeRate: number;
+  exchangeRates: Record<string, number>;
+  setAmount: (value: string) => void;
+  setTitle: (value: string) => void;
+  setDetails: (value: string) => void;
+  setCategory: (value: string) => void;
+  setAccountId: (value: string) => void;
+  setToAccountId: (value: string) => void;
+  setAttachments: (value: Attachment[]) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const { t, direction } = useAppLanguage();
+  const heading =
+    kind === "income"
+      ? t("income")
+      : kind === "expense"
+        ? t("expense")
+        : t("transfer");
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [recording, setRecording] = useState(false);
+  const [calculatorVisible, setCalculatorVisible] = useState(false);
+  const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
+  const [modalCustomGroups, setModalCustomGroups] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    Promise.all([
+      getAccountStorageItem(CATEGORY_GROUPS_STORAGE_KEY),
+      AsyncStorage.getItem(CATEGORY_GROUPS_STORAGE_KEY),
+      getAccountStorageItem(CATEGORY_STORAGE_KEY),
+      AsyncStorage.getItem(CATEGORY_STORAGE_KEY),
+    ]).then(([accG, globG, accC, globC]) => {
+      const merged: Record<string, string[]> = {};
+      for (const raw of [globG, accG]) {
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (p && typeof p === "object" && !Array.isArray(p)) {
+            for (const [k, v] of Object.entries(p)) {
+              const main = canonicalCategory(String(k || "").trim());
+              if (!main) continue;
+              const subs = Array.isArray(v) ? v.map((s) => canonicalCategory(String(s || "").trim())).filter(Boolean) : [];
+              merged[main] = Array.from(new Set([...(merged[main] || []), ...subs]));
+            }
+          }
+        } catch {}
+      }
+      for (const raw of [globC, accC]) {
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          if (Array.isArray(p)) {
+            for (const item of p) {
+              const name = canonicalCategory(String(item || "").trim());
+              if (name && !merged[name]) merged[name] = [];
+            }
+          }
+        } catch {}
+      }
+      setModalCustomGroups(merged);
+    });
+  }, []);
+  const [calculatorValue, setCalculatorValue] = useState(amount || "");
+  const [inputCurrency, setInputCurrency] = useState(displayCurrency);
+  const [locationEnabled, setLocationEnabled] = useState(false);
+  const inputUsdPerUnit =
+    exchangeRates[inputCurrency] ?? DEFAULT_USD_PER_UNIT[inputCurrency] ?? 1;
+  const targetUsdPerUnit = exchangeRates[displayCurrency] ?? exchangeRate;
+  const convertedValue =
+    ((Number(calculatorValue) || 0) * inputUsdPerUnit) / targetUsdPerUnit;
+  const quickDescriptions =
+    QUICK_DESCRIPTIONS[kind] ?? QUICK_DESCRIPTIONS.expense;
+  const matchingCategories = category.trim()
+    ? categorySuggestions
+        .filter((item) =>
+          item
+            .toLocaleLowerCase()
+            .includes(category.trim().toLocaleLowerCase()),
+        )
+        .slice(0, 12)
+    : categorySuggestions.slice(0, 12);
+  const mergedCategoryGroups: Record<string, string[]> = { ...modalCustomGroups };
+  for (const [k, v] of Object.entries(categoryGroups)) {
+    mergedCategoryGroups[k] = Array.from(new Set([...(mergedCategoryGroups[k] || []), ...v]));
+  }
+  const groupedCategoryOptions = Object.entries(mergedCategoryGroups)
+    .map(([parent, children]) => ({
+      parent,
+      children: children.filter(
+        (child) =>
+          !category.trim() ||
+          child
+            .toLocaleLowerCase()
+            .includes(category.trim().toLocaleLowerCase()) ||
+          parent
+            .toLocaleLowerCase()
+            .includes(category.trim().toLocaleLowerCase()),
+      ),
+    }))
+    /* show all categories in dropdown */;
+  async function enableLocation() {
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.granted) setLocationEnabled(true);
+      else
+        Alert.alert(
+          "الموقع غير مفعّل",
+          "اسمح للتطبيق بالوصول إلى الموقع حتى يحفظ مكان تسجيل العملية.",
+        );
+    } catch {
+      Alert.alert(
+        "تعذر تفعيل الموقع",
+        "تحقق من إعدادات الموقع في الهاتف وحاول مرة أخرى.",
+      );
+    }
+  }
+  async function addImage() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0])
+      setAttachments([
+        ...attachments,
+        { type: "image", uri: result.assets[0].uri, name: "صورة مرفقة" },
+      ]);
+  }
+  async function addFile() {
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+    });
+    if (!result.canceled && result.assets[0])
+      setAttachments([
+        ...attachments,
+        {
+          type: "file",
+          uri: result.assets[0].uri,
+          name: result.assets[0].name,
+        },
+      ]);
+  }
+  async function toggleRecording() {
+    if (recording) {
+      await recorder.stop();
+      if (recorder.uri)
+        setAttachments([
+          ...attachments,
+          { type: "audio", uri: recorder.uri, name: "تسجيل صوتي" },
+        ]);
+      setRecording(false);
+      return;
+    }
+    const permission = await requestRecordingPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        "إذن التسجيل مطلوب",
+        "اسمح للتطبيق باستخدام الميكروفون لإرفاق تسجيل صوتي.",
+      );
+      return;
+    }
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    setRecording(true);
+  }
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.modalBackdrop}
+      >
+        <View style={styles.formSheet}>
+          <View style={styles.sheetHandle} />
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 85 }}>
+          <View style={styles.receiptHeader}>
+            <Text style={styles.sheetTitle}>{heading}</Text>
+            <Pressable onPress={onClose}>
+              <MaterialIcons name="close" size={23} color="#6A7770" />
+            </Pressable>
+          </View>
+          <View style={styles.amountLabelRow}>
+            <Text style={styles.inputLabel}>المبلغ</Text>
+            <Pressable
+              style={styles.calculatorButton}
+              onPress={() => {
+                setCalculatorValue(amount);
+                setInputCurrency(displayCurrency);
+                setCalculatorVisible(true);
+              }}
+            >
+              <MaterialIcons name="calculate" size={17} color="#287B5B" />
+              <Text style={styles.calculatorButtonText}>آلة حاسبة</Text>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1.5, borderColor: "#287B5B", paddingHorizontal: 12 }}>
                   <TextInput
                     value={amount}
                     onChangeText={setAmount}
