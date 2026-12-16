@@ -1400,6 +1400,26 @@ export default function SettingsScreen() {
               placeholder="0"
               placeholderTextColor="#9AA59E"
             />
+            
+            <Text style={styles.label}>عملة الصندوق الجديد</Text>
+            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+              {CURRENCY_OPTIONS.map((cur) => (
+                <Pressable
+                  key={cur}
+                  onPress={() => setNewAccountCurrency(cur)}
+                  style={{
+                    paddingVertical: 8,
+                    paddingHorizontal: 14,
+                    borderRadius: 10,
+                    backgroundColor: newAccountCurrency === cur ? "#1F7A54" : "#EEF4F1",
+                  }}
+                >
+                  <Text style={{ color: newAccountCurrency === cur ? "#FFF" : "#1A2E25", fontWeight: "800" }}>
+                    {cur}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
             <View style={styles.modalActions}>
               <Pressable
                 style={styles.modalCancel}
@@ -1412,6 +1432,7 @@ export default function SettingsScreen() {
                 <MaterialIcons name="add" size={18} color="#FFFFFF" />
               </Pressable>
             </View>
+</ScrollView>
           </View>
         </View>
       </Modal>
