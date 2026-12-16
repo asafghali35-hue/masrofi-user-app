@@ -77,9 +77,6 @@ export default function LoginScreen() {
   const [resetCode, setResetCode] = useState("");
   const [resetPassword, setResetPassword] = useState("");
   const [showCalendar, setShowCalendar] = useState(false);
-  const [dobDay, setDobDay] = useState("");
-  const [dobMonth, setDobMonth] = useState("");
-  const [dobYear, setDobYear] = useState("");
   const [rememberLogin, setRememberLogin] = useState(false);
   const [form, setForm] = useState({
     username: "",
@@ -134,17 +131,6 @@ export default function LoginScreen() {
     }
   };
   const doRegister = async () => {
-    const manualDob = (dobYear && dobMonth && dobDay)
-      ? `${dobYear.padStart(4, "0")}-${dobMonth.padStart(2, "0")}-${dobDay.padStart(2, "0")}`
-      : form.birthDate;
-    if (!form.name.trim() || !form.familyName.trim() || !form.username.trim() || !form.password.trim() || !form.country.trim() || !form.phone.replace(/\+\d+\s*/, "").trim() || !manualDob.trim()) {
-      Alert.alert("تنبيه", "جميع الحقول إلزامية (الاسم، العائلة، اسم المستخدم، كلمة المرور، البلد، رقم الجوال، وتاريخ الميلاد) ما عدا البريد الإلكتروني.");
-      return;
-    }
-    if (manualDob !== form.birthDate) {
-      form.birthDate = manualDob;
-      setForm((prev) => ({ ...prev, birthDate: manualDob }));
-    }
     setBusy(true);
     try {
       const result = await register.mutateAsync({
@@ -375,44 +361,6 @@ export default function LoginScreen() {
                 {form.birthDate || "اختر التاريخ من التقويم"}
               </Text>
             </Pressable>
-            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 8, marginBottom: 8 }}>
-              <TextInput
-                value={dobDay}
-                onChangeText={(v) => {
-                  const clean = v.replace(/[^0-9]/g, "").slice(0, 2);
-                  setDobDay(clean);
-                  if (dobYear && dobMonth && clean) setForm((p) => ({ ...p, birthDate: `${dobYear.padStart(4,"0")}-${dobMonth.padStart(2,"0")}-${clean.padStart(2,"0")}` }));
-                }}
-                placeholder="اليوم (DD)"
-                keyboardType="number-pad"
-                maxLength={2}
-                style={[styles.input, { flex: 1, textAlign: "center", marginBottom: 0 }]}
-              />
-              <TextInput
-                value={dobMonth}
-                onChangeText={(v) => {
-                  const clean = v.replace(/[^0-9]/g, "").slice(0, 2);
-                  setDobMonth(clean);
-                  if (dobYear && clean && dobDay) setForm((p) => ({ ...p, birthDate: `${dobYear.padStart(4,"0")}-${clean.padStart(2,"0")}-${dobDay.padStart(2,"0")}` }));
-                }}
-                placeholder="الشهر (MM)"
-                keyboardType="number-pad"
-                maxLength={2}
-                style={[styles.input, { flex: 1, textAlign: "center", marginBottom: 0 }]}
-              />
-              <TextInput
-                value={dobYear}
-                onChangeText={(v) => {
-                  const clean = v.replace(/[^0-9]/g, "").slice(0, 4);
-                  setDobYear(clean);
-                  if (clean.length === 4 && dobMonth && dobDay) setForm((p) => ({ ...p, birthDate: `${clean}-${dobMonth.padStart(2,"0")}-${dobDay.padStart(2,"0")}` }));
-                }}
-                placeholder="السنة (YYYY)"
-                keyboardType="number-pad"
-                maxLength={4}
-                style={[styles.input, { flex: 1.4, textAlign: "center", marginBottom: 0 }]}
-              />
-            </View>
             {showCalendar && (
               <DateTimePicker
                 value={
@@ -445,7 +393,7 @@ export default function LoginScreen() {
           <TextInput value={countrySearch} onChangeText={setCountrySearch} placeholder="ابحث عن الدولة..." textAlign="right" style={{ backgroundColor: "#F3F7F5", borderRadius: 12, padding: 11, marginBottom: 10 }} />
           <ScrollView keyboardShouldPersistTaps="handled">
             {ALL_COUNTRIES.filter((c) => c.includes(countrySearch.trim())).map((c) => (
-              <Pressable key={c} onPress={() => { update("country", c); const dial = getDialCodeForCountry(c); if (dial) update("phone", dial + " "); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
+              <Pressable key={c} onPress={() => { update("country", c); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
                 <Text style={{ textAlign: "right", fontSize: 15, fontWeight: "700" }}>{c}</Text>
               </Pressable>
             ))}

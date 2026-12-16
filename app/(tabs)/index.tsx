@@ -814,7 +814,7 @@ export default function HomeScreen() {
 
   async function callP2PServer(procedure: string, payload: Record<string, any>) {
     const ws = await getSyncWorkspace();
-    const base = (ws?.apiBaseUrl || "https://onrender.com").replace(/\/$/, "");
+    const base = (ws?.apiBaseUrl || "https://masrofi-admin-new.onrender.com").replace(/\/$/, "");
     const res = await fetch(`${base}/api/trpc/${procedure}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -848,7 +848,7 @@ export default function HomeScreen() {
     const toQ = p2pToUser.trim();
     const srcAcc = accounts.find((a) => a.id === p2pAccountId) || accounts[0];
     if (!srcAcc || !toQ || !(num > 0)) return Alert.alert("تنبيه", "يرجى إكمال جميع الحقول بشكل صحيح");
-    if (!srcAcc || (srcAcc.balance ?? 0) < num) return Alert.alert("رصيد غير كافٍ", `لا يمكن تحويل مبلغ غير موجود. رصيد ${srcAcc?.name || "الصندوق"} هو ${srcAcc?.balance ?? 0}`);
+    if (srcAcc.balance < num) return Alert.alert("رصيد غير كافٍ", `رصيد ${srcAcc.name} هو ${srcAcc.balance}`);
     try {
       setP2pBusy(true);
       const ws = await getSyncWorkspace();
@@ -1709,7 +1709,6 @@ function TransactionModal({
   }, []);
   const [calculatorValue, setCalculatorValue] = useState(amount || "");
   const [inputCurrency, setInputCurrency] = useState(displayCurrency);
-  const [catDropdownOpen, setCatDropdownOpen] = useState(false);
   const [locationEnabled, setLocationEnabled] = useState(false);
   const inputUsdPerUnit =
     exchangeRates[inputCurrency] ?? DEFAULT_USD_PER_UNIT[inputCurrency] ?? 1;
@@ -1836,7 +1835,7 @@ function TransactionModal({
               style={styles.calculatorButton}
               onPress={() => {
                 setCalculatorValue(amount);
-                setInputCurrency(displayCurrency); const mAcc = accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === String(displayCurrency).toUpperCase()); if (mAcc) onChangeAccountId(mAcc.id);
+                setInputCurrency(displayCurrency);
                 setCalculatorVisible(true);
               }}
             >
@@ -1896,43 +1895,7 @@ function TransactionModal({
               </Pressable>
             ))}
           </ScrollView>
-          
-        <View style={{ marginBottom: 12 }}>
-          <Text style={{ fontWeight: "700", marginBottom: 6, textAlign: "right" }}>التصنيف (قائمة منسدلة):</Text>
-          <Pressable
-            onPress={() => setCatDropdownOpen((v) => !v)}
-            style={{ backgroundColor: "#F3F7F5", borderRadius: 12, padding: 12, flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", borderWidth: 1, borderColor: "#D1DDD7" }}
-          >
-            <Text style={{ fontWeight: "700", color: category ? "#1A2E25" : "#6B7280" }}>{category || "اختر التصنيف..."}</Text>
-            <Text style={{ fontWeight: "800", color: "#287B5B" }}>{catDropdownOpen ? "▲" : "▼"}</Text>
-          </Pressable>
-          {catDropdownOpen && (
-            <View style={{ backgroundColor: "#FFF", borderRadius: 12, marginTop: 4, borderWidth: 1, borderColor: "#E5ECE8", maxHeight: 190 }}>
-              <ScrollView nestedScrollEnabled>
-                {Object.entries(modalCustomGroups).map(([mainCat, subs]) => (
-                  <View key={mainCat}>
-                    <Pressable
-                      onPress={() => { onChangeCategory(mainCat); setCatDropdownOpen(false); }}
-                      style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: "#F1F5F3", backgroundColor: category === mainCat ? "#E8F4EE" : "#FFF" }}
-                    >
-                      <Text style={{ fontWeight: "800", textAlign: "right", color: "#1A2E25" }}>{mainCat}</Text>
-                    </Pressable>
-                    {(Array.isArray(subs) ? subs : []).map((sub) => (
-                      <Pressable
-                        key={mainCat + "-" + sub}
-                        onPress={() => { onChangeCategory(sub); setCatDropdownOpen(false); }}
-                        style={{ paddingVertical: 8, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: "#F7FAF8", backgroundColor: category === sub ? "#E8F4EE" : "#FAFAFA" }}
-                      >
-                        <Text style={{ textAlign: "right", color: "#374151" }}>↳ {sub}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-        </View>
-        <AccountDropdown
+          <AccountDropdown
             label={kind === "transfer" ? t("fromAccount") : t("account")}
             accounts={accounts}
             value={accountId}
@@ -2148,7 +2111,7 @@ function TransactionModal({
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => { setInputCurrency(item); setTxCurrency(item); const mAcc = accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === String(item).toUpperCase()); if (mAcc) onChangeAccountId(mAcc.id) }}
+                  onPress={() => setInputCurrency(item)}
                   style={[
                     styles.calculatorCurrencyChip,
                     inputCurrency === item &&

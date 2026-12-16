@@ -103,7 +103,6 @@ const NOTIFICATION_TONES = [
   { id: "bright", label: "نغمة واضحة" },
 ];
 type SavedAccount = {
-  currency?: string;
   id: string;
   name: string;
   balance: number;
@@ -133,7 +132,6 @@ export default function SettingsScreen() {
   const [ratesLoading, setRatesLoading] = useState(false);
   const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
-  const [newAccCurrency, setNewAccCurrency] = useState("USD");
   const [accountModalVisible, setAccountModalVisible] = useState(false);
   const [correctionModalVisible, setCorrectionModalVisible] = useState(false);
   const [correctionAccountId, setCorrectionAccountId] = useState("");
@@ -1392,7 +1390,6 @@ export default function SettingsScreen() {
               placeholder="مثال: صندوق السيارة"
               placeholderTextColor="#9AA59E"
             />
-<Text style={{ fontWeight: "700", marginBottom: 6, textAlign: "right" }}>عملة الصندوق:</Text><View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>{["USD", "LBP", "EUR", "SAR", "AED", "JOD"].map((c) => (<Pressable key={c} onPress={() => setNewAccCurrency(c)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: newAccCurrency === c ? "#287B5B" : "#EEF2F0" }}><Text style={{ color: newAccCurrency === c ? "#FFF" : "#1F2937", fontWeight: "700" }}>{c}</Text></Pressable>))}</View>
             <Text style={styles.label}>الرصيد الافتتاحي</Text>
             <TextInput
               value={newAccountBalance}
