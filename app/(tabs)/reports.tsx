@@ -43,6 +43,20 @@ function getParentCategory(category?: string) {
 function formatAmount(value: number, currency: string, exchangeRate: number) { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(currency === "USD" ? value : value / exchangeRate); }
 const monthName = new Intl.DateTimeFormat("ar-EG", { month: "long", year: "numeric" }).format(new Date());
 
+
+function normalizeArabicPhrase(text: string): string {
+  return (text || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .split(" ")
+    .map((w) => (w.startsWith("ال") && w.length > 3 ? w.slice(2) : w))
+    .join(" ")
+    .toLowerCase();
+}
+
 export default function ReportsScreen() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
