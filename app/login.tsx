@@ -445,7 +445,7 @@ export default function LoginScreen() {
           <TextInput value={countrySearch} onChangeText={setCountrySearch} placeholder="ابحث عن الدولة..." textAlign="right" style={{ backgroundColor: "#F3F7F5", borderRadius: 12, padding: 11, marginBottom: 10 }} />
           <ScrollView keyboardShouldPersistTaps="handled">
             {ALL_COUNTRIES.filter((c) => c.includes(countrySearch.trim())).map((c) => (
-              <Pressable key={c} onPress={() => { update("country", c); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
+              <Pressable key={c} onPress={() => { update("country", c); const dial = getDialCodeForCountry(c); if (dial) update("phone", dial + " "); setShowCountryPicker(false); setCountrySearch(""); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF4F1" }}>
                 <Text style={{ textAlign: "right", fontSize: 15, fontWeight: "700" }}>{c}</Text>
               </Pressable>
             ))}

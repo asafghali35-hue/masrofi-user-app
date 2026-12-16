@@ -103,6 +103,7 @@ const NOTIFICATION_TONES = [
   { id: "bright", label: "نغمة واضحة" },
 ];
 type SavedAccount = {
+  currency?: string;
   id: string;
   name: string;
   balance: number;
@@ -132,6 +133,7 @@ export default function SettingsScreen() {
   const [ratesLoading, setRatesLoading] = useState(false);
   const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
+  const [newAccCurrency, setNewAccCurrency] = useState("USD");
   const [accountModalVisible, setAccountModalVisible] = useState(false);
   const [correctionModalVisible, setCorrectionModalVisible] = useState(false);
   const [correctionAccountId, setCorrectionAccountId] = useState("");
