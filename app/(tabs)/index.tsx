@@ -44,7 +44,6 @@ import { useAppLanguage } from "@/lib/i18n";
 import { notifyRemoteTransaction } from "@/lib/notifications";
 
 type Account = {
-  currency?: string;
   id: string;
   name: string;
   balance: number;
@@ -586,13 +585,6 @@ export default function HomeScreen() {
   }
 
   async function saveTransaction() {
-    const selectedCurr = (txCurrency || currency || "USD").toUpperCase();
-    const matchedAcc = accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === selectedCurr) || accounts.find((a) => a.id === accountId);
-    if (!matchedAcc) { Alert.alert("تنبيه", `لا يوجد صندوق بعملة ${selectedCurr}. يرجى إنشاء صندوق بهذه العملة أولاً.`); return; }
-    if ((modal === "expense" || modal === "transfer") && !editingId && (matchedAcc.balance ?? 0) < Number(amount)) {
-      Alert.alert("رصيد غير كافٍ", `الرصيد المتوفر في صندوق "${matchedAcc.name}" (${matchedAcc.balance ?? 0} ${selectedCurr}) غير كافٍ لإتمام العملية.`);
-      return;
-    }
     const enteredAmount = Number(amount.replace(/[^0-9.]/g, ""));
     if (!enteredAmount || enteredAmount <= 0) {
       Alert.alert("المبلغ مطلوب", "أدخل مبلغًا صحيحًا للمتابعة.");
@@ -855,7 +847,7 @@ export default function HomeScreen() {
       const authUser = await Auth.getUserInfo();
       const senderUsername = (ws?.username || (authUser as any)?.username || (authUser as any)?.name || "").trim();
       if (!senderUsername) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
-      const currency = (srcAcc.currency || (srcAcc.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+      const currency = srcAcc.id.toLowerCase().includes("lbp") ? "LBP" : "USD";
       const { result } = await callP2PServer("transfer.send", {
         fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
       });
@@ -1231,8 +1223,6 @@ export default function HomeScreen() {
         accountId={accountId}
         toAccountId={toAccountId}
         displayCurrency={currency}
-        txCurrency={txCurrency}
-        setTxCurrency={setTxCurrency}
         exchangeRate={exchangeRate}
         exchangeRates={exchangeRates}
         setAmount={setAmount}
@@ -1617,8 +1607,6 @@ function TransactionModal({
   toAccountId,
   attachments,
   displayCurrency,
-  txCurrency,
-  setTxCurrency,
   exchangeRate,
   exchangeRates,
   setAmount,
@@ -1644,8 +1632,6 @@ function TransactionModal({
   toAccountId: string;
   attachments: Attachment[];
   displayCurrency: string;
-  txCurrency: string;
-  setTxCurrency: (v: string) => void;
   exchangeRate: number;
   exchangeRates: Record<string, number>;
   setAmount: (value: string) => void;
