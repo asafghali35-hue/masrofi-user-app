@@ -2,15 +2,39 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Auth from "@/lib/_core/auth";
 import { getApiBaseUrl } from "@/constants/oauth";
 
+const CLOUD_URL = "https://onrender.com";
+
+function getServerUrl(): string {
+  const url = getApiBaseUrl();
+  return url && url.startsWith("http") ? url : CLOUD_URL;
+}
+
 async function getIdentity(): Promise<string> {
   const user = await Auth.getUserInfo();
-  const identity = user?.username ?? (user as any)?.id ?? (user as any)?.openId;
-  return identity && String(identity).trim() !== "" ? String(identity).trim() : "default";
+  const identity =
+    (user as any)?.username ??
+    (user as any)?.id ??
+    (user as any)?.openId ??
+    (user as any)?.name;
+  return identity && String(identity).trim() !== ""
+    ? String(identity).trim().toLowerCase()
+    : "default";
 }
 
 export async function getAccountStorageKey(baseKey: string): Promise<string | null> {
   const id = await getIdentity();
   return `${baseKey}:account:${encodeURIComponent(id)}`;
+}
+
+async function fetchWithRetry(url: string, options?: RequestInit, retries = 3): Promise<Response> {
+  for (let i = 0; i < retries; i++) {
+    try {
+      const res = await fetch(url, options);
+      if (res.ok) return res;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return fetch(url, options);
 }
 
 export async function getAccountStorageItem(baseKey: string): Promise<string | null> {
@@ -20,16 +44,14 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
 
   if (id !== "default") {
     try {
-      const baseUrl = getApiBaseUrl();
-      if (baseUrl) {
-        const res = await fetch(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`);
-        if (res.ok) {
-          const json = await res.json();
-          const remoteVal = json?.data?.[baseKey];
-          if (typeof remoteVal === "string" && remoteVal.length > 0) {
-            await AsyncStorage.setItem(key, remoteVal);
-            return remoteVal;
-          }
+      const baseUrl = getServerUrl();
+      const res = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`);
+      if (res.ok) {
+        const json = await res.json();
+        const remoteVal = json?.data?.[baseKey];
+        if (typeof remoteVal === "string" && remoteVal.length > 2) {
+          await AsyncStorage.setItem(key, remoteVal);
+          return remoteVal;
         }
       }
     } catch {}
@@ -45,14 +67,12 @@ export async function setAccountStorageItem(baseKey: string, value: string): Pro
 
   if (id !== "default") {
     try {
-      const baseUrl = getApiBaseUrl();
-      if (baseUrl) {
-        await fetch(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ key: baseKey, value }),
-        });
-      }
+      const baseUrl = getServerUrl();
+      await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: baseKey, value }),
+      });
     } catch {}
   }
 }
