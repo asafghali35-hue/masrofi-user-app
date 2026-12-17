@@ -1,4 +1,4 @@
-import { setLiveAccent, setLiveBg, useLiveTheme } from "@/lib/live-theme";
+import { saveThemeAndBgNow, useLiveTheme } from "@/lib/live-theme";
 import { getApiBaseUrl } from "@/constants/oauth";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -100,16 +100,14 @@ const COLOR_OPTIONS = [
   { id: "charcoal", label: "فحمي", color: "#334155" },
 ];
 const BACKGROUND_OPTIONS = [
-  { id: "light", label: "فاتح", color: "#F5F7F4" },
-  { id: "cream", label: "كريمي", color: "#F5ECD7" },
-  { id: "gray", label: "رمادي", color: "#E2E6EC" },
-  { id: "sky", label: "سماوي", color: "#E3F0FA" },
-  { id: "mint", label: "نعناعي", color: "#E1F3EA" },
-  { id: "lavender", label: "بنفسجي", color: "#EDE7F6" },
-  { id: "rose", label: "وردي", color: "#FBE8EE" },
-  { id: "peach", label: "خوخي", color: "#FCECE1" },
-  { id: "sand", label: "رملي", color: "#EFE6D5" },
-  { id: "slate", label: "أزرق داكن", color: "#CFD8E3" },
+  { id: "marble", label: "ورق رخامي", color: "#F4F6F5" },
+  { id: "sand", label: "رمال ذهبية", color: "#F6EEDB" },
+  { id: "waves", label: "موجات سماوية", color: "#E4F1FB" },
+  { id: "mintleaf", label: "أوراق نعناع", color: "#E2F4EB" },
+  { id: "lavender", label: "هندسي بنفسجي", color: "#EFE9F9" },
+  { id: "sunset", label: "غروب دافئ", color: "#FCECE3" },
+  { id: "rosepetal", label: "بتلات وردية", color: "#FBE8EF" },
+  { id: "royalnight", label: "ليل ملكي", color: "#DCE4F0" },
 ];
 const NOTIFICATION_TONES = [
   { id: "default", label: "نغمة النظام" },
@@ -126,7 +124,7 @@ type SavedAccount = {
 };
 
 export default function SettingsScreen() {
-  const { accent: liveAccent, bg: liveBg } = useLiveTheme();
+  const { accent: liveAccent } = useLiveTheme();
   const router = useRouter();
   const { t } = useAppLanguage();
   const [name, setName] = useState("powersol");
@@ -945,6 +943,24 @@ export default function SettingsScreen() {
               </View>
             ))}
           </View>
+          <Pressable
+            onPress={async () => {
+              await saveThemeAndBgNow(themeColor, background);
+              Alert.alert("تم التثبيت", "تم تثبيت لون الأزرار وشكل الخلفية بنجاح على جميع صفحات التطبيق.");
+            }}
+            style={{
+              backgroundColor: liveAccent,
+              paddingVertical: 12,
+              borderRadius: 14,
+              alignItems: "center",
+              marginTop: 12,
+              marginBottom: 4,
+            }}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 15 }}>
+              تثبيت لون الأزرار وشكل الخلفية ✓
+            </Text>
+          </Pressable>
           <Text style={styles.helper}>
             اكتب قيمة وحدة كل عملة بالدولار. سيتم استخدامه تلقائيًا في الآلة
             الحاسبة والأرصدة والعمليات.

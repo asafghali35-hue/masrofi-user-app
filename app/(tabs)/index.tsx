@@ -256,7 +256,7 @@ function normalizeArabicPhrase(text: string): string {
     .split(" ").map((w) => (w.startsWith("ال") && w.length > 3 ? w.slice(2) : w)).join(" ").toLowerCase();
 }
 export default function HomeScreen() {
-  const { accent: liveAccent, bg: liveBg } = useLiveTheme();
+  const { accent: liveAccent } = useLiveTheme();
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
   const [transactions, setTransactions] =
@@ -909,7 +909,7 @@ export default function HomeScreen() {
       if (targetAcc && !result?.alreadyConfirmed) {
         setAccounts((prev) => prev.map((a) => (a.id === targetAcc.id ? { ...a, balance: Number((a.balance + Number(tx.amount)).toFixed(2)) } : a)));
         setTransactions((prev) => [{
-          id: tx.id + "-IN", type: "income", title: `حوالة واردة من ${tx.fromFullName || tx.fromUsername}`,
+          id: tx.id + "-IN", type: "income", title: `حوالة من ${tx.fromFullName || tx.fromUsername}`,
           amount: Number(tx.amount), accountId: targetAcc.id, category: "حوالة مستلمة",
           details: `رقم الحوالة: ${tx.id} — مؤكدة الاستلام`, date: new Date().toISOString(),
         } as any, ...prev]);
@@ -927,9 +927,8 @@ export default function HomeScreen() {
     let active = true;
     async function pollP2P() {
       try {
-        const ws = await getSyncWorkspace();
-        if (!ws?.username) return;
-        const authU = await Auth.getUserInfo().catch(() => null);
+        const ws = await getSyncWorkspace().catch(() => null);
+      const authU = await Auth.getUserInfo().catch(() => null);
       const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
       if (!uName) return;
       const { result } = await callP2PServer("transfer.pollNotifications", { username: uName });
@@ -939,7 +938,9 @@ export default function HomeScreen() {
             const ids = new Set(prev.map((x) => x.id));
             const fresh = result.incoming.filter((x: any) => !ids.has(x.id));
             for (const f of fresh) {
-              notifyRemoteTransaction({ id: f.id, title: `حوالة واردة (${f.amount} ${f.currency})`, body: `من ${f.fromFullName || f.fromUsername}` } as any).catch(() => {});
+              const senderLabel = (f.fromFullName || f.fromUsername || "").trim();
+            notifyRemoteTransaction({ id: f.id, title: `حوالة من ${senderLabel}`, body: `المبلغ: ${f.amount} ${f.currency}` } as any).catch(() => {});
+            Alert.alert("حوالة واردة جديدة", `وصلك مبلغ ${f.amount} ${f.currency} من ${senderLabel}. اضغط تأكيد الاستلام لإضافته لحسابك.`);
             }
             return fresh.length > 0 ? [...fresh, ...prev] : prev;
           });

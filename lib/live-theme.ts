@@ -14,51 +14,51 @@ export const ACCENT_COLORS: Record<string, string> = {
   charcoal: "#334155",
 };
 
-export const BG_COLORS: Record<string, string> = {
-  light: "#F5F7F4",
-  cream: "#F5ECD7",
-  gray: "#E2E6EC",
-  sky: "#E3F0FA",
-  mint: "#E1F3EA",
-  lavender: "#EDE7F6",
-  rose: "#FBE8EE",
-  peach: "#FCECE1",
-  sand: "#EFE6D5",
-  slate: "#CFD8E3",
+export interface BgPattern {
+  bg: string;
+  shape1: string;
+  shape2: string;
+}
+
+export const BG_PATTERNS: Record<string, BgPattern> = {
+  marble: { bg: "#F4F6F5", shape1: "#E4ECE8", shape2: "#DCE6E1" },
+  sand: { bg: "#F6EEDB", shape1: "#EADBC0", shape2: "#E2CFAF" },
+  waves: { bg: "#E4F1FB", shape1: "#CBE3F7", shape2: "#B8D8F3" },
+  mintleaf: { bg: "#E2F4EB", shape1: "#C7E8D8", shape2: "#B3DEC9" },
+  lavender: { bg: "#EFE9F9", shape1: "#DFD3F3", shape2: "#D1C1EC" },
+  sunset: { bg: "#FCECE3", shape1: "#F7D6C4", shape2: "#F2C5AD" },
+  rosepetal: { bg: "#FBE8EF", shape1: "#F5D0DE", shape2: "#EEBDD0" },
+  royalnight: { bg: "#DCE4F0", shape1: "#C6D3E6", shape2: "#B4C4DC" },
 };
 
 let currentAccent = "#287B5B";
-let currentBg = "#F5F7F4";
+let currentBgId = "marble";
 const listeners = new Set<() => void>();
 
 function notify() {
-  listeners.forEach((fn) => {
-    try { fn(); } catch {}
-  });
+  listeners.forEach((fn) => { try { fn(); } catch {} });
 }
 
-export async function setLiveAccent(id: string) {
-  if (ACCENT_COLORS[id]) currentAccent = ACCENT_COLORS[id];
+export async function saveThemeAndBgNow(accentId: string, bgId: string) {
+  if (ACCENT_COLORS[accentId]) currentAccent = ACCENT_COLORS[accentId];
+  if (BG_PATTERNS[bgId]) currentBgId = bgId;
   notify();
   try {
     const raw = await getAccountStorageItem("masrofi-settings-v1");
     const prev = raw ? JSON.parse(raw) : {};
-    await setAccountStorageItem("masrofi-settings-v1", JSON.stringify({ ...prev, themeColor: id, color: id }));
-  } catch {}
-}
-
-export async function setLiveBg(id: string) {
-  if (BG_COLORS[id]) currentBg = BG_COLORS[id];
-  notify();
-  try {
-    const raw = await getAccountStorageItem("masrofi-settings-v1");
-    const prev = raw ? JSON.parse(raw) : {};
-    await setAccountStorageItem("masrofi-settings-v1", JSON.stringify({ ...prev, background: id }));
+    await setAccountStorageItem(
+      "masrofi-settings-v1",
+      JSON.stringify({ ...prev, themeColor: accentId, color: accentId, background: bgId })
+    );
   } catch {}
 }
 
 export function useLiveTheme() {
-  const [theme, setTheme] = useState({ accent: currentAccent, bg: currentBg });
+  const [state, setState] = useState({
+    accent: currentAccent,
+    bgId: currentBgId,
+    pattern: BG_PATTERNS[currentBgId] || BG_PATTERNS.marble,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -70,17 +70,29 @@ export function useLiveTheme() {
           const aKey = p?.themeColor || p?.color;
           const bKey = p?.background;
           if (aKey && ACCENT_COLORS[aKey]) currentAccent = ACCENT_COLORS[aKey];
-          if (bKey && BG_COLORS[bKey]) currentBg = BG_COLORS[bKey];
+          if (bKey && BG_PATTERNS[bKey]) currentBgId = bKey;
         }
       } catch {}
-      if (mounted) setTheme({ accent: currentAccent, bg: currentBg });
+      if (mounted) {
+        setState({
+          accent: currentAccent,
+          bgId: currentBgId,
+          pattern: BG_PATTERNS[currentBgId] || BG_PATTERNS.marble,
+        });
+      }
     };
     sync();
     const onChange = () => {
-      if (mounted) setTheme({ accent: currentAccent, bg: currentBg });
+      if (mounted) {
+        setState({
+          accent: currentAccent,
+          bgId: currentBgId,
+          pattern: BG_PATTERNS[currentBgId] || BG_PATTERNS.marble,
+        });
+      }
     };
     listeners.add(onChange);
-    const interval = setInterval(sync, 1200);
+    const interval = setInterval(sync, 1000);
     return () => {
       mounted = false;
       listeners.delete(onChange);
@@ -88,5 +100,5 @@ export function useLiveTheme() {
     };
   }, []);
 
-  return theme;
+  return state;
 }
