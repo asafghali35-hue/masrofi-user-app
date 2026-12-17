@@ -896,7 +896,78 @@ export default function HomeScreen() {
     }
   }
 
+  async function finalizeIncomingTransfer(tx: any, autoCreateBox: boolean) {
+    const txCurrUpper = String(tx.currency || "USD").toUpperCase();
+    let targetAcc = accounts.find((a) => a.id === receiveTargetAccountId && (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === txCurrUpper)
+      || accounts.find((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === txCurrUpper);
+    let workingAccounts = [...accounts];
+    if (!targetAcc && autoCreateBox) {
+      targetAcc = {
+        id: `acc-${txCurrUpper.toLowerCase()}-${Date.now()}`,
+        name: txCurrUpper === "USD" ? "صندوق دولار" : txCurrUpper === "LBP" ? "صندوق لبناني" : txCurrUpper === "EUR" ? "صندوق يورو" : `صندوق ${txCurrUpper}`,
+        balance: 0,
+        currency: txCurrUpper,
+      } as any;
+      workingAccounts = [...workingAccounts, targetAcc!];
+    }
+    if (!targetAcc) return;
+    try {
+      const ws = await getSyncWorkspace().catch(() => null);
+      const authU = await Auth.getUserInfo().catch(() => null);
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      await callP2PServer("transfer.confirmReceipt", { transferId: tx.id, username: uName });
+      const senderFull = (tx.fromFullName || tx.fromUsername || "").trim();
+      const newTx = {
+        id: `in-${tx.id}-${Date.now()}`,
+        type: "income" as const,
+        amount: Number(tx.amount),
+        title: `حوالة من ${senderFull}`,
+        details: tx.note ? `${tx.note} (${txCurrUpper})` : `حوالة واردة (${txCurrUpper})`,
+        category: "حوالات واردة",
+        accountId: targetAcc.id,
+        date: new Date().toISOString().slice(0, 10),
+      };
+      setAccounts(workingAccounts.map((a) => (a.id === targetAcc!.id ? { ...a, balance: Number(((a.balance || 0) + Number(tx.amount)).toFixed(2)) } : a)));
+      setTransactions((prev) => [newTx, ...prev]);
+      setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
+      Alert.alert("تم الاستلام", `تم إضافة ${tx.amount} ${txCurrUpper} إلى ${targetAcc.name} باسم حوالة من ${senderFull}.`);
+    } catch {
+      Alert.alert("خطأ", "تعذر تأكيد الاستلام، تحقق من الاتصال بالإنترنت.");
+    }
+  }
+
+  async function rejectIncomingTransfer(tx: any) {
+    try {
+      const ws = await getSyncWorkspace().catch(() => null);
+      const authU = await Auth.getUserInfo().catch(() => null);
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      await callP2PServer("transfer.rejectReceipt", { transferId: tx.id, username: uName });
+      setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
+      Alert.alert("تم الرفض", "تم رفض الحوالة وإبلاغ المرسل.");
+    } catch {
+      setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
+    }
+  }
+
   async function confirmIncomingTransfer(tx: any) {
+    const txCurrUpper = String(tx.currency || "USD").toUpperCase();
+    const hasMatchingBox = accounts.some((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === txCurrUpper);
+    if (!hasMatchingBox) {
+      const senderFull = (tx.fromFullName || tx.fromUsername || "").trim();
+      Alert.alert(
+        "لا يوجد صندوق بهذه العملة",
+        `وصلك مبلغ ${tx.amount} ${txCurrUpper} من ${senderFull}، ولا يوجد لديك صندوق بعملة ${txCurrUpper} حالياً. ماذا تريد أن تفعل؟`,
+        [
+          { text: "رفض الحوالة ✕", style: "destructive", onPress: () => rejectIncomingTransfer(tx) },
+          { text: "افتح لي صندوق بهذه العملة واستلم المبلغ ✓", onPress: () => finalizeIncomingTransfer(tx, true) },
+        ]
+      );
+      return;
+    }
+    await finalizeIncomingTransfer(tx, false);
+  }
+
+  async function _unusedConfirmIncomingTransfer(tx: any) {
     try {
       setP2pBusy(true);
       const ws = await getSyncWorkspace();

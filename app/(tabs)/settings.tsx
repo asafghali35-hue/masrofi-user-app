@@ -943,24 +943,6 @@ export default function SettingsScreen() {
               </View>
             ))}
           </View>
-          <Pressable
-            onPress={async () => {
-              await saveThemeAndBgNow(themeColor, background);
-              Alert.alert("تم التثبيت", "تم تثبيت لون الأزرار وشكل الخلفية بنجاح على جميع صفحات التطبيق.");
-            }}
-            style={{
-              backgroundColor: liveAccent,
-              paddingVertical: 12,
-              borderRadius: 14,
-              alignItems: "center",
-              marginTop: 12,
-              marginBottom: 4,
-            }}
-          >
-            <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 15 }}>
-              تثبيت لون الأزرار وشكل الخلفية ✓
-            </Text>
-          </Pressable>
           <Text style={styles.helper}>
             اكتب قيمة وحدة كل عملة بالدولار. سيتم استخدامه تلقائيًا في الآلة
             الحاسبة والأرصدة والعمليات.
@@ -1083,6 +1065,24 @@ export default function SettingsScreen() {
               </Pressable>
             ))}
           </View>
+          <Pressable
+            onPress={async () => {
+              await saveThemeAndBgNow(themeColor, background);
+              Alert.alert("تم التثبيت", "تم تثبيت لون الأزرار وشكل الخلفية بنجاح على جميع صفحات التطبيق.");
+            }}
+            style={{
+              backgroundColor: liveAccent,
+              paddingVertical: 12,
+              borderRadius: 14,
+              alignItems: "center",
+              marginTop: 12,
+              marginBottom: 4,
+            }}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 15 }}>
+              تثبيت لون الأزرار وشكل الخلفية ✓
+            </Text>
+          </Pressable>
           <Text style={styles.helper}>
             اختر اللغة ثم اضغط «تأكيد وتطبيق اللغة». ستتغير الواجهات المدعومة
             مباشرة، مع حفظ الاختيار للحساب الحالي.
