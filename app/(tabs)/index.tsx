@@ -600,11 +600,9 @@ export default function HomeScreen() {
   }
 
   async function saveTransaction() {
-    const chosenCurr = (txCurrency || currency || "USD").toUpperCase();
-    const validAccs = accounts.filter((a) => (a.currency || (a.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === chosenCurr);
-    const chosenAcc = validAccs.find((a) => a.id === accountId);
+    const chosenAcc = accounts.find((a) => a.id === accountId);
     if (!chosenAcc) {
-      Alert.alert("تنبيه العملة", `لا يمكن وضع مبلغ بعملة ${chosenCurr} إلا في صندوق بنفس العملة. يرجى اختيار أو إنشاء صندوق بعملة ${chosenCurr}.`);
+      Alert.alert("تنبيه", "يرجى اختيار الصندوق أو الحساب أولاً.");
       return;
     }
     const targetAcc = accounts.find((a) => a.id === accountId);
