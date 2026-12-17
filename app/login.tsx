@@ -94,23 +94,41 @@ export default function LoginScreen() {
       await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
-      if (result.requiresActivation) setMode("plans");
-      else try { await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: (username || "").trim(), password })); } catch {
       try {
+        await AsyncStorage.setItem(
+          "masrofi_offline_creds",
+          JSON.stringify({ username: (username || "").trim(), password, user: result.user })
+        );
+      } catch {}
+      if (result.requiresActivation) setMode("plans");
+      else router.replace("/(tabs)");
+    } catch (e: any) {
+      const msg = String(e?.message ?? "");
+      if (msg.includes("يحتاج إلى موافقة")) {
+        setMode("device");
+        return;
+      }
+      // Offline fallback: check cached offline credentials OR remembered login credentials
+      try {
+        const uInput = (username || "").trim().toLowerCase();
         const savedRaw = await AsyncStorage.getItem("masrofi_offline_creds");
         if (savedRaw) {
           const saved = JSON.parse(savedRaw);
-          if (saved.username && saved.username.toLowerCase() === (username || "").trim().toLowerCase() && saved.password === password) {
+          if (saved.username && saved.username.toLowerCase() === uInput && saved.password === password) {
+            const offlineUser = saved.user || { id: 1, username: saved.username, name: saved.username };
+            await setUserInfo({ ...offlineUser, lastSignedIn: new Date() } as any);
             router.replace("/(tabs)");
             return;
           }
         }
-      } catch {}}
-      router.replace("/(tabs)");
-    } catch (e: any) {
-      if (String(e?.message ?? "").includes("يحتاج إلى موافقة"))
-        setMode("device");
-      else Alert.alert("تعذر الدخول", e?.message ?? "تحقق من البيانات");
+        const rem = await getRememberedLogin().catch(() => null);
+        if (rem && rem.username && rem.username.toLowerCase() === uInput && rem.password === password) {
+          await setUserInfo({ id: 1, username: rem.username, name: rem.username, lastSignedIn: new Date() } as any);
+          router.replace("/(tabs)");
+          return;
+        }
+      } catch {}
+      Alert.alert("تعذر الدخول", msg.includes("fetch") || msg.includes("UnknownHost") ? "لا يوجد اتصال بالإنترنت. يرجى تسجيل الدخول مرة واحدة بوجود الإنترنت لتفعيل الدخول أوفلاين." : (msg || "تحقق من البيانات"));
     } finally {
       setBusy(false);
     }
