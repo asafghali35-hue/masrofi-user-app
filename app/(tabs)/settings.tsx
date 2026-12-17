@@ -1,3 +1,4 @@
+import { setLiveAccent, setLiveBg, useLiveTheme } from "@/lib/live-theme";
 import { getApiBaseUrl } from "@/constants/oauth";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -125,6 +126,7 @@ type SavedAccount = {
 };
 
 export default function SettingsScreen() {
+  const { accent: liveAccent, bg: liveBg } = useLiveTheme();
   const router = useRouter();
   const { t } = useAppLanguage();
   const [name, setName] = useState("powersol");
@@ -888,7 +890,7 @@ export default function SettingsScreen() {
             keyboardType="email-address"
             placeholderTextColor="#9AA59E"
           />
-          <Pressable onPress={saveProfile} style={styles.primaryButton}>
+          <Pressable onPress={saveProfile} style={[styles.primaryButton, { backgroundColor: liveAccent }]}>
             <Text style={styles.primaryText}>
               {saved ? "تم الحفظ" : "حفظ البيانات"}
             </Text>
@@ -974,7 +976,7 @@ export default function SettingsScreen() {
             </Pressable>
             <Pressable
               onPress={() => saveCurrencySettings()}
-              style={styles.primaryButton}
+              style={[styles.primaryButton, { backgroundColor: liveAccent }]}
             >
               <Text style={styles.primaryText}>
                 {currencySaved ? "تم حفظ العملات" : "حفظ إعدادات العملة"}
@@ -1011,7 +1013,7 @@ export default function SettingsScreen() {
               </Pressable>
             ))}
           </View>
-          <Pressable onPress={applyLanguage} style={styles.primaryButton}>
+          <Pressable onPress={applyLanguage} style={[styles.primaryButton, { backgroundColor: liveAccent }]}>
             <Text style={styles.primaryText}>{t("applyLanguage")}</Text>
             <MaterialIcons name="translate" size={18} color="#FFFFFF" />
           </Pressable>
@@ -1166,7 +1168,7 @@ export default function SettingsScreen() {
               </Pressable>
             </>
           ) : (
-            <Pressable onPress={createFamilySync} style={styles.primaryButton}>
+            <Pressable onPress={createFamilySync} style={[styles.primaryButton, { backgroundColor: liveAccent }]}>
               <Text style={styles.primaryText}>
                 {syncLoading ? "جارٍ الإنشاء" : "إنشاء كود مزامنة"}
               </Text>
@@ -1310,7 +1312,7 @@ export default function SettingsScreen() {
               >
                 <Text style={styles.modalCancelText}>إلغاء</Text>
               </Pressable>
-              <Pressable style={styles.primaryButton} onPress={addCategory}>
+              <Pressable style={[styles.primaryButton, { backgroundColor: liveAccent }]} onPress={addCategory}>
                 <Text style={styles.primaryText}>إضافة التصنيف</Text>
                 <MaterialIcons name="add" size={18} color="#FFFFFF" />
               </Pressable>
@@ -1387,7 +1389,7 @@ export default function SettingsScreen() {
               >
                 <Text style={styles.modalCancelText}>إلغاء</Text>
               </Pressable>
-              <Pressable style={styles.primaryButton} onPress={saveCorrection}>
+              <Pressable style={[styles.primaryButton, { backgroundColor: liveAccent }]} onPress={saveCorrection}>
                 <Text style={styles.primaryText}>حفظ التصحيح</Text>
                 <MaterialIcons name="check" size={18} color="#FFFFFF" />
               </Pressable>
@@ -1451,7 +1453,7 @@ export default function SettingsScreen() {
               >
                 <Text style={styles.modalCancelText}>إلغاء</Text>
               </Pressable>
-              <Pressable style={styles.primaryButton} onPress={addAccount}>
+              <Pressable style={[styles.primaryButton, { backgroundColor: liveAccent }]} onPress={addAccount}>
                 <Text style={styles.primaryText}>إضافة الحساب</Text>
                 <MaterialIcons name="add" size={18} color="#FFFFFF" />
               </Pressable>

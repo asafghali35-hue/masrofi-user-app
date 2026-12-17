@@ -1,3 +1,4 @@
+import { useLiveTheme } from "@/lib/live-theme";
 import * as Auth from "@/lib/_core/auth";
 import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -255,6 +256,7 @@ function normalizeArabicPhrase(text: string): string {
     .split(" ").map((w) => (w.startsWith("ال") && w.length > 3 ? w.slice(2) : w)).join(" ").toLowerCase();
 }
 export default function HomeScreen() {
+  const { accent: liveAccent, bg: liveBg } = useLiveTheme();
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
   const [transactions, setTransactions] =
@@ -927,7 +929,10 @@ export default function HomeScreen() {
       try {
         const ws = await getSyncWorkspace();
         if (!ws?.username) return;
-        const { result } = await callP2PServer("transfer.pollNotifications", { username: ws.username });
+        const authU = await Auth.getUserInfo().catch(() => null);
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      if (!uName) return;
+      const { result } = await callP2PServer("transfer.pollNotifications", { username: uName });
         if (!active || !result?.ok) return;
         if (Array.isArray(result.incoming) && result.incoming.length > 0) {
           setIncomingTransfers((prev) => {
@@ -2120,7 +2125,7 @@ function TransactionModal({
               تم إرفاق {attachments.length} ملف/صورة/تسجيل
             </Text>
           )}
-          <Pressable style={styles.saveButton} onPress={onSave}>
+          <Pressable style={[styles.saveButton, { backgroundColor: liveAccent }]} onPress={onSave}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
           </Pressable>

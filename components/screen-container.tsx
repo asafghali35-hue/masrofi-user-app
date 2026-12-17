@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { View, type ViewProps } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { cn } from "@/lib/utils";
-import { getAccountStorageItem } from "@/lib/account-storage";
+import { useLiveTheme } from "@/lib/live-theme";
 
 export interface ScreenContainerProps extends ViewProps {
   children: React.ReactNode;
@@ -11,8 +11,6 @@ export interface ScreenContainerProps extends ViewProps {
   containerClassName?: string;
   safeAreaClassName?: string;
 }
-
-const BG_MAP: Record<string, string> = { light: "#F5F7F4", cream: "#F5ECD7", gray: "#E2E6EC", sky: "#E3F0FA", mint: "#E1F3EA", lavender: "#EDE7F6", rose: "#FBE8EE", peach: "#FCECE1", sand: "#EFE6D5", slate: "#CFD8E3" };
 
 export function ScreenContainer({
   children,
@@ -23,40 +21,21 @@ export function ScreenContainer({
   style,
   ...props
 }: ScreenContainerProps) {
-  const [bgHex, setBgHex] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    let active = true;
-    const syncBg = () => {
-      getAccountStorageItem("masrofi-settings-v1")
-        .then((raw) => {
-          if (!active || !raw) return;
-          const parsed = JSON.parse(raw);
-          const id = parsed?.background;
-          if (id && BG_MAP[id]) setBgHex(BG_MAP[id]);
-        })
-        .catch(() => {});
-    };
-    syncBg();
-    const timer = setInterval(syncBg, 400);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
-
+  const { bg } = useLiveTheme();
   return (
     <View
-      className={cn("flex-1", "bg-background", containerClassName)}
-      style={bgHex ? { backgroundColor: bgHex } : undefined}
+      className={cn("flex-1", containerClassName)}
+      style={{ flex: 1, backgroundColor: bg }}
       {...props}
     >
       <SafeAreaView
         edges={edges}
         className={cn("flex-1", safeAreaClassName)}
-        style={style}
+        style={[{ flex: 1, backgroundColor: bg }, style]}
       >
-        <View className={cn("flex-1", className)}>{children}</View>
+        <View className={cn("flex-1", className)} style={{ flex: 1, backgroundColor: bg }}>
+          {children}
+        </View>
       </SafeAreaView>
     </View>
   );
