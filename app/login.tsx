@@ -80,7 +80,8 @@ export default function LoginScreen() {
   }, []);
   const saveAndOpen = async (user: any) => {
     await setUserInfo({ ...user, lastSignedIn: new Date() } as any);
-    router.replace("/(tabs)");
+    try { await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: (username || "").trim(), password })); } catch {}
+      router.replace("/(tabs)");
   };
   const doLogin = async () => {
     setBusy(true);
@@ -94,7 +95,18 @@ export default function LoginScreen() {
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
       if (result.requiresActivation) setMode("plans");
-      else router.replace("/(tabs)");
+      else try { await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: (username || "").trim(), password })); } catch {
+      try {
+        const savedRaw = await AsyncStorage.getItem("masrofi_offline_creds");
+        if (savedRaw) {
+          const saved = JSON.parse(savedRaw);
+          if (saved.username && saved.username.toLowerCase() === (username || "").trim().toLowerCase() && saved.password === password) {
+            router.replace("/(tabs)");
+            return;
+          }
+        }
+      } catch {}}
+      router.replace("/(tabs)");
     } catch (e: any) {
       if (String(e?.message ?? "").includes("يحتاج إلى موافقة"))
         setMode("device");

@@ -10,7 +10,6 @@ export async function isOfflineDirty(): Promise<boolean> {
   try { return (await AsyncStorage.getItem("masrofi_offline_dirty")) === "1"; } catch { return false; }
 }
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Auth from "@/lib/_core/auth";
 import { getApiBaseUrl } from "@/constants/oauth";
 
