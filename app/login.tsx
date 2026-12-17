@@ -483,7 +483,26 @@ function Page({
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
       <View style={styles.card}>{children}</View>
-      <Text style={styles.brand}>حساباتي · تصميم : ابو محمد دهيني</Text>
+      <Pressable
+          onPress={() => Linking.openURL("whatsapp://send?phone=96170771176").catch(() => Linking.openURL("https://whatsapp.com96170771176"))}
+          style={{
+            marginTop: 18,
+            paddingVertical: 12,
+            paddingHorizontal: 20,
+            borderRadius: 16,
+            backgroundColor: "rgba(255,255,255,0.12)",
+            borderWidth: 1,
+            borderColor: "rgba(255,255,255,0.25)",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 15 }}>
+            تصميم : ابو محمد دهيني
+          </Text>
+          <Text style={{ color: "#A7F3D0", fontWeight: "800", fontSize: 14, marginTop: 4 }}>
+            رقم واتس اب : 0096170771176 💬
+          </Text>
+        </Pressable>
     </ScrollView>
   );
 }
