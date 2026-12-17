@@ -24,18 +24,16 @@ export function ScreenContainer({
   const { bg } = useLiveTheme();
   return (
     <View
-      className={cn("flex-1", containerClassName)}
-      style={{ flex: 1, backgroundColor: bg }}
+      className={cn("flex-1", "bg-background", containerClassName)}
+      style={bg ? { backgroundColor: bg } : undefined}
       {...props}
     >
       <SafeAreaView
         edges={edges}
         className={cn("flex-1", safeAreaClassName)}
-        style={[{ flex: 1, backgroundColor: bg }, style]}
+        style={style}
       >
-        <View className={cn("flex-1", className)} style={{ flex: 1, backgroundColor: bg }}>
-          {children}
-        </View>
+        <View className={cn("flex-1", className)}>{children}</View>
       </SafeAreaView>
     </View>
   );

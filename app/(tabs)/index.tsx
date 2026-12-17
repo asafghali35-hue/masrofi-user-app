@@ -1672,6 +1672,7 @@ function TransactionModal({
   onClose: () => void;
   onSave: () => void;
 }) {
+  const { accent: liveAccent } = useLiveTheme();
   const { t, direction } = useAppLanguage();
   const heading =
     kind === "income"
