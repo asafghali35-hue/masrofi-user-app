@@ -1,3 +1,4 @@
+import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
 import { useLiveTheme } from "@/lib/live-theme";
 import * as Auth from "@/lib/_core/auth";
 import React from "react";
@@ -256,6 +257,24 @@ function normalizeArabicPhrase(text: string): string {
     .split(" ").map((w) => (w.startsWith("ال") && w.length > 3 ? w.slice(2) : w)).join(" ").toLowerCase();
 }
 export default function HomeScreen() {
+
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const dirty = await isOfflineDirty();
+        if (!dirty) return;
+        const ws = await getSyncWorkspace().catch(() => null);
+        if (!ws?.username) return;
+        const rawData = await getAccountStorageItem(STORAGE_KEY);
+        if (!rawData) return;
+        const parsed = JSON.parse(rawData);
+        const res = await pushSyncData(ws, parsed);
+        if (res) await clearOfflineDirty();
+      } catch {}
+    }, 8000);
+    return () => clearInterval(timer);
+  }, []);
+
   const { accent: liveAccent } = useLiveTheme();
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
