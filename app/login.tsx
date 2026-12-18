@@ -86,7 +86,7 @@ export default function LoginScreen() {
   const doLogin = async () => {
     setBusy(true);
     try {
-      const authRes = await fetch("https://onrender.com", {
+      const authRes = await fetch("https://masrofi-admin-new.onrender.com/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
@@ -152,7 +152,7 @@ export default function LoginScreen() {
     if (manualDob !== form.birthDate) { form.birthDate = manualDob; update("birthDate", manualDob); }
     setBusy(true);
     try {
-      const regRes = await fetch("https://onrender.com", {
+      const regRes = await fetch("https://masrofi-admin-new.onrender.com/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, birthDate: manualDob }),
