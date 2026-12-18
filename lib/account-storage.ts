@@ -32,8 +32,19 @@ async function getIdentity(): Promise<string> {
       const raw = await AsyncStorage.getItem("masrofi_offline_creds");
       if (raw) {
         const parsed = JSON.parse(raw);
-        identity = parsed?.user?.username || parsed?.username;
+        identity =
+          parsed?.user?.username ??
+          parsed?.user?.id ??
+          parsed?.user?.openId ??
+          parsed?.username;
       }
+    } catch {}
+  }
+  if (!identity || String(identity).trim() === "") {
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const dataKey = keys.find((k) => k.startsWith("masrofi-data-v1:") && !k.endsWith(":default"));
+      if (dataKey) identity = dataKey.split(":")[1];
     } catch {}
   }
   return identity && String(identity).trim() !== ""
