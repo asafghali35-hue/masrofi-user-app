@@ -152,15 +152,15 @@ export default function LoginScreen() {
     if (manualDob !== form.birthDate) { form.birthDate = manualDob; update("birthDate", manualDob); }
     setBusy(true);
     try {
-      const result = const regRes = await fetch("https://onrender.com", {
+      const regRes = await fetch("https://onrender.com", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, birthDate: manualDob }),
       });
       const regText = await regRes.text();
-      let regData: any;
-      try { regData = JSON.parse(regText); } catch { throw new Error("السيرفر قيد التشغيل، حاول بعد ثوانٍ"); }
-      if (!regRes.ok || !regData?.ok) throw new Error(regData?.error || "فشل إنشاء الحساب");
+      let result: any;
+      try { result = JSON.parse(regText); } catch { throw new Error("السيرفر قيد التشغيل، حاول بعد ثوانٍ"); }
+      if (!regRes.ok || !result?.ok) throw new Error(result?.error || "فشل إنشاء الحساب");
       await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
       setUsername(result.username);
       setMode("plans");
