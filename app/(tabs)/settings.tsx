@@ -354,11 +354,10 @@ export default function SettingsScreen() {
               /* keep empty */
             }
             await persistAccounts(
-              accounts.map((item) =>
-                item.id === account.id ? { ...item, balance: 0 } : item,
-              ),
-              transactions,
-            );
+              accounts.map((item) => (String(item.id) === String(account.id) ? { ...item, balance: 0 } : item)),
+          transactions.filter((tx: any) => String(tx.accountId) !== String(account.id) && String(tx.toAccountId) !== String(account.id)),
+          true,
+        );
             Alert.alert("تم التصفير", `تم تصفير ${account.name}.`);
           },
         },
