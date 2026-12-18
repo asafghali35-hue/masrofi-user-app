@@ -111,7 +111,7 @@ export default function LoginScreen() {
       }
       if (!result?.user) throw new Error(result?.error || "تعذر استلام بيانات الحساب");
       await AsyncStorage.setItem("masrofi_last_active_user", String(result.user.username || username || "").trim().toLowerCase());
-      await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
+      await setUserInfo({ ...result.user, accountStatus: "active", lastSignedIn: new Date() } as any);
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
       try {
@@ -177,7 +177,7 @@ export default function LoginScreen() {
       let result: any;
       try { result = JSON.parse(regText); } catch { throw new Error("السيرفر قيد التشغيل، حاول بعد ثوانٍ"); }
       if (!regRes.ok || !result?.ok) throw new Error(result?.error || "فشل إنشاء الحساب");
-      await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
+      await setUserInfo({ ...result.user, accountStatus: "active", lastSignedIn: new Date() } as any);
       setUsername(result.username);
       setMode("plans");
     } catch (e: any) {

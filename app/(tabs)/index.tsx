@@ -850,7 +850,7 @@ export default function HomeScreen() {
     const destination = transaction.toAccountId
       ? ` إلى ${accountName(selectableAccounts, transaction.toAccountId)}`
       : "";
-    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${displayMoney(transaction.amount)}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDate(transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
+    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${formatNativeMoney(transaction.amount, transaction.currency || accounts.find((a) => a.id === transaction.accountId)?.currency || (transaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD"))}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDate(transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
   }
 
   async function shareReceipt(asPdf: boolean) {
@@ -1321,7 +1321,7 @@ export default function HomeScreen() {
                 </View>
                 <Text style={[styles.transactionAmount, { color: tone.color }]}>
                   {tone.prefix}
-                  {displayMoney(transaction.amount)}
+                  {formatNativeMoney(transaction.amount, transaction.currency || accounts.find((a) => a.id === transaction.accountId)?.currency || (transaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD"))}
                 </Text>
               </Pressable>
             );
@@ -1404,7 +1404,7 @@ export default function HomeScreen() {
                         : "تحويل داخلي"}
                   </Text>
                   <Text style={styles.receiptAmount}>
-                    {displayMoney(selectedTransaction.amount)}
+                    {formatNativeMoney(selectedTransaction.amount, selectedTransaction.currency || accounts.find((a) => a.id === selectedTransaction.accountId)?.currency || (selectedTransaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD"))}
                   </Text>
                   <View style={styles.receiptLine} />
                   <ReceiptLine

@@ -283,10 +283,7 @@ export default function SettingsScreen() {
     setCategoryModalVisible(false);
     Alert.alert("تمت الإضافة", "سيظهر التصنيف الجديد في قوائم العمليات.");
   }
-  async function persistAccounts(
-    nextAccounts: SavedAccount[],
-    nextTransactions: unknown[],
-  ) {
+  async function persistAccounts(nextAccounts: SavedAccount[], nextTransactions: unknown[], forceReset = false) {
     await setAccountStorageItem(
       ACCOUNTS_KEY,
       JSON.stringify({
@@ -331,7 +328,8 @@ export default function SettingsScreen() {
             const nextTransactions = (data.transactions ?? []).filter(
               (item) => item.type !== kind,
             );
-            await setAccountStorageItem(ACCOUNTS_KEY, JSON.stringify({ accounts: data.accounts ?? accounts, transactions: nextTransactions }), true);
+            const zeroedAccounts = (data.accounts ?? accounts).map((acc: SavedAccount) => ({ ...acc, balance: 0 }));
+          await persistAccounts(zeroedAccounts, nextTransactions, true);
             Alert.alert("تم التصفير", `تم حذف ${label} بنجاح.`);
           },
         },

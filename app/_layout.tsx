@@ -126,7 +126,7 @@ export default function RootLayout() {
 function AuthAwareStack() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
-  useEffect(() => { getUserInfo().then((user: any) => { const active = user?.accountStatus === "active" && (!user.subscriptionExpiresAt || new Date(user.subscriptionExpiresAt).getTime() > Date.now()); setReady(true); router.replace(active ? "/(tabs)" : "/login"); }); }, [router]);
+  useEffect(() => { getUserInfo().then((user: any) => { const active = Boolean(user?.username || user?.id || user?.accountStatus === "active") && (!user.subscriptionExpiresAt || new Date(user.subscriptionExpiresAt).getTime() > Date.now()); setReady(true); router.replace(active ? "/(tabs)" : "/login"); }); }, [router]);
   if (!ready) return <View style={{ flex: 1, backgroundColor: "#173D32" }} />;
   return <Stack screenOptions={{ headerShown: false }}><Stack.Screen name="login" /><Stack.Screen name="(tabs)" /><Stack.Screen name="oauth/callback" /></Stack>;
 }
