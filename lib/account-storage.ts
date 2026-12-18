@@ -69,9 +69,22 @@ async function fetchWithRetry(url: string, options?: RequestInit, retries = 3): 
 }
 
 export async function getAccountStorageItem(baseKey: string): Promise<string | null> {
-  const id = await getIdentity();
+  let id = await getIdentity();
+  if (id === "default") {
+    const lastId = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+    if (lastId && lastId !== "default") id = lastId;
+  } else {
+    AsyncStorage.setItem("masrofi_last_active_user", id).catch(() => {});
+  }
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
-  const localVal = await AsyncStorage.getItem(key);
+  let localVal = await AsyncStorage.getItem(key);
+  if (!localVal) {
+    const legacyVal = await AsyncStorage.getItem(baseKey);
+    if (legacyVal) {
+      localVal = legacyVal;
+      await AsyncStorage.setItem(key, legacyVal);
+    }
+  }
 
   if (id !== "default") {
     try {
@@ -80,7 +93,7 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
       if (res.ok) {
         const json = await res.json();
         const remoteVal = json?.data?.[baseKey];
-        if (typeof remoteVal === "string" && remoteVal.length > 2) {
+        if (typeof remoteVal === "string" && remoteVal.length >= 2) {
           await AsyncStorage.setItem(key, remoteVal);
           return remoteVal;
         }
@@ -91,10 +104,17 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
   return localVal;
 }
 
-export async function setAccountStorageItem(baseKey: string, value: string): Promise<void> {
-  const id = await getIdentity();
+export async function setAccountStorageItem(baseKey: string, value: string, forceReset = false): Promise<void> {
+  let id = await getIdentity();
+  if (id === "default") {
+    const lastId = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+    if (lastId && lastId !== "default") id = lastId;
+  } else {
+    AsyncStorage.setItem("masrofi_last_active_user", id).catch(() => {});
+  }
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
   await AsyncStorage.setItem(key, value);
+  await AsyncStorage.setItem(baseKey, value);
 
   if (id !== "default") {
     try {
@@ -102,7 +122,7 @@ export async function setAccountStorageItem(baseKey: string, value: string): Pro
       await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key: baseKey, value }),
+        body: JSON.stringify({ key: baseKey, value, forceReset }),
       });
     } catch {}
   }

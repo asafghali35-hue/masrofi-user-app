@@ -331,7 +331,7 @@ export default function SettingsScreen() {
             const nextTransactions = (data.transactions ?? []).filter(
               (item) => item.type !== kind,
             );
-            await persistAccounts(data.accounts ?? accounts, nextTransactions);
+            await setAccountStorageItem(ACCOUNTS_KEY, JSON.stringify({ accounts: data.accounts ?? accounts, transactions: nextTransactions }), true);
             Alert.alert("تم التصفير", `تم حذف ${label} بنجاح.`);
           },
         },

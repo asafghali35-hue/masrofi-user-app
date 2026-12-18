@@ -474,23 +474,24 @@ export default function HomeScreen() {
             ...DEFAULT_USD_PER_UNIT,
             ...(settings.rates ?? {}),
           };
-          const nextRates =
-            settings.rateBasis === "usd-per-unit"
-              ? legacyRates
-              : Object.fromEntries(
-                  CURRENCY_OPTIONS.map((item) => [
-                    item,
-                    item === "USD" ? 1 : 1 / (Number(legacyRates[item]) || 1),
-                  ]),
-                );
-          const nextCurrency = settings.currency ?? "USD";
-          setCurrency(nextCurrency);
-          setExchangeRates(nextRates);
-          setExchangeRate(
-            Number(nextRates[nextCurrency]) ||
-              Number(settings.exchangeRate) ||
-              1,
-          );
+          const rawLbp = Number(legacyRates.LBP || 0);
+        const lbpUsdPerUnit = rawLbp > 1 ? 1 / rawLbp : (rawLbp > 0 ? rawLbp : 1 / 89500);
+        const nextRates: Record<string, number> = {
+          ...DEFAULT_USD_PER_UNIT,
+          USD: 1,
+          LBP: lbpUsdPerUnit,
+        };
+        for (const item of CURRENCY_OPTIONS) {
+          if (item === "USD" || item === "LBP") continue;
+          const v = Number(legacyRates[item] || 0);
+          if (v > 0) {
+            nextRates[item] = settings.rateBasis === "usd-per-unit" ? v : (v > 1 ? 1 / v : v);
+          }
+        }
+        const nextCurrency = settings.currency ?? "USD";
+        setCurrency(nextCurrency);
+        setExchangeRates(nextRates);
+        setExchangeRate(Number(nextRates[nextCurrency]) || 1);
         } catch {
           /* defaults */
         }
