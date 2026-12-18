@@ -557,30 +557,37 @@ export default function HomeScreen() {
     [selectableAccounts, balanceScope],
   );
   const totalBalance = useMemo(
-    () => visibleAccounts.reduce((sum, account) => {
-      const c = (account.currency || (account.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
-      if (c === "LBP") return sum + account.balance / (exchangeRates?.LBP || 89500);
-      if (c === "SAR") return sum + account.balance / 3.75;
-      if (c === "AED") return sum + account.balance / 3.67;
-      if (c === "EGP") return sum + account.balance / 50;
-      if (c === "EUR") return sum + account.balance * 1.08;
-      return sum + account.balance;
-    }, 0),
-    [visibleAccounts],
+    () =>
+      visibleAccounts.reduce((sum, account) => {
+        const c = (account.currency || (account.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+        const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+        return sum + Number(account.balance || 0) * usdPerUnit;
+      }, 0),
+    [visibleAccounts, exchangeRates],
   );
   const incomeTotal = useMemo(
     () =>
       transactions
         .filter((item) => item.type === "income")
-        .reduce((sum, item) => sum + item.amount, 0),
-    [transactions],
+        .reduce((sum, item) => {
+          const acc = selectableAccounts.find((a) => a.id === item.accountId);
+          const c = (acc?.currency || (item.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+          return sum + Number(item.amount || 0) * usdPerUnit;
+        }, 0),
+    [transactions, selectableAccounts, exchangeRates],
   );
   const expenseTotal = useMemo(
     () =>
       transactions
         .filter((item) => item.type === "expense")
-        .reduce((sum, item) => sum + item.amount, 0),
-    [transactions],
+        .reduce((sum, item) => {
+          const acc = selectableAccounts.find((a) => a.id === item.accountId);
+          const c = (acc?.currency || (item.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+          return sum + Number(item.amount || 0) * usdPerUnit;
+        }, 0),
+    [transactions, selectableAccounts, exchangeRates],
   );
   const remaining = incomeTotal - expenseTotal;
   const currentMonth = new Intl.DateTimeFormat("ar-EG", {
