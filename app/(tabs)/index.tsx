@@ -559,7 +559,7 @@ export default function HomeScreen() {
   const totalBalance = useMemo(
     () => visibleAccounts.reduce((sum, account) => {
       const c = (account.currency || (account.id.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
-      if (c === "LBP") return sum + account.balance / (exchangeRate || 89500);
+      if (c === "LBP") return sum + account.balance / (exchangeRates?.LBP || (exchangeRate > 10 ? exchangeRate : 89500));
       if (c === "SAR") return sum + account.balance / 3.75;
       if (c === "AED") return sum + account.balance / 3.67;
       if (c === "EGP") return sum + account.balance / 50;
@@ -568,19 +568,29 @@ export default function HomeScreen() {
     }, 0),
     [visibleAccounts],
   );
+  const toUsdAmount = (item: Transaction) => {
+    const acc = selectableAccounts.find((a) => a.id === item.accountId);
+    const c = (acc?.currency || (item.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+    if (c === "LBP") return item.amount / (exchangeRates?.LBP || (exchangeRate > 10 ? exchangeRate : 89500));
+    if (c === "SAR") return item.amount / 3.75;
+    if (c === "AED") return item.amount / 3.67;
+    if (c === "EGP") return item.amount / 50;
+    if (c === "EUR") return item.amount * 1.08;
+    return item.amount;
+  };
   const incomeTotal = useMemo(
     () =>
       transactions
         .filter((item) => item.type === "income")
-        .reduce((sum, item) => sum + item.amount, 0),
-    [transactions],
+        .reduce((sum, item) => sum + toUsdAmount(item), 0),
+    [transactions, selectableAccounts, exchangeRate, exchangeRates],
   );
   const expenseTotal = useMemo(
     () =>
       transactions
         .filter((item) => item.type === "expense")
-        .reduce((sum, item) => sum + item.amount, 0),
-    [transactions],
+        .reduce((sum, item) => sum + toUsdAmount(item), 0),
+    [transactions, selectableAccounts, exchangeRate, exchangeRates],
   );
   const remaining = incomeTotal - expenseTotal;
   const currentMonth = new Intl.DateTimeFormat("ar-EG", {
@@ -835,7 +845,11 @@ export default function HomeScreen() {
     const text = receiptText(selectedTransaction);
     try {
       if (asPdf && Platform.OS !== "web") {
-        const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${displayMoney(selectedTransaction.amount)}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
+        const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${(() => {
+    const rAcc = selectableAccounts.find((a) => a.id === selectedTransaction.accountId);
+    const rCurr = (rAcc?.currency || (selectedTransaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+    return formatMoney(selectedTransaction.amount, rCurr as any, 1);
+  })()}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
         const file = await Print.printToFileAsync({ html });
         if (await Sharing.isAvailableAsync())
           await Sharing.shareAsync(file.uri, {
