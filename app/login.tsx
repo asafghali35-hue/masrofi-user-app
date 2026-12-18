@@ -122,6 +122,7 @@ export default function LoginScreen() {
           }
         }
         const rem = await getRememberedLogin().catch(() => null);
+        if (rem && rem.username) { try { await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: rem.username.trim(), password: rem.password })); } catch {} }
         if (rem && rem.username && rem.username.toLowerCase() === uInput && rem.password === password) {
           let fallbackUser: any = { id: 1, username: rem.username, name: rem.username };
           try {
