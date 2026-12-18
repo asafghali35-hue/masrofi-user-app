@@ -86,11 +86,15 @@ export default function LoginScreen() {
   const doLogin = async () => {
     setBusy(true);
     try {
-      const result = await login.mutateAsync({
-        username,
-        password,
-        deviceId: await getDeviceId(),
+      const authRes = await fetch("https://onrender.com", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
       });
+      const authText = await authRes.text();
+      let result: any;
+      try { result = JSON.parse(authText); } catch { throw new Error("السيرفر قيد التشغيل، حاول بعد ثوانٍ"); }
+      if (!authRes.ok || !result?.ok) throw new Error(result?.error || "فشل تسجيل الدخول");
       await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
@@ -148,10 +152,15 @@ export default function LoginScreen() {
     if (manualDob !== form.birthDate) { form.birthDate = manualDob; update("birthDate", manualDob); }
     setBusy(true);
     try {
-      const result = await register.mutateAsync({
-        ...form,
-        deviceId: await getDeviceId(),
+      const result = const regRes = await fetch("https://onrender.com", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, birthDate: manualDob }),
       });
+      const regText = await regRes.text();
+      let regData: any;
+      try { regData = JSON.parse(regText); } catch { throw new Error("السيرفر قيد التشغيل، حاول بعد ثوانٍ"); }
+      if (!regRes.ok || !regData?.ok) throw new Error(regData?.error || "فشل إنشاء الحساب");
       await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
       setUsername(result.username);
       setMode("plans");
