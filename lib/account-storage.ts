@@ -69,21 +69,34 @@ async function fetchWithRetry(url: string, options?: RequestInit, retries = 3): 
 }
 
 export async function getAccountStorageItem(baseKey: string): Promise<string | null> {
-  let id = await getIdentity();
-  if (id === "default") {
+  let rawId = await getIdentity();
+  if (!rawId || rawId === "default") {
     const lastId = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-    if (lastId && lastId !== "default") id = lastId;
-  } else {
+    if (lastId && lastId !== "default") rawId = lastId;
+  }
+  const id = String(rawId || "default").trim().toLowerCase();
+  if (id !== "default") {
     AsyncStorage.setItem("masrofi_last_active_user", id).catch(() => {});
   }
+
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
   let localVal = await AsyncStorage.getItem(key);
-  if (!localVal) {
-    const legacyVal = await AsyncStorage.getItem(baseKey);
-    if (legacyVal) {
-      localVal = legacyVal;
-      await AsyncStorage.setItem(key, legacyVal);
-    }
+
+  // البحث في أي مفتاح بديل (حالة أحرف مختلفة أو مفتاح قديم) حتى لا تضيع البيانات أوفلاين أبداً
+  if (!localVal || localVal === "[]" || localVal === "{}") {
+    try {
+      const allKeys = await AsyncStorage.getAllKeys();
+      const candidates = allKeys.filter(
+        (k) => k === baseKey || k.toLowerCase() === key.toLowerCase() || k.startsWith(`${baseKey}:account:`)
+      );
+      for (const ck of candidates) {
+        const v = await AsyncStorage.getItem(ck);
+        if (v && v.length > (localVal?.length || 2)) {
+          localVal = v;
+        }
+      }
+      if (localVal) await AsyncStorage.setItem(key, localVal);
+    } catch {}
   }
 
   if (id !== "default") {
@@ -95,6 +108,7 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
         const remoteVal = json?.data?.[baseKey];
         if (typeof remoteVal === "string" && remoteVal.length >= 2) {
           await AsyncStorage.setItem(key, remoteVal);
+          await AsyncStorage.setItem(baseKey, remoteVal);
           return remoteVal;
         }
       }
@@ -105,11 +119,13 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
 }
 
 export async function setAccountStorageItem(baseKey: string, value: string, forceReset = false): Promise<void> {
-  let id = await getIdentity();
-  if (id === "default") {
+  let rawId = await getIdentity();
+  if (!rawId || rawId === "default") {
     const lastId = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-    if (lastId && lastId !== "default") id = lastId;
-  } else {
+    if (lastId && lastId !== "default") rawId = lastId;
+  }
+  const id = String(rawId || "default").trim().toLowerCase();
+  if (id !== "default") {
     AsyncStorage.setItem("masrofi_last_active_user", id).catch(() => {});
   }
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
