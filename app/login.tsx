@@ -92,9 +92,6 @@ export default function LoginScreen() {
       let result: any = null;
       for (let attempt = 0; attempt < 6; attempt++) {
         try {
-          let result: any = null;
-      for (let attempt = 0; attempt < 6; attempt++) {
-        try {
           const authRes = await fetch("https://masrofi-admin-new.onrender.com/api/auth/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -112,15 +109,8 @@ export default function LoginScreen() {
           throw err;
         }
       }
-          break;
-        } catch (err: any) {
-          if (err instanceof SyntaxError && attempt < 5) {
-            await new Promise((r) => setTimeout(r, 8000));
-            continue;
-          }
-          throw err;
-        }
-      }
+      if (!result?.user) throw new Error(result?.error || "تعذر استلام بيانات الحساب");
+      await AsyncStorage.setItem("masrofi_last_active_user", String(result.user.username || username || "").trim().toLowerCase());
       await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
