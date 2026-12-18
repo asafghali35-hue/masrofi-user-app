@@ -40,6 +40,21 @@ function getParentCategory(category?: string) {
   if (normalized.includes("مطعم") || normalized.includes("طعام") || normalized.includes("أكل") || normalized.includes("قهوة")) return "الطعام";
   return value;
 }
+function formatNativeAmount(value: number, itemCurrency = "USD") {
+  const c = String(itemCurrency || "USD").toUpperCase();
+  const num = Number(value || 0);
+  if (c === "LBP") return `LBP ${Math.round(num).toLocaleString("en-US")}`;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: c,
+      maximumFractionDigits: 2,
+    }).format(num);
+  } catch {
+    return `${c} ${num.toFixed(2)}`;
+  }
+}
+
 function formatAmount(value: number, currency: string, exchangeRate: number) { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(currency === "USD" ? value : value / exchangeRate); }
 const monthName = new Intl.DateTimeFormat("ar-EG", { month: "long", year: "numeric" }).format(new Date());
 
@@ -103,12 +118,12 @@ export default function ReportsScreen() {
         && (!withAttachment || Boolean(item.attachments?.length));
     });
   }, [transactions, accounts, typeFilter, accountFilter, categoryFilter, currencyFilter, currency, search, fromDate, toDate, withLocation, withAttachment]);
-  const incomes = useMemo(() => filteredTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0), [filteredTransactions]);
-  const expenses = useMemo(() => filteredTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0), [filteredTransactions]);
-  const transfers = useMemo(() => filteredTransactions.filter((item) => item.type === "transfer").reduce((sum, item) => sum + item.amount, 0), [filteredTransactions]);
+  const incomes = useMemo(() => filteredTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1))))), 0), [filteredTransactions, exchangeRates]);
+  const expenses = useMemo(() => filteredTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1))))), 0), [filteredTransactions, exchangeRates]);
+  const transfers = useMemo(() => filteredTransactions.filter((item) => item.type === "transfer").reduce((sum, item) => sum + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1))))), 0), [filteredTransactions, exchangeRates]);
   const categories = useMemo(() => {
     const grouped = new Map<string, number>();
-    filteredTransactions.forEach((item) => { const parent = getParentCategory(item.category); grouped.set(parent, (grouped.get(parent) ?? 0) + item.amount); });
+    filteredTransactions.forEach((item) => { const parent = getParentCategory(item.category); grouped.set(parent, (grouped.get(parent) ?? 0) + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1)))))); });
     return Array.from(grouped.entries()).sort((a, b) => b[1] - a[1]);
   }, [filteredTransactions]);
   const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
@@ -117,7 +132,7 @@ export default function ReportsScreen() {
     const reportRate = exchangeRates[currency] ?? exchangeRate;
     const reportTransactions = filteredTransactions.map((item) => ({ ...item, categoryParent: getParentCategory(item.category), amount: currency === "USD" ? item.amount : item.amount / reportRate }));
     const reportAccounts = accounts.map((account) => ({ ...account, balance: currency === "USD" ? account.balance : account.balance / reportRate }));
-    const rows = filteredTransactions.map((item) => `<tr><td>${item.date}</td><td>${item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"}</td><td>${item.title}</td><td>${getParentCategory(item.category)} · ${item.category || "عام"}</td><td>${item.currency || "USD"}</td><td>${formatAmount(item.amount, currency, exchangeRates[currency] ?? exchangeRate)}</td></tr>`).join("");
+    const rows = filteredTransactions.map((item) => `<tr><td>${item.date}</td><td>${item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"}</td><td>${item.title}</td><td>${getParentCategory(item.category)} · ${item.category || "عام"}</td><td>${item.currency || "USD"}</td><td>${formatNativeAmount(item.amount, item.currency || "USD")}</td></tr>`).join("");
     const html = `<html dir="rtl"><head><meta charset="utf-8"><title>كشف حساباتي</title><style>body{font-family:Arial;padding:24px;color:#14221f}table{border-collapse:collapse;width:100%;margin-top:18px}th,td{border:1px solid #b8c5bc;padding:8px;text-align:right}th{background:#e4f4ea}</style></head><body><h1>حساباتي | powersol</h1><h2>كشف الحساب</h2><p>عدد الحركات: ${filteredTransactions.length} · العملة المعروضة: ${currency}</p><table><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>التصنيف</th><th>عملة العملية</th><th>المبلغ (${currency})</th></tr>${rows}</table><p>إجمالي المقبوضات: ${formatAmount(incomes, currency, exchangeRates[currency] ?? exchangeRate)}</p><p>إجمالي المدفوعات: ${formatAmount(expenses, currency, exchangeRates[currency] ?? exchangeRate)}</p></body></html>`;
     try {
       const apiBase = getApiBaseUrl();
@@ -146,7 +161,7 @@ export default function ReportsScreen() {
     } catch { Alert.alert("تعذر إنشاء PDF", "حاول مرة أخرى أو استخدم خيار Excel CSV."); }
   }
   async function exportExcelCsv() {
-    const csvRows = [["التاريخ", "النوع", "البيان", "التصنيف الرئيسي", "التصنيف الفرعي", "عملة العملية", `المبلغ (${currency})`], ...filteredTransactions.map((item) => [item.date, item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل", item.title, getParentCategory(item.category), item.category || "عام", item.currency || "USD", formatAmount(item.amount, currency, exchangeRates[currency] ?? exchangeRate)])];
+    const csvRows = [["التاريخ", "النوع", "البيان", "التصنيف الرئيسي", "التصنيف الفرعي", "عملة العملية", `المبلغ (${currency})`], ...filteredTransactions.map((item) => [item.date, item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل", item.title, getParentCategory(item.category), item.category || "عام", item.currency || "USD", formatNativeAmount(item.amount, item.currency || "USD")])];
     const csv = "\uFEFF" + csvRows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
     try {
       if (Platform.OS === "web" && typeof document !== "undefined") {
@@ -178,7 +193,7 @@ export default function ReportsScreen() {
     <Text style={styles.sectionTitle}>توزيع جميع الحركات حسب التصنيف</Text>
     <View style={styles.card}>{categories.length === 0 ? <Text style={styles.empty}>لا توجد حركات مصنفة بعد</Text> : categories.map(([category, value]) => <View key={category} style={styles.categoryRow}><View style={styles.categoryTop}><Text style={styles.categoryName}>{category}</Text><Text style={styles.categoryValue}>{formatAmount(value, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View><View style={styles.track}><View style={[styles.fill, { width: `${Math.max(8, Math.round((value / Math.max(incomes + expenses + transfers, 1)) * 100))}%` }]} /></View></View>)}</View>
     <Text style={styles.sectionTitle}>جرد المقبوضات والمدفوعات والتحويلات</Text>
-    <View style={styles.card}>{filteredTransactions.length === 0 ? <Text style={styles.empty}>لا توجد حركات مطابقة للفلاتر الحالية</Text> : filteredTransactions.map((item) => <View key={item.id} style={styles.ledgerRow}><View style={[styles.ledgerIcon, { backgroundColor: item.type === "income" ? "#E4F4EA" : item.type === "expense" ? "#FCE9E5" : "#F0EBFA" }]}><MaterialIcons name={item.type === "income" ? "arrow-downward" : item.type === "expense" ? "arrow-upward" : "swap-horiz"} size={16} color={item.type === "income" ? "#287B5B" : item.type === "expense" ? "#C95F52" : "#7D65A8"} /></View><View style={styles.ledgerCopy}><Text style={styles.ledgerTitle}>{item.title}</Text><Text style={styles.ledgerMeta}>{item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"} · {item.category || "عام"} · {item.date} · عملة العملية: {item.currency || "USD"} · {accountName(item.accountId)}{item.toAccountId ? ` ← ${accountName(item.toAccountId)}` : ""}</Text>{item.location && <Text style={styles.ledgerLocation}>الموقع: {item.location}</Text>}</View><Text style={[styles.ledgerAmount, { color: item.type === "income" ? "#287B5B" : item.type === "expense" ? "#C95F52" : "#7D65A8" }]}>{formatAmount(item.amount, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View>)}</View>
+    <View style={styles.card}>{filteredTransactions.length === 0 ? <Text style={styles.empty}>لا توجد حركات مطابقة للفلاتر الحالية</Text> : filteredTransactions.map((item) => <View key={item.id} style={styles.ledgerRow}><View style={[styles.ledgerIcon, { backgroundColor: item.type === "income" ? "#E4F4EA" : item.type === "expense" ? "#FCE9E5" : "#F0EBFA" }]}><MaterialIcons name={item.type === "income" ? "arrow-downward" : item.type === "expense" ? "arrow-upward" : "swap-horiz"} size={16} color={item.type === "income" ? "#287B5B" : item.type === "expense" ? "#C95F52" : "#7D65A8"} /></View><View style={styles.ledgerCopy}><Text style={styles.ledgerTitle}>{item.title}</Text><Text style={styles.ledgerMeta}>{item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"} · {item.category || "عام"} · {item.date} · عملة العملية: {item.currency || "USD"} · {accountName(item.accountId)}{item.toAccountId ? ` ← ${accountName(item.toAccountId)}` : ""}</Text>{item.location && <Text style={styles.ledgerLocation}>الموقع: {item.location}</Text>}</View><Text style={[styles.ledgerAmount, { color: item.type === "income" ? "#287B5B" : item.type === "expense" ? "#C95F52" : "#7D65A8" }]}>{formatNativeAmount(item.amount, item.currency || "USD")}</Text></View>)}</View>
     <Text style={styles.sectionTitle}>أرصدة الحسابات</Text>
     <View style={styles.card}>{accounts.map((account) => <View key={account.id} style={styles.accountRow}><View style={[styles.dot, { backgroundColor: account.color }]} /><Text style={styles.accountName}>{account.name}</Text><Text style={styles.accountValue}>{formatAmount(account.balance, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View>)}</View>
     <Text style={styles.note}>يمكنك الضغط على أي حركة من الرئيسية لتعديلها أو حذفها وإنشاء إيصال جديد.</Text>

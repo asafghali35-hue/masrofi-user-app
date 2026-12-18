@@ -199,6 +199,21 @@ function normalizeAccounts(value: unknown): Account[] {
 
 const initialTransactions: Transaction[] = [];
 
+function formatNativeMoney(value: number, itemCurrency = "USD") {
+  const c = String(itemCurrency || "USD").toUpperCase();
+  const num = Number(value || 0);
+  if (c === "LBP") return `LBP ${Math.round(num).toLocaleString("en-US")}`;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: c,
+      maximumFractionDigits: 2,
+    }).format(num);
+  } catch {
+    return `${c} ${num.toFixed(2)}`;
+  }
+}
+
 function formatMoney(value: number, currency = "USD", exchangeRate = 1) {
   const converted = currency === "USD" ? value : value / exchangeRate;
   return new Intl.NumberFormat("en-US", {
