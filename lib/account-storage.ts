@@ -82,7 +82,6 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
   let localVal = await AsyncStorage.getItem(key);
 
-  // البحث في أي مفتاح بديل (حالة أحرف مختلفة أو مفتاح قديم) حتى لا تضيع البيانات أوفلاين أبداً
   if (!localVal || localVal === "[]" || localVal === "{}") {
     try {
       const allKeys = await AsyncStorage.getAllKeys();

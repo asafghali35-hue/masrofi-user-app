@@ -81,6 +81,7 @@ export default function LoginScreen() {
   const saveAndOpen = async (user: any) => {
     await setUserInfo({ ...user, lastSignedIn: new Date() } as any);
     try { await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
+        await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
         await AsyncStorage.setItem(
           "masrofi_offline_creds", JSON.stringify({ username: (username || "").trim(), password })); } catch {}
       router.replace("/(tabs)");
@@ -91,6 +92,9 @@ export default function LoginScreen() {
       let result: any = null;
       for (let attempt = 0; attempt < 6; attempt++) {
         try {
+          let result: any = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        try {
           const authRes = await fetch("https://masrofi-admin-new.onrender.com/api/auth/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -99,6 +103,15 @@ export default function LoginScreen() {
           const authText = await authRes.text();
           result = JSON.parse(authText);
           if (!authRes.ok || !result?.ok) throw new Error(result?.error || "فشل تسجيل الدخول");
+          break;
+        } catch (err: any) {
+          if (err instanceof SyntaxError && attempt < 5) {
+            await new Promise((r) => setTimeout(r, 8000));
+            continue;
+          }
+          throw err;
+        }
+      }
           break;
         } catch (err: any) {
           if (err instanceof SyntaxError && attempt < 5) {
