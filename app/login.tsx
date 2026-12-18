@@ -1,4 +1,3 @@
-import { setActiveAccountUser } from "@/lib/account-storage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 import {
@@ -93,7 +92,6 @@ export default function LoginScreen() {
         deviceId: await getDeviceId(),
       });
       await setUserInfo({ ...result.user, lastSignedIn: new Date() } as any);
-      await setActiveAccountUser(result.user);
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
       try {
@@ -119,7 +117,6 @@ export default function LoginScreen() {
           if (saved.username && saved.username.toLowerCase() === uInput && saved.password === password) {
             const offlineUser = saved.user || { id: 1, username: saved.username, name: saved.username };
             await setUserInfo({ ...offlineUser, lastSignedIn: new Date() } as any);
-            await setActiveAccountUser(offlineUser);
             router.replace("/(tabs)");
             return;
           }
@@ -132,7 +129,6 @@ export default function LoginScreen() {
             if (activeRaw) fallbackUser = JSON.parse(activeRaw);
           } catch {}
           await setUserInfo({ ...fallbackUser, lastSignedIn: new Date() } as any);
-          await setActiveAccountUser(fallbackUser);
           router.replace("/(tabs)");
           return;
         }
