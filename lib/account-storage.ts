@@ -21,12 +21,21 @@ function getServerUrl(): string {
 }
 
 async function getIdentity(): Promise<string> {
-  const user = await Auth.getUserInfo();
-  const identity =
+  const user = await Auth.getUserInfo().catch(() => null);
+  let identity =
     (user as any)?.username ??
     (user as any)?.id ??
     (user as any)?.openId ??
     (user as any)?.name;
+  if (!identity || String(identity).trim() === "") {
+    try {
+      const raw = await AsyncStorage.getItem("masrofi_offline_creds");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        identity = parsed?.user?.username || parsed?.username;
+      }
+    } catch {}
+  }
   return identity && String(identity).trim() !== ""
     ? String(identity).trim().toLowerCase()
     : "default";
