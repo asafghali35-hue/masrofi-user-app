@@ -58,18 +58,26 @@ async function fetchWithRetry(url: string, options?: RequestInit, retries = 3): 
 }
 
 export async function getAccountStorageItem(baseKey: string): Promise<string | null> {
-  const scoped = await getScopedKey(baseKey);
-  const direct = await AsyncStorage.getItem(scoped);
-  if (direct !== null) return direct;
-  try {
-    const allKeys = await AsyncStorage.getAllKeys();
-    const fallbackKeys = allKeys.filter((k) => k.startsWith(baseKey + ":") && k !== scoped);
-    for (const fk of fallbackKeys) {
-      const val = await AsyncStorage.getItem(fk);
-      if (val && val.length > 10) return val;
-    }
-  } catch {}
-  return AsyncStorage.getItem(baseKey);
+  const id = await getIdentity();
+  const key = `${baseKey}:account:${encodeURIComponent(id)}`;
+  const localVal = await AsyncStorage.getItem(key);
+
+  if (id !== "default") {
+    try {
+      const baseUrl = getServerUrl();
+      const res = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`);
+      if (res.ok) {
+        const json = await res.json();
+        const remoteVal = json?.data?.[baseKey];
+        if (typeof remoteVal === "string" && remoteVal.length > 2) {
+          await AsyncStorage.setItem(key, remoteVal);
+          return remoteVal;
+        }
+      }
+    } catch {}
+  }
+
+  return localVal;
 }
 
 export async function setAccountStorageItem(baseKey: string, value: string): Promise<void> {
