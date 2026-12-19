@@ -84,7 +84,7 @@ const STORAGE_KEY = "masrofi-dashboard-v1";
 const CATEGORY_STORAGE_KEY = "masrofi-custom-categories-v1";
 const CATEGORY_GROUPS_STORAGE_KEY = "masrofi-category-groups-v1";
 const APP_NAME = "حساباتي";
-const CREATOR_NAME = "powersol";
+const CREATOR_NAME = "أبو محمد دهيني";
 const CREATOR_EMAIL = "alifat@ymail.com";
 const CATEGORY_GROUPS: Record<string, string[]> = {
   الوقود: ["وقود سيارة", "وقود دراجة نارية", "وقود تدفئة"],
@@ -369,16 +369,7 @@ export default function HomeScreen() {
         initialHydrated.current = true;
         if (!autoSyncedOnce.current) {
           autoSyncedOnce.current = true;
-          setTimeout(() => {
-            getAccountStorageItem(STORAGE_KEY).then((fresh) => {
-              try {
-                if (!fresh) return;
-                const pFresh = JSON.parse(fresh);
-                if (Array.isArray(pFresh?.accounts) && pFresh.accounts.length > 0) setAccounts(pFresh.accounts);
-                if (Array.isArray(pFresh?.transactions)) setTransactions(pFresh.transactions);
-              } catch {}
-            }).catch(() => undefined);
-          }, 400);
+          setTimeout(() => { void performTwoWaySync(true); }, 400);
         }
       });
     }, [])
@@ -387,10 +378,12 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!initialHydrated.current) return;
     if (accounts.length === 0 && transactions.length === 0) return;
-    setAccountStorageItem(
-      STORAGE_KEY,
-      JSON.stringify({ accounts, transactions }),
-    ).catch(() => undefined);
+    const payloadStr = JSON.stringify({ accounts, transactions });
+    AsyncStorage.setItem("masrofi_local_backup_v1", payloadStr).catch(() => undefined);
+    AsyncStorage.setItem("masrofi_dirty_offline", "1").catch(() => undefined);
+    setAccountStorageItem(STORAGE_KEY, payloadStr)
+      .then(() => AsyncStorage.removeItem("masrofi_dirty_offline"))
+      .catch(() => undefined);
   }, [accounts, transactions]);
 
   useEffect(() => {
@@ -477,31 +470,62 @@ export default function HomeScreen() {
     ]);
   }, [router]);
 
+  const performTwoWaySync = useCallback(async (silent = false) => {
+    try {
+      const dirty = await AsyncStorage.getItem("masrofi_dirty_offline").catch(() => null);
+      const localBackup = await AsyncStorage.getItem("masrofi_local_backup_v1").catch(() => null);
+      const localParsed = localBackup ? JSON.parse(localBackup) : { accounts, transactions };
+
+      const serverRaw = await getAccountStorageItem(STORAGE_KEY).catch(() => null);
+      const serverParsed = serverRaw ? JSON.parse(serverRaw) : null;
+
+      let finalAccounts = Array.isArray(serverParsed?.accounts) && serverParsed.accounts.length > 0
+        ? serverParsed.accounts
+        : (localParsed.accounts || accounts);
+      let finalTransactions = Array.isArray(serverParsed?.transactions)
+        ? serverParsed.transactions
+        : (localParsed.transactions || transactions);
+
+      if (dirty === "1") {
+        const txMap = new Map<string, Transaction>();
+        for (const t of (finalTransactions || [])) txMap.set(String(t.id), t);
+        for (const t of (localParsed.transactions || transactions || [])) txMap.set(String(t.id), t);
+        finalTransactions = Array.from(txMap.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+
+        if (Array.isArray(localParsed.accounts) && localParsed.accounts.length > 0) {
+          finalAccounts = localParsed.accounts;
+        }
+        const mergedStr = JSON.stringify({ accounts: finalAccounts, transactions: finalTransactions });
+        await setAccountStorageItem(STORAGE_KEY, mergedStr);
+        await AsyncStorage.removeItem("masrofi_dirty_offline");
+        await AsyncStorage.setItem("masrofi_local_backup_v1", mergedStr).catch(() => undefined);
+      } else if (serverRaw) {
+        await AsyncStorage.setItem("masrofi_local_backup_v1", serverRaw).catch(() => undefined);
+      }
+
+      if (Array.isArray(finalAccounts) && finalAccounts.length > 0) setAccounts(finalAccounts);
+      if (Array.isArray(finalTransactions)) setTransactions(finalTransactions);
+
+      if (!silent) {
+        Alert.alert("تمت المزامنة", "تمت مزامنة أحدث التعديلات من الأوفلاين والأونلاين بنجاح.");
+      }
+    } catch {
+      await hydrateLocalWorkspace();
+      if (!silent) {
+        Alert.alert("وضع الأوفلاين", "البيانات محفوظة على الهاتف وستُدمج تلقائياً عند توفر الإنترنت.");
+      }
+    }
+  }, [accounts, transactions, hydrateLocalWorkspace]);
+
   const handleManualSync = useCallback(async () => {
     if (manualSyncing) return;
     setManualSyncing(true);
     try {
-      if (accounts.length > 0 || transactions.length > 0) {
-        await setAccountStorageItem(STORAGE_KEY, JSON.stringify({ accounts, transactions }));
-      }
-      const raw = await getAccountStorageItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed?.accounts) && parsed.accounts.length > 0) {
-          setAccounts(parsed.accounts);
-        }
-        if (Array.isArray(parsed?.transactions)) {
-          setTransactions(parsed.transactions);
-        }
-      }
-      Alert.alert("تمت المزامنة", "تمت مزامنة وتحديث جميع الصناديق والحركات مع السيرفر بنجاح.");
-    } catch {
-      await hydrateLocalWorkspace();
-      Alert.alert("وضع الأوفلاين", "تم تحديث البيانات من ذاكرة الهاتف.");
+      await performTwoWaySync(false);
     } finally {
       setManualSyncing(false);
     }
-  }, [manualSyncing, accounts, transactions, hydrateLocalWorkspace]);
+  }, [manualSyncing, performTwoWaySync]);
 
   const applyPulledPayload = useCallback(
     async (
@@ -972,9 +996,8 @@ export default function HomeScreen() {
     try {
       if (asPdf && Platform.OS !== "web") {
         const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${(() => {
-    const rAcc = (accounts || []).find((a) => a.id === selectedTransaction.accountId);
-    const rCurr = (rAcc?.currency || (selectedTransaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
-    return formatMoney(selectedTransaction.amount, rCurr as any, 1);
+    const rAcc = (accounts || []).find((a) => String(a.id) === String(selectedTransaction.accountId));
+          return formatNativeMoney(selectedTransaction.amount, detectAccountCurrency(rAcc, selectedTransaction));
   })()}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
         const file = await Print.printToFileAsync({ html });
         if (await Sharing.isAvailableAsync())
@@ -2188,9 +2211,20 @@ function TransactionModal({
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 85 }}>
           <View style={styles.receiptHeader}>
             <Text style={styles.sheetTitle}>{heading}</Text>
-            <Pressable onPress={onClose}>
-              <MaterialIcons name="close" size={23} color="#6A7770" />
-            </Pressable>
+            <Pressable
+                onPress={onClose}
+                hitSlop={18}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: "#F2F5F3",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <MaterialIcons name="close" size={23} color="#1A2E25" />
+              </Pressable>
           </View>
           <View style={styles.amountLabelRow}>
             <Text style={styles.inputLabel}>المبلغ</Text>
