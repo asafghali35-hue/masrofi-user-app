@@ -1355,12 +1355,7 @@ export default function HomeScreen() {
           {visibleAccounts.map((account) => (
             <Pressable
               key={account.id}
-              onPress={() =>
-                router.push({
-                  pathname: "/account/[id]",
-                  params: { id: account.id },
-                })
-              }
+              onPress={() => setSelectedAccountDetail(account)}
               style={[styles.accountCard, { borderColor: account.softColor }]}
             >
               <View
