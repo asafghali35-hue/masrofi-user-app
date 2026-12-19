@@ -355,20 +355,24 @@ export default function HomeScreen() {
   useFocusEffect(
     React.useCallback(() => {
       getAccountStorageItem(STORAGE_KEY).then((saved) => {
-        if (!saved) return;
         try {
-          const parsed = JSON.parse(saved) as {
-            accounts?: Account[];
-            transactions?: Transaction[];
-          };
-          if (Array.isArray(parsed.accounts)) setAccounts(parsed.accounts);
-          if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+          if (saved) {
+            const parsed = JSON.parse(saved) as {
+              accounts?: Account[];
+              transactions?: Transaction[];
+            };
+            if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) setAccounts(parsed.accounts);
+            if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+          }
         } catch {}
+        initialHydrated.current = true;
       });
     }, [])
   );
 
   useEffect(() => {
+    if (!initialHydrated.current) return;
+    if (accounts.length === 0 && transactions.length === 0) return;
     setAccountStorageItem(
       STORAGE_KEY,
       JSON.stringify({ accounts, transactions }),
@@ -413,6 +417,7 @@ export default function HomeScreen() {
   
 
   const [manualSyncing, setManualSyncing] = useState(false);
+  const initialHydrated = useRef(false);
 
   const hydrateLocalWorkspace = useCallback(async () => {
     try {
