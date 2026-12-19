@@ -412,6 +412,62 @@ export default function HomeScreen() {
 
   
 
+  const [manualSyncing, setManualSyncing] = useState(false);
+
+  const hydrateLocalWorkspace = useCallback(async () => {
+    try {
+      const raw = await getAccountStorageItem(ACCOUNTS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.accounts) && parsed.accounts.length > 0) {
+        setAccounts(parsed.accounts);
+      }
+      if (Array.isArray(parsed?.transactions)) {
+        setTransactions(parsed.transactions);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    void hydrateLocalWorkspace();
+  }, [hydrateLocalWorkspace]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void hydrateLocalWorkspace();
+    }, [hydrateLocalWorkspace])
+  );
+
+  const handleManualSync = useCallback(async () => {
+    if (manualSyncing) return;
+    setManualSyncing(true);
+    try {
+      const ws = syncWorkspace || (await getSyncWorkspace());
+      if (!ws) {
+        await hydrateLocalWorkspace();
+        Alert.alert("تحديث محلي", "تم تحديث البيانات من ذاكرة الهاتف.");
+        return;
+      }
+      if (accounts.length > 0 || transactions.length > 0) {
+        await pushSyncWorkspace(ws, { accounts, transactions });
+      }
+      const pulled = await pullSyncWorkspace(ws);
+      const nextPayload = {
+        accounts: pulled.payload.accounts ?? accounts,
+        transactions: pulled.payload.transactions ?? transactions,
+      };
+      lastSyncedPayload.current = JSON.stringify(nextPayload);
+      await applyPulledPayload(nextPayload, false);
+      setSyncWorkspace(pulled.workspace);
+      Alert.alert("تمت المزامنة", "تمت مزامنة وتحديث جميع الصناديق والحركات مع السيرفر بنجاح.");
+    } catch {
+      await hydrateLocalWorkspace();
+      Alert.alert("وضع الأوفلاين", "تعذر الوصول للسيرفر حالياً، تم تحديث البيانات من ذاكرة الهاتف.");
+    } finally {
+      setManualSyncing(false);
+    }
+  }, [manualSyncing, syncWorkspace, accounts, transactions, hydrateLocalWorkspace, applyPulledPayload]);
+
   const applyPulledPayload = useCallback(
     async (
       payload: { accounts: unknown[]; transactions: unknown[] },
@@ -470,6 +526,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!syncWorkspace || !syncReady || syncBusy.current) return;
+    if (accounts.length === 0 && transactions.length === 0) return;
     const payload = { accounts, transactions };
     const signature = JSON.stringify(payload);
     if (signature === lastSyncedPayload.current) return;
