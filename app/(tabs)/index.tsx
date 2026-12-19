@@ -425,6 +425,8 @@ export default function HomeScreen() {
 
   const [manualSyncing, setManualSyncing] = useState(false);
   const [selectedAccountDetail, setSelectedAccountDetail] = useState<Account | null>(null);
+  const [openedSummaryType, setOpenedSummaryType] = useState<"income" | "expense" | null>(null);
+  const lastLocalMutationAt = useRef<number>(0);
   const initialHydrated = useRef(false);
   const autoSyncedOnce = useRef(false);
 
@@ -471,6 +473,7 @@ export default function HomeScreen() {
   }, [router]);
 
   const performTwoWaySync = useCallback(async (silent = false) => {
+    if (silent && Date.now() - lastLocalMutationAt.current < 8000) return;
     try {
       const dirty = await AsyncStorage.getItem("masrofi_dirty_offline").catch(() => null);
       const localBackup = await AsyncStorage.getItem("masrofi_local_backup_v1").catch(() => null);
@@ -834,10 +837,15 @@ export default function HomeScreen() {
       try {
         const permission = await Location.requestForegroundPermissionsAsync();
         if (permission.granted) {
-          const position = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
-          const places = await Location.reverseGeocodeAsync(position.coords);
+          const position = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+          new Promise<null>((res) => setTimeout(() => res(null), 1200)),
+        ]);
+        if (!position) throw new Error("GPS timeout");
+        const places = await Promise.race([
+          Location.reverseGeocodeAsync(position.coords),
+          new Promise<any[]>((res) => setTimeout(() => res([]), 1000)),
+        ]);
           const place = places[0];
           location = place
             ? [place.city, place.country].filter(Boolean).join("، ")
@@ -882,6 +890,7 @@ export default function HomeScreen() {
         return nextCategories;
       });
     }
+    lastLocalMutationAt.current = Date.now();
     knownTransactionIds.current.add(next.id);
     setTransactions((current) =>
       editingId
@@ -960,6 +969,7 @@ export default function HomeScreen() {
   function deleteSelectedTransaction() {
     if (!selectedTransaction) return;
     const remove = () => {
+      lastLocalMutationAt.current = Date.now();
       setAccounts((current) =>
         applyTransactionDelta(current, selectedTransaction, -1),
       );
@@ -1831,6 +1841,68 @@ export default function HomeScreen() {
         );
       })()}
 
+
+    
+      {openedSummaryType && (() => {
+        const list = (transactions || []).filter((tx) => tx.type === openedSummaryType);
+        const isInc = openedSummaryType === "income";
+        return (
+          <Modal visible transparent animationType="slide" onRequestClose={() => setOpenedSummaryType(null)}>
+            <View style={styles.modalBackdrop}>
+              <View style={styles.formSheet}>
+                <View style={styles.sheetHandle} />
+                <View style={styles.receiptHeader}>
+                  <Text style={styles.sheetTitle}>{isInc ? "جميع المقبوضات" : "جميع المدفوعات"}</Text>
+                  <Pressable
+                    onPress={() => setOpenedSummaryType(null)}
+                    hitSlop={18}
+                    style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "#F2F5F3", alignItems: "center", justifyContent: "center" }}
+                  >
+                    <MaterialIcons name="close" size={23} color="#1A2E25" />
+                  </Pressable>
+                </View>
+                <ScrollView style={{ maxHeight: 380 }}>
+                  {list.length === 0 ? (
+                    <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>
+                      {isInc ? "لا توجد مقبوضات مسجلة بعد." : "لا توجد مدفوعات مسجلة بعد."}
+                    </Text>
+                  ) : (
+                    list.map((tx) => {
+                      const acc = (accounts || []).find((a) => String(a.id) === String(tx.accountId));
+                      const txCurr = detectAccountCurrency(acc, tx);
+                      return (
+                        <Pressable
+                          key={String(tx.id)}
+                          onPress={() => {
+                            setOpenedSummaryType(null);
+                            setSelectedTransaction(tx);
+                          }}
+                          style={{
+                            flexDirection: "row-reverse",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            paddingVertical: 11,
+                            borderBottomWidth: 1,
+                            borderBottomColor: "#E8ECEA",
+                          }}
+                        >
+                          <View style={{ alignItems: "flex-end", flex: 1 }}>
+                            <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text>
+                            <Text style={{ fontSize: 12, color: "#6A7770" }}>{acc?.name || ""} • {tx.date || ""}</Text>
+                          </View>
+                          <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
+                            {isInc ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), txCurr)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+        );
+      })()}
 
     </ScreenContainer>
   );
