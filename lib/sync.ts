@@ -61,16 +61,51 @@ export async function joinSyncWorkspace(inviteCode: string) {
   return result;
 }
 
+async function cacheSyncPayloadLocally(spaceId: string, payload: SyncPayload) {
+  try {
+    const serialized = JSON.stringify(payload);
+    await AsyncStorage.setItem(`masrofi_cached_sync_payload:${spaceId}`, serialized);
+    await AsyncStorage.setItem("masrofi_cached_sync_payload_latest", serialized);
+  } catch {}
+}
+
+async function readCachedSyncPayloadLocally(spaceId: string): Promise<SyncPayload | null> {
+  try {
+    const raw =
+      (await AsyncStorage.getItem(`masrofi_cached_sync_payload:${spaceId}`)) ||
+      (await AsyncStorage.getItem("masrofi_cached_sync_payload_latest"));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") return parsed as SyncPayload;
+  } catch {}
+  return null;
+}
+
 export async function pullSyncWorkspace(workspace: SyncWorkspace) {
-  const result = await apiCall<{ spaceId: string; version: number; payload: SyncPayload }>(`/api/sync/${workspace.spaceId}`, await syncOptions());
-  const next = { ...workspace, version: result.version };
-  await saveSyncWorkspace(next);
-  return { workspace: next, payload: result.payload };
+  try {
+    const result = await apiCall<{ spaceId: string; version: number; payload: SyncPayload }>(`/api/sync/${workspace.spaceId}`, await syncOptions());
+    const next = { ...workspace, version: result.version };
+    await saveSyncWorkspace(next);
+    await cacheSyncPayloadLocally(workspace.spaceId, result.payload);
+    return { workspace: next, payload: result.payload };
+  } catch (err) {
+    const cached = await readCachedSyncPayloadLocally(workspace.spaceId);
+    if (cached) {
+      return { workspace, payload: cached };
+    }
+    throw err;
+  }
 }
 
 export async function pushSyncWorkspace(workspace: SyncWorkspace, payload: SyncPayload) {
-  const result = await apiCall<{ spaceId: string; version: number; payload: SyncPayload }>(`/api/sync/${workspace.spaceId}`, await syncOptions({ method: "PUT", body: JSON.stringify({ version: workspace.version, payload }) }));
-  const next = { ...workspace, version: result.version };
-  await saveSyncWorkspace(next);
-  return { workspace: next, payload: result.payload };
+  await cacheSyncPayloadLocally(workspace.spaceId, payload);
+  try {
+    const result = await apiCall<{ spaceId: string; version: number; payload: SyncPayload }>(`/api/sync/${workspace.spaceId}`, await syncOptions({ method: "PUT", body: JSON.stringify({ version: workspace.version, payload }) }));
+    const next = { ...workspace, version: result.version };
+    await saveSyncWorkspace(next);
+    await cacheSyncPayloadLocally(workspace.spaceId, result.payload);
+    return { workspace: next, payload: result.payload };
+  } catch {
+    return { workspace, payload };
+  }
 }

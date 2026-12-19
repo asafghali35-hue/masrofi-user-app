@@ -1196,9 +1196,31 @@ export default function HomeScreen() {
               {CREATOR_NAME} · النظام المحاسبي الشخصي
             </Text>
           </View>
-          <View style={styles.brandMark}>
-            <MaterialIcons name="account-balance" size={21} color="#FFFFFF" />
-          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable
+                testID="manualSyncBtn"
+                onPress={() => void handleManualSync()}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "#E8F5EE",
+                  borderColor: "#14533C",
+                  borderWidth: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+              >
+                <MaterialIcons name="sync" size={16} color="#14533C" />
+                <Text style={{ color: "#14533C", fontSize: 12, fontWeight: "700" }}>
+                  {manualSyncing ? "جاري..." : "مزامنة"}
+                </Text>
+              </Pressable>
+              <View style={styles.brandMark}>
+                <MaterialIcons name="account-balance" size={21} color="#FFFFFF" />
+              </View>
+            </View>
         </View>
 
         <View style={styles.balanceCard}>
