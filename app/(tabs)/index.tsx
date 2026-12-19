@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
 import { useLiveTheme } from "@/lib/live-theme";
