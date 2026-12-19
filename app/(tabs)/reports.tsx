@@ -72,6 +72,23 @@ function normalizeArabicPhrase(text: string): string {
     .toLowerCase();
 }
 
+function getReportAccountCurr(acc: any, tx?: any): string {
+  const raw = String(tx?.currency || acc?.currency || "").trim().toUpperCase();
+  if (raw && raw !== "USD") return raw;
+  const label = `${acc?.name || ""} ${String(acc?.id || "")} ${String(tx?.accountId || "")}`.toLowerCase();
+  if (label.includes("lbp") || label.includes("لبنان") || label.includes("ليرة") || label.includes("ل.ل")) return "LBP";
+  if (label.includes("eur") || label.includes("يورو")) return "EUR";
+  return raw || "USD";
+}
+
+function toUsdAmount(amount: number, curr: string, rates: Record<string, number>): number {
+  const c = String(curr || "USD").toUpperCase();
+  if (c === "USD") return Number(amount || 0);
+  const r = Number(rates?.[c]);
+  const factor = r > 1 ? 1 / r : (r > 0 ? r : (c === "LBP" ? 1 / 89500 : 1));
+  return Number(amount || 0) * factor;
+}
+
 export default function ReportsScreen() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -118,15 +135,15 @@ export default function ReportsScreen() {
         && (!withAttachment || Boolean(item.attachments?.length));
     });
   }, [transactions, accounts, typeFilter, accountFilter, categoryFilter, currencyFilter, currency, search, fromDate, toDate, withLocation, withAttachment]);
-  const incomes = useMemo(() => filteredTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1))))), 0), [filteredTransactions, exchangeRates]);
-  const expenses = useMemo(() => filteredTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1))))), 0), [filteredTransactions, exchangeRates]);
-  const transfers = useMemo(() => filteredTransactions.filter((item) => item.type === "transfer").reduce((sum, item) => sum + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1))))), 0), [filteredTransactions, exchangeRates]);
+  const incomes = useMemo(() => filteredTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + toUsdAmount(Number(item.amount || 0), getReportAccountCurr(accounts.find((a) => String(a.id) === String(item.accountId)), item), exchangeRates)), 0), [filteredTransactions, exchangeRates]);
+  const expenses = useMemo(() => filteredTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + toUsdAmount(Number(item.amount || 0), getReportAccountCurr(accounts.find((a) => String(a.id) === String(item.accountId)), item), exchangeRates)), 0), [filteredTransactions, exchangeRates]);
+  const transfers = useMemo(() => filteredTransactions.filter((item) => item.type === "transfer").reduce((sum, item) => sum + toUsdAmount(Number(item.amount || 0), getReportAccountCurr(accounts.find((a) => String(a.id) === String(item.accountId)), item), exchangeRates)), 0), [filteredTransactions, exchangeRates]);
   const categories = useMemo(() => {
     const grouped = new Map<string, number>();
-    filteredTransactions.forEach((item) => { const parent = getParentCategory(item.category); grouped.set(parent, (grouped.get(parent) ?? 0) + (Number(item.amount || 0) * ((item.currency || "USD") === "USD" ? 1 : (Number(exchangeRates[item.currency || "USD"]) > 1 ? 1 / Number(exchangeRates[item.currency || "USD"]) : (Number(exchangeRates[item.currency || "USD"]) || (item.currency === "LBP" ? 1 / 89500 : 1)))))); });
+    filteredTransactions.forEach((item) => { const parent = getParentCategory(item.category); grouped.set(parent, (grouped.get(parent) ?? 0) + toUsdAmount(Number(item.amount || 0), getReportAccountCurr(accounts.find((a) => String(a.id) === String(item.accountId)), item), exchangeRates))); });
     return Array.from(grouped.entries()).sort((a, b) => b[1] - a[1]);
   }, [filteredTransactions]);
-  const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
+  const totalBalance = accounts.reduce((sum, account) => sum + toUsdAmount(Number(account.balance || 0), getReportAccountCurr(account), exchangeRates), 0);
   const clearFilters = () => { setTypeFilter("all"); setAccountFilter("all"); setCategoryFilter("all"); setCurrencyFilter("all"); setSearch(""); setFromDate(""); setToDate(""); setWithLocation(false); setWithAttachment(false); };
   async function printReport() {
     const reportRate = exchangeRates[currency] ?? exchangeRate;

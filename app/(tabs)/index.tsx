@@ -443,8 +443,9 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    void hydrateLocalWorkspace();
-  }, [hydrateLocalWorkspace]);
+    void hydrateLocalWorkspace().then(() => { void performTwoWaySync(true); // focusSync
+      });
+    }, [hydrateLocalWorkspace, performTwoWaySync]);
 
   useFocusEffect(
     useCallback(() => {
@@ -487,14 +488,8 @@ export default function HomeScreen() {
         : (localParsed.transactions || transactions);
 
       if (dirty === "1") {
-        const txMap = new Map<string, Transaction>();
-        for (const t of (finalTransactions || [])) txMap.set(String(t.id), t);
-        for (const t of (localParsed.transactions || transactions || [])) txMap.set(String(t.id), t);
-        finalTransactions = Array.from(txMap.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-
-        if (Array.isArray(localParsed.accounts) && localParsed.accounts.length > 0) {
-          finalAccounts = localParsed.accounts;
-        }
+        finalAccounts = Array.isArray(localParsed.accounts) && localParsed.accounts.length > 0 ? localParsed.accounts : accounts;
+        finalTransactions = Array.isArray(localParsed.transactions) ? localParsed.transactions : transactions;
         const mergedStr = JSON.stringify({ accounts: finalAccounts, transactions: finalTransactions });
         await setAccountStorageItem(STORAGE_KEY, mergedStr);
         await AsyncStorage.removeItem("masrofi_dirty_offline");
@@ -1562,85 +1557,7 @@ export default function HomeScreen() {
               </Pressable>
             </View>
             
-      {selectedAccountDetail && (() => {
-        const accCurr = detectAccountCurrency(selectedAccountDetail);
-        const accTxs = (transactions || []).filter(
-          (tx) =>
-            String(tx.accountId) === String(selectedAccountDetail.id) ||
-            String(tx.toAccountId) === String(selectedAccountDetail.id)
-        );
-        const accIn = accTxs
-          .filter((tx) => tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id)))
-          .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-        const accOut = accTxs
-          .filter((tx) => tx.type === "expense" || (tx.type === "transfer" && String(tx.accountId) === String(selectedAccountDetail.id)))
-          .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-        return (
-          <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedAccountDetail(null)}>
-            <View style={styles.modalBackdrop}>
-              <View style={styles.formSheet}>
-                <View style={styles.sheetHandle} />
-                <View style={styles.receiptHeader}>
-                  <Text style={styles.sheetTitle}>{selectedAccountDetail.name || selectedAccountDetail.id}</Text>
-                  <Pressable onPress={() => setSelectedAccountDetail(null)}>
-                    <MaterialIcons name="close" size={23} color="#6A7770" />
-                  </Pressable>
-                </View>
-                <Text style={{ fontSize: 22, fontWeight: "800", color: "#14533C", textAlign: "center", marginVertical: 8 }}>
-                  {formatNativeMoney(Number(selectedAccountDetail.balance || 0), accCurr)}
-                </Text>
-                <View style={{ flexDirection: "row-reverse", justifyContent: "space-around", backgroundColor: "#F4F7F5", borderRadius: 14, padding: 10, marginBottom: 12 }}>
-                  <View style={{ alignItems: "center" }}>
-                    <Text style={{ fontSize: 12, color: "#6A7770" }}>الوارد (قبض/تحويل)</Text>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: "#1F7A54" }}>+{formatNativeMoney(accIn, accCurr)}</Text>
-                  </View>
-                  <View style={{ alignItems: "center" }}>
-                    <Text style={{ fontSize: 12, color: "#6A7770" }}>الصادر (دفع/تحويل)</Text>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: "#C62828" }}>-{formatNativeMoney(accOut, accCurr)}</Text>
-                  </View>
-                </View>
-                <ScrollView style={{ maxHeight: 340 }}>
-                  {accTxs.length === 0 ? (
-                    <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>لا توجد حركات مسجلة في هذا الصندوق بعد.</Text>
-                  ) : (
-                    accTxs.map((tx) => {
-                      const isIncoming = tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id));
-                      const typeLabel = tx.type === "transfer" ? (isIncoming ? "تحويل وارد" : "تحويل صادر") : tx.type === "income" ? "قبض" : "دفع";
-                      return (
-                        <Pressable
-                          key={String(tx.id)}
-                          onPress={() => {
-                            setSelectedAccountDetail(null);
-                            setSelectedTransaction(tx);
-                          }}
-                          style={{
-                            flexDirection: "row-reverse",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            paddingVertical: 10,
-                            borderBottomWidth: 1,
-                            borderBottomColor: "#E8ECEA",
-                          }}
-                        >
-                          <View style={{ alignItems: "flex-end", flex: 1 }}>
-                            <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || typeLabel}</Text>
-                            <Text style={{ fontSize: 12, color: "#6A7770" }}>{typeLabel} • {tx.date || ""}</Text>
-                          </View>
-                          <Text style={{ fontSize: 14, fontWeight: "800", color: isIncoming ? "#1F7A54" : "#C62828" }}>
-                            {isIncoming ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), detectAccountCurrency(selectedAccountDetail, tx))}
-                          </Text>
-                        </Pressable>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              </View>
-            </View>
-          </Modal>
-        );
-      })()}
-
-      {selectedTransaction && (
+            {selectedTransaction && (
               <>
                 <View style={styles.receiptPreview}>
                   <View style={styles.receiptLogo}>
