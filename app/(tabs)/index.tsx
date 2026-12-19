@@ -1,3 +1,4 @@
+import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
 import { useLiveTheme } from "@/lib/live-theme";
 import * as Auth from "@/lib/_core/auth";
@@ -457,6 +458,24 @@ export default function HomeScreen() {
       void hydrateLocalWorkspace();
     }, [hydrateLocalWorkspace])
   );
+
+  const handleLogout = useCallback(() => {
+    Alert.alert("تسجيل الخروج", "هل تريد تسجيل الخروج من الحساب؟", [
+      { text: "إلغاء", style: "cancel" },
+      {
+        text: "خروج",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await AsyncStorage.removeItem("masrofi_last_active_user");
+            await AsyncStorage.removeItem("masrofi_offline_creds");
+            await clearUserInfo();
+          } catch {}
+          router.replace("/login");
+        },
+      },
+    ]);
+  }, [router]);
 
   const handleManualSync = useCallback(async () => {
     if (manualSyncing) return;
@@ -1232,6 +1251,24 @@ export default function HomeScreen() {
                 <Text style={{ color: "#14533C", fontSize: 12, fontWeight: "700" }}>
                   {manualSyncing ? "جاري..." : "مزامنة"}
                 </Text>
+              </Pressable>
+              <Pressable
+                testID="headerLogoutBtn"
+                onPress={handleLogout}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "#FDECEC",
+                  borderColor: "#C62828",
+                  borderWidth: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+              >
+                <MaterialIcons name="logout" size={15} color="#C62828" />
+                <Text style={{ color: "#C62828", fontSize: 12, fontWeight: "700" }}>خروج</Text>
               </Pressable>
               <View style={styles.brandMark}>
                 <MaterialIcons name="account-balance" size={21} color="#FFFFFF" />
