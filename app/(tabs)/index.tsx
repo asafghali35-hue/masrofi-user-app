@@ -369,7 +369,7 @@ export default function HomeScreen() {
         initialHydrated.current = true;
         if (!autoSyncedOnce.current) {
           autoSyncedOnce.current = true;
-          setTimeout(() => { void performTwoWaySync(true); }, 400);
+          void 0;
         }
       });
     }, [])
