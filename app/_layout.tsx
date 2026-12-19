@@ -135,9 +135,11 @@ function AuthAwareStack() {
         if (lastUser && lastUser !== "default") {
           user = { id: 1, username: lastUser, name: lastUser, accountStatus: "active" };
         } else {
-          const rem = await getRememberedLogin().catch(() => null);
-          if (rem?.username) {
-            user = { id: 1, username: rem.username, name: rem.username, accountStatus: "active" };
+          const rawCreds = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
+          if (rawCreds) {
+            const parsed = JSON.parse(rawCreds);
+            const firstUser = parsed?.username || Object.keys(parsed || {})[0];
+            if (firstUser) user = { id: 1, username: firstUser, name: firstUser, accountStatus: "active" };
           }
         }
       }
