@@ -871,7 +871,7 @@ export default function HomeScreen() {
     const destination = transaction.toAccountId
       ? ` إلى ${accountName(selectableAccounts, transaction.toAccountId)}`
       : "";
-    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction)) => a.id === transaction.accountId)?.currency || (transaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD"))}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDate(transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
+    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction))}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDate(transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
   }
 
   async function shareReceipt(asPdf: boolean) {
@@ -1342,7 +1342,7 @@ export default function HomeScreen() {
                 </View>
                 <Text style={[styles.transactionAmount, { color: tone.color }]}>
                   {tone.prefix}
-                  {formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction)) => a.id === transaction.accountId)?.currency || (transaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD"))}
+                  {formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction))}
                 </Text>
               </Pressable>
             );
