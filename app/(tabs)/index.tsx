@@ -1425,7 +1425,7 @@ export default function HomeScreen() {
                         : "تحويل داخلي"}
                   </Text>
                   <Text style={styles.receiptAmount}>
-                    {formatNativeMoney(selectedTransaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(selectedTransaction.accountId)), selectedTransaction)) => a.id === selectedTransaction.accountId)?.currency || (selectedTransaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD"))}
+                    {formatNativeMoney(selectedTransaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(selectedTransaction.accountId)), selectedTransaction))}
                   </Text>
                   <View style={styles.receiptLine} />
                   <ReceiptLine
