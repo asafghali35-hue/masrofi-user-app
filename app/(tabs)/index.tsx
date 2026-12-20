@@ -837,7 +837,7 @@ export default function HomeScreen() {
     const displayRate = exchangeRates[currency] ?? exchangeRate;
     const numericAmount = enteredAmount;
     if (modal === "transfer") {
-      const sourceAcc = accounts.find((a) => a.id === accountId);
+      const sourceAcc = accounts.find((a) => String(a.id) === String(accountId));
       const available = Number(sourceAcc?.balance ?? 0);
       if (numericAmount > available) {
         Alert.alert("الرصيد غير كافٍ", `لا يمكن تحويل مبلغ أكبر من الرصيد المتوفر في الحساب (${formatMoney(available, currency, displayRate)}).`);
@@ -849,7 +849,7 @@ export default function HomeScreen() {
       return;
     }
     const existing = editingId
-      ? transactions.find((item) => item.id === editingId)
+      ? transactions.find((item) => String(item.id) === String(editingId))
       : undefined;
     const now = new Date();
     const timestamp = existing?.timestamp ?? now.toISOString();
@@ -892,10 +892,11 @@ export default function HomeScreen() {
       });
     }
     lastLocalMutationAt.current = Date.now();
+    lastLocalMutationAt.current = Date.now();
     knownTransactionIds.current.add(next.id);
     setTransactions((current) =>
       editingId
-        ? current.map((item) => (item.id === editingId ? next : item))
+        ? current.map((item) => (String(item.id) === String(editingId) ? next : item))
         : [next, ...current],
     );
     setAccounts((current) =>
