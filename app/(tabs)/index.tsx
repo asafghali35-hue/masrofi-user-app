@@ -1,3 +1,4 @@
+import { AppState } from "react-native";
 import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
 import { useLiveTheme } from "@/lib/live-theme";
@@ -519,6 +520,21 @@ export default function HomeScreen() {
       void performTwoWaySync(true);
     }, [performTwoWaySync])
   );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void performTwoWaySync(true);
+      }
+    });
+    const timer = setInterval(() => {
+      void performTwoWaySync(true);
+    }, 12000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [performTwoWaySync]);
 
   const handleManualSync = useCallback(async () => {
     if (manualSyncing) return;
@@ -1822,6 +1838,8 @@ export default function HomeScreen() {
         );
       })()}
 
+    
+      
     
       {selectedAccountDetail && (() => {
         const accCurr = detectAccountCurrency(selectedAccountDetail);
