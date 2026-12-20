@@ -99,8 +99,24 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
   }
 
   if (id !== "default") {
+    const baseUrl = getServerUrl();
+    const keyDirty = (await AsyncStorage.getItem(`masrofi_dirty_${baseKey}`).catch(() => null)) === "1";
+    const anyDirty = await isOfflineDirty();
+    if ((keyDirty || anyDirty) && localVal !== null) {
+      try {
+        const pushRes = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: baseKey, value: localVal, forceReset: false }),
+        });
+        if (pushRes && pushRes.ok) {
+          await AsyncStorage.removeItem(`masrofi_dirty_${baseKey}`).catch(() => {});
+          await clearOfflineDirty();
+        }
+      } catch {}
+      return localVal;
+    }
     try {
-      const baseUrl = getServerUrl();
       const res = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`);
       if (res.ok) {
         const json = await res.json();
@@ -131,14 +147,20 @@ export async function setAccountStorageItem(baseKey: string, value: string, forc
   await AsyncStorage.setItem(key, value);
   await AsyncStorage.setItem(baseKey, value);
 
+  await markOfflineDirty();
+  await AsyncStorage.setItem(`masrofi_dirty_${baseKey}`, "1").catch(() => {});
   if (id !== "default") {
     try {
       const baseUrl = getServerUrl();
-      await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
+      const res = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: baseKey, value, forceReset }),
       });
+      if (res && res.ok) {
+        await AsyncStorage.removeItem(`masrofi_dirty_${baseKey}`).catch(() => {});
+        await clearOfflineDirty();
+      }
     } catch {}
   }
 }
