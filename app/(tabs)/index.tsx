@@ -788,7 +788,7 @@ export default function HomeScreen() {
     setTitle("");
     setDetails("");
     setCategory("");
-    const defCurr = String(inputCurrency || "USD").toUpperCase();
+    const defCurr = String(currency || "USD").toUpperCase();
     const matching = kind === "transfer"
       ? accounts
       : accounts.filter((a) => detectAccountCurrency(a) === defCurr);
@@ -2417,7 +2417,7 @@ function TransactionModal({
           </ScrollView>
           <AccountDropdown
             label={kind === "transfer" ? t("fromAccount") : t("account")}
-            accounts={kind === "transfer" ? accounts : accounts.filter((a) => detectAccountCurrency(a) === String(inputCurrency || "USD").toUpperCase())}
+            accounts={kind === "transfer" ? accounts : accounts.filter((a) => detectAccountCurrency(a) === String(currency || "USD").toUpperCase())}
               value={accountId}
               onChange={(v) => setAccountId(String(v))}
           />
