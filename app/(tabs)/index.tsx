@@ -427,6 +427,7 @@ export default function HomeScreen() {
   const [manualSyncing, setManualSyncing] = useState(false);
   const [selectedAccountDetail, setSelectedAccountDetail] = useState<Account | null>(null);
   const [openedSummaryType, setOpenedSummaryType] = useState<"income" | "expense" | null>(null);
+  const [modalError, setModalError] = useState<string>("");
   const lastLocalMutationAt = useRef<number>(0);
   const initialHydrated = useRef(false);
   const autoSyncedOnce = useRef(false);
@@ -505,12 +506,12 @@ export default function HomeScreen() {
       if (Array.isArray(finalTransactions)) setTransactions(finalTransactions);
 
       if (!silent) {
-        Alert.alert("تمت المزامنة", "تمت مزامنة أحدث التعديلات من الأوفلاين والأونلاين بنجاح.");
+        setModalError("تمت المزامنة: تمت مزامنة أحدث التعديلات من الأوفلاين والأونلاين بنجاح.");
       }
     } catch {
       await hydrateLocalWorkspace();
       if (!silent) {
-        Alert.alert("وضع الأوفلاين", "البيانات محفوظة على الهاتف وستُدمج تلقائياً عند توفر الإنترنت.");
+        setModalError("وضع الأوفلاين: البيانات محفوظة على الهاتف وستُدمج تلقائياً عند توفر الإنترنت.");
       }
     }
   }, [accounts, transactions, hydrateLocalWorkspace]);
@@ -783,6 +784,7 @@ export default function HomeScreen() {
 
   function openTransaction(kind: Exclude<ModalKind, "receipt" | null>) {
     setEditingId(null);
+    setModalError("");
     setAttachments([]);
     setAmount("");
     setTitle("");
@@ -802,7 +804,7 @@ export default function HomeScreen() {
   async function saveTransaction() {
     const chosenAcc = accounts.find((a) => String(a.id) === String(accountId));
     if (!chosenAcc) {
-      Alert.alert("تنبيه", "يرجى اختيار الصندوق أو الحساب أولاً.");
+      setModalError("يرجى اختيار الصندوق أو الحساب أولاً.");
       return;
     }
     const targetAcc = chosenAcc;
@@ -813,7 +815,7 @@ export default function HomeScreen() {
     }
     const enteredAmount = Number(amount.replace(/[^0-9.]/g, ""));
     if (!enteredAmount || enteredAmount <= 0) {
-      Alert.alert("المبلغ مطلوب", "أدخل مبلغًا صحيحًا للمتابعة.");
+      setModalError("المبلغ مطلوب: أدخل مبلغًا صحيحًا للمتابعة.");
       return;
     }
     if (!category.trim()) {
@@ -824,7 +826,7 @@ export default function HomeScreen() {
       return;
     }
     if (!accountId) {
-      Alert.alert("الحساب مطلوب", "اختر الحساب أو الصندوق المرتبط بالعملية.");
+      setModalError("الحساب مطلوب: اختر الحساب أو الصندوق المرتبط بالعملية.");
       return;
     }
     if (modal === "transfer" && !toAccountId) {
@@ -845,7 +847,7 @@ export default function HomeScreen() {
       }
     }
     if (modal === "transfer" && accountId === toAccountId) {
-      Alert.alert("اختيار غير صحيح", "اختر حسابًا مختلفًا للتحويل.");
+      setModalError("اختيار غير صحيح: اختر حسابًا مختلفًا للتحويل.");
       return;
     }
     const existing = editingId
@@ -855,28 +857,7 @@ export default function HomeScreen() {
     const timestamp = existing?.timestamp ?? now.toISOString();
     const today = existing?.date ?? timestamp.slice(0, 10);
     let location = existing?.location;
-    if (!existing) {
-      try {
-        const permission = await Location.requestForegroundPermissionsAsync();
-        if (permission.granted) {
-          const position = await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
-          new Promise<null>((res) => setTimeout(() => res(null), 1200)),
-        ]);
-        if (!position) throw new Error("GPS timeout");
-        const places = await Promise.race([
-          Location.reverseGeocodeAsync(position.coords),
-          new Promise<any[]>((res) => setTimeout(() => res([]), 1000)),
-        ]);
-          const place = places[0];
-          location = place
-            ? [place.city, place.country].filter(Boolean).join("، ")
-            : `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)}`;
-        }
-      } catch {
-        location = undefined;
-      }
-    }
+    // حفظ فوري بدون انتظار GPS
     const next: Transaction = {
       id: editingId ?? `t-${Date.now()}`,
       type: modal as "income" | "expense" | "transfer",
@@ -1034,7 +1015,7 @@ export default function HomeScreen() {
       }
       await Share.share({ title: `إيصال ${APP_NAME}`, message: text });
     } catch {
-      Alert.alert("تعذر المشاركة", "حاول مرة أخرى من جهازك.");
+      setModalError("تعذر المشاركة: حاول مرة أخرى من جهازك.");
     }
   }
 
@@ -1052,7 +1033,7 @@ export default function HomeScreen() {
 
   async function lookupRecipient() {
     const q = p2pToUser.trim();
-    if (!q) return Alert.alert("تنبيه", "أدخل اسم المستخدم المستلم أولاً");
+    if (!q) return setModalError("تنبيه: أدخل اسم المستخدم المستلم أولاً");
     try {
       setP2pBusy(true);
       const { result } = await callP2PServer("transfer.lookupUser", { username: q });
@@ -1063,7 +1044,7 @@ export default function HomeScreen() {
         Alert.alert("غير موجود", result?.error || "المستخدم غير موجود");
       }
     } catch {
-      Alert.alert("خطأ اتصال", "تعذر التحقق من المستلم");
+      setModalError("خطأ اتصال: تعذر التحقق من المستلم");
     } finally {
       setP2pBusy(false);
     }
@@ -1073,14 +1054,14 @@ export default function HomeScreen() {
     const num = Number(p2pAmount);
     const toQ = p2pToUser.trim();
     const srcAcc = accounts.find((a) => a.id === p2pAccountId) || accounts[0];
-    if (!srcAcc || !toQ || !(num > 0)) return Alert.alert("تنبيه", "يرجى إكمال جميع الحقول بشكل صحيح");
+    if (!srcAcc || !toQ || !(num > 0)) return setModalError("تنبيه: يرجى إكمال جميع الحقول بشكل صحيح");
     if (!srcAcc || (srcAcc.balance ?? 0) < num) return Alert.alert("رصيد غير كافٍ", `لا يمكن تحويل مبلغ غير موجود. رصيد ${srcAcc?.name || "الصندوق"} هو ${srcAcc?.balance ?? 0}`);
     try {
       setP2pBusy(true);
       const ws = await getSyncWorkspace();
       const authUser = await Auth.getUserInfo();
       const senderUsername = (ws?.username || (authUser as any)?.username || (authUser as any)?.name || "").trim();
-      if (!senderUsername) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
+      if (!senderUsername) return setModalError("تنبيه: يرجى تسجيل الدخول بحسابك أولاً");
       const currency = srcAcc.id.toLowerCase().includes("lbp") ? "LBP" : "USD";
       const { result } = await callP2PServer("transfer.send", {
         fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
@@ -1096,7 +1077,7 @@ export default function HomeScreen() {
       setP2pModalOpen(false);
       Alert.alert("تم إرسال الحوالة ", `أُرسلت ${num} ${currency} إلى ${tx.toFullName || tx.toUsername}`);
     } catch {
-      Alert.alert("خطأ", "تعذر إرسال الحوالة");
+      setModalError("خطأ: تعذر إرسال الحوالة");
     } finally {
       setP2pBusy(false);
     }
@@ -1138,7 +1119,7 @@ export default function HomeScreen() {
       setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
       Alert.alert("تم الاستلام", `تم إضافة ${tx.amount} ${txCurrUpper} إلى ${targetAcc.name} باسم حوالة من ${senderFull}.`);
     } catch {
-      Alert.alert("خطأ", "تعذر تأكيد الاستلام، تحقق من الاتصال بالإنترنت.");
+      setModalError("خطأ: تعذر تأكيد الاستلام، تحقق من الاتصال بالإنترنت.");
     }
   }
 
@@ -1149,7 +1130,7 @@ export default function HomeScreen() {
       const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
       await callP2PServer("transfer.rejectReceipt", { transferId: tx.id, username: uName });
       setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
-      Alert.alert("تم الرفض", "تم رفض الحوالة وإبلاغ المرسل.");
+      setModalError("تم الرفض: تم رفض الحوالة وإبلاغ المرسل.");
     } catch {
       setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
     }
@@ -1194,7 +1175,7 @@ export default function HomeScreen() {
       setIncomingTransfers((prev) => prev.filter((item) => item.id !== tx.id));
       Alert.alert("تم تأكيد الاستلام ", `أُودعت ${tx.amount} ${tx.currency} في ${targetAcc?.name || ""} وأُرسل إشعار للمرسل.`);
     } catch {
-      Alert.alert("خطأ", "تعذر تأكيد الاستلام");
+      setModalError("خطأ: تعذر تأكيد الاستلام");
     } finally {
       setP2pBusy(false);
     }
@@ -1569,6 +1550,7 @@ export default function HomeScreen() {
         attachments={attachments}
         setAttachments={setAttachments}
         onClose={() => setModal(null)}
+        errorMessage={modalError}
         onSave={saveTransaction}
       />
 
@@ -2602,6 +2584,11 @@ function TransactionModal({
             <Text style={styles.attachmentsSummary}>
               تم إرفاق {attachments.length} ملف/صورة/تسجيل
             </Text>
+          )}
+          {!!errorMessage && (
+            <View style={{ backgroundColor: "#FDECEC", borderColor: "#E57373", borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 10 }}>
+              <Text style={{ color: "#B71C1C", fontSize: 13, fontWeight: "700", textAlign: "center" }}>{errorMessage}</Text>
+            </View>
           )}
           <Pressable style={[styles.saveButton, { backgroundColor: liveAccent }]} onPress={onSave}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
