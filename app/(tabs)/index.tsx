@@ -894,7 +894,7 @@ export default function HomeScreen() {
       location,
       accountId,
       toAccountId: modal === "transfer" ? toAccountId : undefined,
-      category: canonicalCategory(category),
+      category: canonicalCategory(effectiveCategory),
       currency: detectAccountCurrency(accounts.find((a) => String(a.id) === String(accountId))),
       attachments,
     };
@@ -2424,7 +2424,7 @@ function TransactionModal({
           {kind === "transfer" && (
             <AccountDropdown
               label={t("toAccount")}
-              accounts={accounts.filter((account) => account.id !== accountId)}
+              accounts={accounts.filter((account) => String(account.id) !== String(accountId))}
               value={toAccountId}
               onChange={(v) => setToAccountId(String(v))}
             />
