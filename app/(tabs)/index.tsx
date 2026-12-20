@@ -1841,6 +1841,8 @@ export default function HomeScreen() {
     
       
     
+      
+    
       {selectedAccountDetail && (() => {
         const accCurr = detectAccountCurrency(selectedAccountDetail);
         const accTxs = (transactions || []).filter(
