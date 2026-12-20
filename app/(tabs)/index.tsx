@@ -788,19 +788,25 @@ export default function HomeScreen() {
     setTitle("");
     setDetails("");
     setCategory("");
-    setAccountId("");
-    setToAccountId("");
+    const defCurr = String(inputCurrency || "USD").toUpperCase();
+    const matching = kind === "transfer"
+      ? accounts
+      : accounts.filter((a) => detectAccountCurrency(a) === defCurr);
+    const firstAcc = matching[0] || accounts[0];
+    setAccountId(firstAcc ? String(firstAcc.id) : "");
+    const secondAcc = accounts.find((a) => firstAcc && String(a.id) !== String(firstAcc.id));
+    setToAccountId(kind === "transfer" && secondAcc ? String(secondAcc.id) : "");
     setModal(kind);
   }
 
   async function saveTransaction() {
-    const chosenAcc = accounts.find((a) => a.id === accountId);
+    const chosenAcc = accounts.find((a) => String(a.id) === String(accountId));
     if (!chosenAcc) {
       Alert.alert("تنبيه", "يرجى اختيار الصندوق أو الحساب أولاً.");
       return;
     }
-    const targetAcc = accounts.find((a) => a.id === accountId);
-    const numVal = Number(amount);
+    const targetAcc = chosenAcc;
+    const numVal = Number(String(amount || "").replace(/[^0-9.]/g, ""));
     if ((modal === "expense" || modal === "transfer") && !editingId && targetAcc && (targetAcc.balance ?? 0) < numVal) {
       Alert.alert("رصيد غير كافٍ", `الرصيد المتوفر في الصندوق غير كافٍ (${targetAcc.balance ?? 0}). لا يمكن سحب أو تحويل مبلغ غير موجود.`);
       return;
@@ -2413,14 +2419,14 @@ function TransactionModal({
             label={kind === "transfer" ? t("fromAccount") : t("account")}
             accounts={kind === "transfer" ? accounts : accounts.filter((a) => detectAccountCurrency(a) === String(inputCurrency || "USD").toUpperCase())}
               value={accountId}
-              onChange={setAccountId}
+              onChange={(v) => setAccountId(String(v))}
           />
           {kind === "transfer" && (
             <AccountDropdown
               label={t("toAccount")}
               accounts={accounts.filter((account) => account.id !== accountId)}
               value={toAccountId}
-              onChange={setToAccountId}
+              onChange={(v) => setToAccountId(String(v))}
             />
           )}
           <Text style={styles.inputLabel}>التصنيف والتفاصيل *</Text>
