@@ -1375,8 +1375,7 @@ export default function HomeScreen() {
         <SectionHeader title="حساباتك" action="إدارة الحسابات" />
         <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
           {visibleAccounts.map((account) => (
-            <TouchableOpacity
-              activeOpacity={0.75}
+            <Pressable
               key={account.id}
               onPress={() => setSelectedAccountDetail(account)}
               style={[styles.accountCard, { borderColor: account.softColor }]}
@@ -1397,7 +1396,7 @@ export default function HomeScreen() {
                 {account.name}
               </Text>
               <Text style={styles.accountBalance}>{formatMoney(account.balance, (account.currency || (String(account.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")) as any)}</Text>
-            </TouchableOpacity>
+            </Pressable>
           ))}
         </ScrollView>
 
@@ -1406,24 +1405,20 @@ export default function HomeScreen() {
           <Text style={styles.monthCaption}>{currentMonth}</Text>
         </View>
         <View style={styles.statsGrid}>
-          <TouchableOpacity activeOpacity={0.75} style={{ flex: 1 }} onPress={() => setSummaryListType("income")}>
-            <StatCard
-              label="المقبوضات"
-              value={displayMoney(incomeTotal)}
+          <Pressable style={{ flex: 1 }} onPress={() => setSummaryListType("income")}>
+            <StatCard label="المقبوضات" value={displayMoney(incomeTotal)}
             icon="arrow-downward"
             color="#287B5B"
             background="#E4F4EA"
           />
-          </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.75} style={{ flex: 1 }} onPress={() => setSummaryListType("expense")}>
-            <StatCard
-              label="المدفوعات"
-              value={displayMoney(expenseTotal)}
+          </Pressable>
+          <Pressable style={{ flex: 1 }} onPress={() => setSummaryListType("expense")}>
+            <StatCard label="المدفوعات" value={displayMoney(expenseTotal)}
             icon="arrow-upward"
             color="#C95F52"
             background="#FCE9E5"
           />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <View style={styles.recentHeader}>
