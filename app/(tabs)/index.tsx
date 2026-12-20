@@ -1,4 +1,3 @@
-import { AppState } from "react-native";
 import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
 import { useLiveTheme } from "@/lib/live-theme";
@@ -2417,7 +2416,7 @@ function TransactionModal({
           </ScrollView>
           <AccountDropdown
             label={kind === "transfer" ? t("fromAccount") : t("account")}
-            accounts={kind === "transfer" ? accounts : accounts.filter((a) => detectAccountCurrency(a) === String(currency || "USD").toUpperCase())}
+            accounts={kind === "transfer" ? accounts : accounts.filter((a) => detectAccountCurrency(a) === String(inputCurrency || "USD").toUpperCase())}
               value={accountId}
               onChange={(v) => setAccountId(String(v))}
           />
