@@ -873,7 +873,7 @@ export default function HomeScreen() {
       accountId,
       toAccountId: modal === "transfer" ? toAccountId : undefined,
       category: canonicalCategory(category),
-      currency,
+      currency: detectAccountCurrency(accounts.find((a) => String(a.id) === String(accountId))),
       attachments,
     };
     const savedCategory = canonicalCategory(category);
@@ -917,17 +917,11 @@ export default function HomeScreen() {
     if (!transaction) return current;
     return current.map((account) => {
       let delta = 0;
-      if (transaction.type === "income" && account.id === transaction.accountId)
+      if (transaction.type === "income" && String(account.id) === String(transaction.accountId))
         delta = transaction.amount;
-      if (
-        transaction.type === "expense" &&
-        account.id === transaction.accountId
-      )
+      if (transaction.type === "expense" && String(account.id) === String(transaction.accountId))
         delta = -transaction.amount;
-      if (
-        transaction.type === "transfer" &&
-        account.id === transaction.accountId
-      )
+      if (transaction.type === "transfer" && String(account.id) === String(transaction.accountId))
         delta = -transaction.amount;
       if (transaction.type === "transfer" && String(account.id) === String(transaction.toAccountId)) {
       const fromAcc = current.find((a) => String(a.id) === String(transaction.accountId));
@@ -1763,7 +1757,73 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       )}
-    {selectedAccountDetail && (() => {
+    
+
+
+    
+      {openedSummaryType && (() => {
+        const list = (transactions || []).filter((tx) => tx.type === openedSummaryType);
+        const isInc = openedSummaryType === "income";
+        return (
+          <Modal visible transparent animationType="slide" onRequestClose={() => setOpenedSummaryType(null)}>
+            <View style={styles.modalBackdrop}>
+              <View style={styles.formSheet}>
+                <View style={styles.sheetHandle} />
+                <View style={styles.receiptHeader}>
+                  <Text style={styles.sheetTitle}>{isInc ? "جميع المقبوضات" : "جميع المدفوعات"}</Text>
+                  <Pressable
+                    onPress={() => setOpenedSummaryType(null)}
+                    hitSlop={18}
+                    style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "#F2F5F3", alignItems: "center", justifyContent: "center" }}
+                  >
+                    <MaterialIcons name="close" size={23} color="#1A2E25" />
+                  </Pressable>
+                </View>
+                <ScrollView style={{ maxHeight: 380 }}>
+                  {list.length === 0 ? (
+                    <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>
+                      {isInc ? "لا توجد مقبوضات مسجلة بعد." : "لا توجد مدفوعات مسجلة بعد."}
+                    </Text>
+                  ) : (
+                    list.map((tx) => {
+                      const acc = (accounts || []).find((a) => String(a.id) === String(tx.accountId));
+                      const txCurr = detectAccountCurrency(acc, tx);
+                      return (
+                        <Pressable
+                          key={String(tx.id)}
+                          onPress={() => {
+                            setOpenedSummaryType(null);
+                            setSelectedTransaction(tx);
+                          }}
+                          style={{
+                            flexDirection: "row-reverse",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            paddingVertical: 11,
+                            borderBottomWidth: 1,
+                            borderBottomColor: "#E8ECEA",
+                          }}
+                        >
+                          <View style={{ alignItems: "flex-end", flex: 1 }}>
+                            <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text>
+                            <Text style={{ fontSize: 12, color: "#6A7770" }}>{acc?.name || ""} • {tx.date || ""}</Text>
+                          </View>
+                          <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
+                            {isInc ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), txCurr)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+        );
+      })()}
+
+    
+      {selectedAccountDetail && (() => {
         const accCurr = detectAccountCurrency(selectedAccountDetail);
         const accTxs = (transactions || []).filter(
           (tx) =>
@@ -1840,70 +1900,6 @@ export default function HomeScreen() {
           </Modal>
         );
       })()}
-
-
-    
-      {openedSummaryType && (() => {
-        const list = (transactions || []).filter((tx) => tx.type === openedSummaryType);
-        const isInc = openedSummaryType === "income";
-        return (
-          <Modal visible transparent animationType="slide" onRequestClose={() => setOpenedSummaryType(null)}>
-            <View style={styles.modalBackdrop}>
-              <View style={styles.formSheet}>
-                <View style={styles.sheetHandle} />
-                <View style={styles.receiptHeader}>
-                  <Text style={styles.sheetTitle}>{isInc ? "جميع المقبوضات" : "جميع المدفوعات"}</Text>
-                  <Pressable
-                    onPress={() => setOpenedSummaryType(null)}
-                    hitSlop={18}
-                    style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "#F2F5F3", alignItems: "center", justifyContent: "center" }}
-                  >
-                    <MaterialIcons name="close" size={23} color="#1A2E25" />
-                  </Pressable>
-                </View>
-                <ScrollView style={{ maxHeight: 380 }}>
-                  {list.length === 0 ? (
-                    <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>
-                      {isInc ? "لا توجد مقبوضات مسجلة بعد." : "لا توجد مدفوعات مسجلة بعد."}
-                    </Text>
-                  ) : (
-                    list.map((tx) => {
-                      const acc = (accounts || []).find((a) => String(a.id) === String(tx.accountId));
-                      const txCurr = detectAccountCurrency(acc, tx);
-                      return (
-                        <Pressable
-                          key={String(tx.id)}
-                          onPress={() => {
-                            setOpenedSummaryType(null);
-                            setSelectedTransaction(tx);
-                          }}
-                          style={{
-                            flexDirection: "row-reverse",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            paddingVertical: 11,
-                            borderBottomWidth: 1,
-                            borderBottomColor: "#E8ECEA",
-                          }}
-                        >
-                          <View style={{ alignItems: "flex-end", flex: 1 }}>
-                            <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text>
-                            <Text style={{ fontSize: 12, color: "#6A7770" }}>{acc?.name || ""} • {tx.date || ""}</Text>
-                          </View>
-                          <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
-                            {isInc ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), txCurr)}
-                          </Text>
-                        </Pressable>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              </View>
-            </View>
-          </Modal>
-        );
-      })()}
-
     </ScreenContainer>
   );
 }
