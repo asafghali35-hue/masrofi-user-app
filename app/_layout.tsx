@@ -129,19 +129,30 @@ function AuthAwareStack() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     (async () => {
-      let user: any = await getUserInfo().catch(() => null);
-      if (!user?.username && !user?.id) {
-        const lastUser = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-        if (lastUser && lastUser !== "default") {
-          user = { id: 1, username: lastUser, name: lastUser, accountStatus: "active" };
-        } else {
-          const rawCreds = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
-          if (rawCreds) {
+      let user: any = null;
+      const lastUser = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+      if (lastUser && lastUser !== "default") {
+        user = { id: 1, username: lastUser, name: lastUser, accountStatus: "active" };
+      } else {
+        const rawCreds = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
+        if (rawCreds) {
+          try {
             const parsed = JSON.parse(rawCreds);
             const firstUser = parsed?.username || Object.keys(parsed || {})[0];
             if (firstUser) user = { id: 1, username: firstUser, name: firstUser, accountStatus: "active" };
-          }
+          } catch {}
         }
+      }
+      if (!user) {
+        const remoteUser = await Promise.race([
+          getUserInfo().catch(() => null),
+          new Promise<null>((res) => setTimeout(() => res(null), 2500)),
+        ]);
+        if (remoteUser && (remoteUser.username || remoteUser.id)) {
+          user = remoteUser;
+        }
+      } else {
+        void getUserInfo().catch(() => null);
       }
       const active = Boolean(user?.username || user?.id || user?.accountStatus === "active");
       setReady(true);
