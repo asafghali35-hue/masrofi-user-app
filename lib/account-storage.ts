@@ -130,20 +130,15 @@ export async function setAccountStorageItem(baseKey: string, value: string, forc
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
   await AsyncStorage.setItem(key, value);
   await AsyncStorage.setItem(baseKey, value);
-  await AsyncStorage.setItem(`masrofi_last_write_${baseKey}`, String(Date.now())).catch(() => {});
-  await AsyncStorage.setItem(`masrofi_dirty_${baseKey}`, "1").catch(() => {});
 
   if (id !== "default") {
     try {
       const baseUrl = getServerUrl();
-      const res = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
+      await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: baseKey, value, forceReset }),
       });
-      if (res && res.ok) {
-        await AsyncStorage.removeItem(`masrofi_dirty_${baseKey}`).catch(() => {});
-      }
     } catch {}
   }
 }
