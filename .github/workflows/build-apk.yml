@@ -33,6 +33,7 @@ jobs:
         run: |
           cd android
           sed -i "/foojay-resolver/d" settings.gradle
+          sed -i "s/gradlePluginPortal()/gradlePluginPortal()\n        mavenCentral()/g" settings.gradle ../node_modules/@react-native/gradle-plugin/settings.gradle.kts 2>/dev/null || true
           chmod +x gradlew
           ./gradlew assembleRelease
       - name: Upload APK
