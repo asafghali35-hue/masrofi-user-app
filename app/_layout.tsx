@@ -1,4 +1,5 @@
-import * as Speech from "expo-speech";
+import { useEffect as useLayoutEffectSafe, useRef as useLayoutRefSafe } from "react";
+import { playWelcomeVoice } from "@/lib/welcome-voice";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -31,38 +32,14 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const welcomeSpokenRef = React.useRef(false);
-  React.useEffect(() => {
-    if (welcomeSpokenRef.current) return;
-    welcomeSpokenRef.current = true;
-    const timer = setTimeout(async () => {
-      try {
-        const customGreeting = await AsyncStorage.getItem("masrofi_welcome_text").catch(() => null);
-        let message = (customGreeting || "").trim();
-        if (!message) {
-          const lastUser = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-          const scopedProfileKey = lastUser && lastUser !== "default" ? `masrofi:${lastUser}:masrofi-profile-v1` : "masrofi-profile-v1";
-          const rawProfile =
-            (await AsyncStorage.getItem(scopedProfileKey).catch(() => null)) ||
-            (await AsyncStorage.getItem("masrofi-profile-v1").catch(() => null));
-          let actualName = "";
-          if (rawProfile) {
-            try {
-              const parsed = JSON.parse(rawProfile);
-              actualName = String(parsed?.fullName || parsed?.name || parsed?.ownerName || "").trim();
-            } catch {}
-          }
-          if (!actualName && lastUser && lastUser !== "default") {
-            actualName = lastUser;
-          }
-          message = actualName ? `أهلاً وسهلاً بك يا ${actualName}` : "أهلاً وسهلاً بك أيها المستخدم";
-        }
-        if (Speech && typeof Speech.speak === "function") {
-          Speech.speak(message, { language: "ar", pitch: 1.0, rate: 0.95 });
-        }
-      } catch {}
-    }, 1100);
-    return () => clearTimeout(timer);
+  const welcomePlayedRef = useLayoutRefSafe(false);
+  useLayoutEffectSafe(() => {
+    if (welcomePlayedRef.current) return;
+    welcomePlayedRef.current = true;
+    const t = setTimeout(() => {
+      void playWelcomeVoice();
+    }, 1000);
+    return () => clearTimeout(t);
   }, []);
     const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;

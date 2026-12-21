@@ -1,4 +1,4 @@
-import * as Speech from "expo-speech";
+import { playWelcomeVoice } from "@/lib/welcome-voice";
 import { saveThemeAndBgNow, useLiveTheme } from "@/lib/live-theme";
 import { getApiBaseUrl } from "@/constants/oauth";
 import * as ImagePicker from "expo-image-picker";
@@ -1165,9 +1165,11 @@ export default function SettingsScreen() {
             <View style={{ flexDirection: "row-reverse", gap: 8 }}>
               <Pressable
                 onPress={async () => {
-                  await AsyncStorage.setItem("masrofi_welcome_text", welcomeGreetingText.trim()).catch(() => {});
+                  const trimmed = welcomeGreetingText.trim();
+                  await AsyncStorage.setItem("masrofi_welcome_text", trimmed).catch(() => {});
                   setWelcomeSavedNotice(true);
                   setTimeout(() => setWelcomeSavedNotice(false), 1800);
+                  void playWelcomeVoice(trimmed);
                 }}
                 style={{ flex: 1, backgroundColor: "#1F7A54", paddingVertical: 10, borderRadius: 10, alignItems: "center" }}
               >
@@ -1177,12 +1179,7 @@ export default function SettingsScreen() {
               </Pressable>
               <Pressable
                 onPress={() => {
-                  const sample = welcomeGreetingText.trim() || "أهلاً وسهلاً بك أيها المستخدم";
-                  try {
-                    if (Speech && typeof Speech.speak === "function") {
-                      Speech.speak(sample, { language: "ar", pitch: 1.0, rate: 0.95 });
-                    }
-                  } catch {}
+                  void playWelcomeVoice(welcomeGreetingText.trim());
                 }}
                 style={{ paddingHorizontal: 14, backgroundColor: "#E4EFE9", paddingVertical: 10, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
               >
