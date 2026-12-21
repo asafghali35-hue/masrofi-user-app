@@ -1,4 +1,3 @@
-import { playWelcomeVoice } from "@/lib/welcome-voice";
 import { saveThemeAndBgNow, useLiveTheme } from "@/lib/live-theme";
 import { getApiBaseUrl } from "@/constants/oauth";
 import * as ImagePicker from "expo-image-picker";
@@ -131,13 +130,6 @@ export default function SettingsScreen() {
   const [name, setName] = useState("powersol");
   const [email, setEmail] = useState("alifat@ymail.com");
   const [notifications, setNotifications] = useState(true);
-  const [welcomeGreetingText, setWelcomeGreetingText] = useState("");
-  const [welcomeSavedNotice, setWelcomeSavedNotice] = useState(false);
-  useEffect(() => {
-    AsyncStorage.getItem("masrofi_welcome_text").then((val) => {
-      if (val) setWelcomeGreetingText(val);
-    }).catch(() => {});
-  }, []);
   const [notificationSound, setNotificationSound] = useState("default");
   const [biometric, setBiometric] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -490,7 +482,8 @@ export default function SettingsScreen() {
           } catch {
             /* Clear the local session even if the network is unavailable. */
           }
-          await Promise.all([clearUserInfo(), removeSessionToken()]);
+          await AsyncStorage.multiRemove(["masrofi_last_active_user", "masrofi_offline_creds", "masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1"]).catch(() => {});
+              await Promise.all([clearUserInfo(), removeSessionToken()]);
           router.replace("/login");
         },
       },
@@ -1137,45 +1130,7 @@ export default function SettingsScreen() {
           />
           <Text style={styles.label}>نغمة الإشعارات</Text>
           <View style={styles.optionRow}>
-            <View style={{ marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: "#F5F8F6", borderWidth: 1, borderColor: "#DCE5DF" }}>
-            <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25", textAlign: "right", marginBottom: 4 }}>
-              الترحيب الصوتي عند الفتح
-            </Text>
-            <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "right", marginBottom: 8 }}>
-              اكتب عبارة الترحيب (اتركها فارغة للترحيب باسمك الفعلي تلقائياً).
-            </Text>
-            <TextInput
-              value={welcomeGreetingText}
-              onChangeText={setWelcomeGreetingText}
-              placeholder="مثال: أهلاً وسهلاً بك يا أبو محمد"
-              placeholderTextColor="#9AA6A0"
-              style={{ backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD8D0", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: "#1A2E25", textAlign: "right", marginBottom: 10 }}
-            />
-            <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-              <Pressable
-                onPress={async () => {
-                  const trimmed = welcomeGreetingText.trim();
-                  await AsyncStorage.setItem("masrofi_welcome_text", trimmed).catch(() => {});
-                  setWelcomeSavedNotice(true);
-                  setTimeout(() => setWelcomeSavedNotice(false), 1800);
-                  void playWelcomeVoice(trimmed);
-                }}
-                style={{ flex: 1, backgroundColor: "#1F7A54", paddingVertical: 10, borderRadius: 10, alignItems: "center" }}
-              >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
-                  {welcomeSavedNotice ? "تم الحفظ ✓" : "حفظ الترحيب"}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => { void playWelcomeVoice(welcomeGreetingText.trim()); }}
-                style={{ paddingHorizontal: 14, backgroundColor: "#E4EFE9", paddingVertical: 10, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
-              >
-                <Text style={{ color: "#1F7A54", fontWeight: "700", fontSize: 13 }}>استماع تجريبي</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {NOTIFICATION_TONES.map((item) => (
+            {NOTIFICATION_TONES.map((item) => (
               <Pressable
                 key={item.id}
                 onPress={() => saveNotificationTone(item.id)}

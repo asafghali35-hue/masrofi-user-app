@@ -100,9 +100,8 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
 
   if (id !== "default") {
     const baseUrl = getServerUrl();
-    const keyDirty = (await AsyncStorage.getItem(`masrofi_dirty_${baseKey}`).catch(() => null)) === "1";
-    const anyDirty = await isOfflineDirty();
-    if ((keyDirty || anyDirty) && localVal !== null) {
+    const keyDirty = (await AsyncStorage.getItem(`masrofi_dirty_${id}_${baseKey}`).catch(() => null)) === "1";
+    if (keyDirty && localVal !== null) {
       try {
         const pushRes = await fetchWithRetry(`${baseUrl}/api/user-data/${encodeURIComponent(id)}`, {
           method: "POST",
@@ -110,8 +109,7 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
           body: JSON.stringify({ key: baseKey, value: localVal, forceReset: false }),
         });
         if (pushRes && pushRes.ok) {
-          await AsyncStorage.removeItem(`masrofi_dirty_${baseKey}`).catch(() => {});
-          await clearOfflineDirty();
+          await AsyncStorage.removeItem(`masrofi_dirty_${id}_${baseKey}`).catch(() => {});
         }
       } catch {}
       return localVal;
@@ -145,10 +143,8 @@ export async function setAccountStorageItem(baseKey: string, value: string, forc
   }
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
   await AsyncStorage.setItem(key, value);
-  await AsyncStorage.setItem(baseKey, value);
-
-  await markOfflineDirty();
-  await AsyncStorage.setItem(`masrofi_dirty_${baseKey}`, "1").catch(() => {});
+  await AsyncStorage.removeItem(baseKey).catch(() => {});
+  await AsyncStorage.setItem(`masrofi_dirty_${id}_${baseKey}`, "1").catch(() => {});
   if (id !== "default") {
     try {
       const baseUrl = getServerUrl();
@@ -158,8 +154,7 @@ export async function setAccountStorageItem(baseKey: string, value: string, forc
         body: JSON.stringify({ key: baseKey, value, forceReset }),
       });
       if (res && res.ok) {
-        await AsyncStorage.removeItem(`masrofi_dirty_${baseKey}`).catch(() => {});
-        await clearOfflineDirty();
+        await AsyncStorage.removeItem(`masrofi_dirty_${id}_${baseKey}`).catch(() => {});
       }
     } catch {}
   }

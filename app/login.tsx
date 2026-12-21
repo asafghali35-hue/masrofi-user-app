@@ -80,8 +80,10 @@ export default function LoginScreen() {
   }, []);
   const saveAndOpen = async (user: any) => {
     await setUserInfo({ ...user, lastSignedIn: new Date() } as any);
-    try { await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
-        await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
+    try { await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1"]).catch(() => {});
+      await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
+        await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1"]).catch(() => {});
+      await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
         await AsyncStorage.setItem(
           "masrofi_offline_creds", JSON.stringify({ username: (username || "").trim(), password })); } catch {}
       router.replace("/(tabs)");

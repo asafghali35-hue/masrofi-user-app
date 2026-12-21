@@ -1,5 +1,3 @@
-import { useEffect as useLayoutEffectSafe, useRef as useLayoutRefSafe } from "react";
-import { playWelcomeVoice } from "@/lib/welcome-voice";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -32,16 +30,7 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const welcomePlayedRef = useLayoutRefSafe(false);
-  useLayoutEffectSafe(() => {
-    if (welcomePlayedRef.current) return;
-    welcomePlayedRef.current = true;
-    const t = setTimeout(() => {
-      void playWelcomeVoice();
-    }, 1000);
-    return () => clearTimeout(t);
-  }, []);
-    const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
+  const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
   const [insets, setInsets] = useState<EdgeInsets>(initialInsets);
