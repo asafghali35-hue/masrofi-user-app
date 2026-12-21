@@ -252,10 +252,15 @@ function formatDate(value: string) {
 
 function formatDateTime(value?: string, fallback?: string) {
   const date = new Date(value ?? fallback ?? new Date().toISOString());
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-  }).format(date);
+  if (Number.isNaN(date.getTime())) return fallback || "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const y = date.getFullYear();
+  const m = pad(date.getMonth() + 1);
+  const d = pad(date.getDate());
+  const hh = pad(date.getHours());
+  const mm = pad(date.getMinutes());
+  const ss = pad(date.getSeconds());
+  return `${y}-${m}-${d}  •  ${hh}:${mm}:${ss}`;
 }
 
 function accountName(accounts: Account[], id: string) {
@@ -948,7 +953,7 @@ export default function HomeScreen() {
     const destination = transaction.toAccountId
       ? ` إلى ${accountName(selectableAccounts, transaction.toAccountId)}`
       : "";
-    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction))}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDate(transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
+    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction))}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDateTime(transaction.timestamp, transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
   }
 
   async function shareReceipt(asPdf: boolean) {
@@ -1454,7 +1459,7 @@ export default function HomeScreen() {
                     {transaction.title}
                   </Text>
                   <Text style={styles.transactionDetails}>
-                    {transaction.details} · {formatDate(transaction.date)}
+                    {transaction.details} · {formatDateTime(transaction.timestamp, transaction.date)}
                   </Text>
                 </View>
                 <Text style={[styles.transactionAmount, { color: tone.color }]}>
