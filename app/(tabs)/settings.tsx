@@ -130,13 +130,6 @@ export default function SettingsScreen() {
   const [name, setName] = useState("powersol");
   const [email, setEmail] = useState("alifat@ymail.com");
   const [notifications, setNotifications] = useState(true);
-  const [welcomeGreetingText, setWelcomeGreetingText] = useState("");
-  const [welcomeSavedNotice, setWelcomeSavedNotice] = useState(false);
-  useEffect(() => {
-    AsyncStorage.getItem("masrofi_welcome_text").then((val) => {
-      if (val) setWelcomeGreetingText(val);
-    }).catch(() => {});
-  }, []);
   const [notificationSound, setNotificationSound] = useState("default");
   const [biometric, setBiometric] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -1134,43 +1127,6 @@ export default function SettingsScreen() {
             value={notifications}
             onValueChange={setNotifications}
           />
-          <Text style={styles.label}>الترحيب الصوتي عند الفتح</Text>
-          <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "right", marginBottom: 6 }}>
-            اكتب عبارة الترحيب التي تريد سماعها عند فتح التطبيق (اتركها فارغة للترحيب باسمك الفعلي تلقائياً).
-          </Text>
-          <TextInput
-            value={welcomeGreetingText}
-            onChangeText={setWelcomeGreetingText}
-            placeholder="مثال: أهلاً وسهلاً بك يا أبو محمد"
-            placeholderTextColor="#9AA6A0"
-            style={[styles.input, { textAlign: "right", marginBottom: 8 }]}
-          />
-          <View style={{ flexDirection: "row-reverse", gap: 8, marginBottom: 14 }}>
-            <Pressable
-              onPress={async () => {
-                await AsyncStorage.setItem("masrofi_welcome_text", welcomeGreetingText.trim()).catch(() => {});
-                setWelcomeSavedNotice(true);
-                setTimeout(() => setWelcomeSavedNotice(false), 1800);
-              }}
-              style={{ flex: 1, backgroundColor: "#1F7A54", paddingVertical: 10, borderRadius: 10, alignItems: "center" }}
-            >
-              <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
-                {welcomeSavedNotice ? "تم حفظ الترحيب ✓" : "حفظ الترحيب"}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                const sample = welcomeGreetingText.trim() || "أهلاً وسهلاً بك أيها المستخدم";
-                try {
-                  
-                } catch {}
-              }}
-              style={{ paddingHorizontal: 14, backgroundColor: "#E8F3EE", paddingVertical: 10, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
-            >
-              <Text style={{ color: "#1F7A54", fontWeight: "700", fontSize: 13 }}>استماع تجريبي</Text>
-            </Pressable>
-          </View>
-
           <Text style={styles.label}>نغمة الإشعارات</Text>
           <View style={styles.optionRow}>
             {NOTIFICATION_TONES.map((item) => (
