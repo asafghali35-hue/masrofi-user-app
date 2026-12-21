@@ -34,6 +34,31 @@ const ALL_COUNTRIES = [
 
 const COUNTRY_DIAL_CODES: Record<string, string> = {"لبنان":"+961","Lebanon":"+961","السعودية":"+966","Saudi Arabia":"+966","الإمارات":"+971","UAE":"+971","سوريا":"+963","Syria":"+963","الأردن":"+962","Jordan":"+962","مصر":"+20","Egypt":"+20","العراق":"+964","Iraq":"+964","الكويت":"+965","Kuwait":"+965","قطر":"+974","Qatar":"+974","البحرين":"+973","Bahrain":"+973","عمان":"+968","Oman":"+968","فلسطين":"+970","Palestine":"+970","اليمن":"+967","Yemen":"+967","المغرب":"+212","الجزائر":"+213","تونس":"+216","ليبيا":"+218","السودان":"+249","تركيا":"+90","Turkey":"+90","USA":"+1","أمريكا":"+1","France":"+33","فرنسا":"+33","Germany":"+49","ألمانيا":"+49","UK":"+44","بريطانيا":"+44"};
 function getDialCodeForCountry(c: string): string { for (const [k, v] of Object.entries(COUNTRY_DIAL_CODES)) { if (c.includes(k) || k.includes(c)) return v; } return ""; }
+function isAccountSubscriptionExpired(u: any): boolean {
+  if (!u || typeof u !== "object") return false;
+  if (u.accountStatus === "expired" || u.isExpired === true) return true;
+  const rawExp = u.expiresAt || u.subscriptionExpiresAt || u.validUntil || u.endDate;
+  if (!rawExp) return false;
+  const ts = new Date(rawExp).getTime();
+  return !Number.isNaN(ts) && Date.now() > ts;
+}
+
+function buildSafeUserPayload(formObj: any, uname: string) {
+  const safe: Record<string, any> = {};
+  if (formObj && typeof formObj === "object") {
+    for (const [k, v] of Object.entries(formObj)) {
+      const lower = k.toLowerCase();
+      if (lower.includes("password") || lower.includes("pass") || lower.includes("secret") || lower.includes("token")) continue;
+      if (v !== undefined && v !== null && String(v).trim() !== "") {
+        safe[k] = typeof v === "string" ? v.trim() : v;
+      }
+    }
+  }
+  const cleanUser = String(uname || safe.username || "").trim();
+  if (cleanUser) safe.username = cleanUser;
+  return safe;
+}
+
 export default function LoginScreen() {
   const router = useRouter();
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -79,14 +104,22 @@ export default function LoginScreen() {
     });
   }, []);
   const saveAndOpen = async (user: any) => {
-    await setUserInfo({ ...user, lastSignedIn: new Date() } as any);
-    try { await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1"]).catch(() => {});
-      await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
-        await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1"]).catch(() => {});
-      await AsyncStorage.setItem("masrofi_last_active_user", String(result?.user?.username || username || "").trim().toLowerCase());
-        await AsyncStorage.setItem(
-          "masrofi_offline_creds", JSON.stringify({ username: (username || "").trim(), password })); } catch {}
-      router.replace("/(tabs)");
+    if (isAccountSubscriptionExpired(user)) {
+      await AsyncStorage.removeItem("masrofi_last_active_user").catch(() => {});
+      await AsyncStorage.removeItem("masrofi_offline_creds").catch(() => {});
+      Alert.alert("انتهى الاشتراك", "انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة لتجديد الاشتراك.");
+      setMode("plans");
+      return;
+    }
+    const cleanUsername = String(user?.username || username || "").trim().toLowerCase();
+    const cleanUser = { ...user, username: cleanUsername || user?.username, name: user?.name || cleanUsername, accountStatus: "active", lastSignedIn: new Date() };
+    await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1", "masrofi_active_account_user"]).catch(() => {});
+    if (cleanUsername) {
+      await AsyncStorage.setItem("masrofi_last_active_user", cleanUsername).catch(() => {});
+      await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: cleanUsername, password, user: cleanUser })).catch(() => {});
+    }
+    await setUserInfo(cleanUser as any);
+    router.replace("/(tabs)");
   };
   const doLogin = async () => {
     setBusy(true);
@@ -112,8 +145,19 @@ export default function LoginScreen() {
         }
       }
       if (!result?.user) throw new Error(result?.error || "تعذر استلام بيانات الحساب");
-      await AsyncStorage.setItem("masrofi_last_active_user", String(result.user.username || username || "").trim().toLowerCase());
-      await setUserInfo({ ...result.user, accountStatus: "active", lastSignedIn: new Date() } as any);
+      if (isAccountSubscriptionExpired(result.user)) {
+        await AsyncStorage.removeItem("masrofi_last_active_user").catch(() => {});
+        await AsyncStorage.removeItem("masrofi_offline_creds").catch(() => {});
+        throw new Error("انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة.");
+      }
+      const loginUsername = String(result?.user?.username || username || "").trim().toLowerCase();
+      const cleanLoginUser = { ...result.user, username: loginUsername, name: result?.user?.name || loginUsername, accountStatus: "active", lastSignedIn: new Date() };
+      await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1", "masrofi_active_account_user"]).catch(() => {});
+      if (loginUsername) {
+        await AsyncStorage.setItem("masrofi_last_active_user", loginUsername).catch(() => {});
+        await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: loginUsername, password, user: cleanLoginUser })).catch(() => {});
+      }
+      await setUserInfo(cleanLoginUser as any);
       if (rememberLogin) await setRememberedLogin(username, password);
       else await clearRememberedLogin();
       try {
@@ -138,7 +182,11 @@ export default function LoginScreen() {
           const saved = JSON.parse(savedRaw);
           if (saved.username && saved.username.toLowerCase() === uInput && saved.password === password) {
             const offlineUser = saved.user || { id: 1, username: saved.username, name: saved.username };
-            await setUserInfo({ ...offlineUser, lastSignedIn: new Date() } as any);
+                if (isAccountSubscriptionExpired(offlineUser)) {
+                  Alert.alert("انتهى الاشتراك", "انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة.");
+                  return;
+                }
+                await setUserInfo({ ...offlineUser, lastSignedIn: new Date() } as any);
             router.replace("/(tabs)");
             return;
           }
@@ -179,8 +227,17 @@ export default function LoginScreen() {
       let result: any;
       try { result = JSON.parse(regText); } catch { throw new Error("السيرفر قيد التشغيل، حاول بعد ثوانٍ"); }
       if (!regRes.ok || !result?.ok) throw new Error(result?.error || "فشل إنشاء الحساب");
-      await setUserInfo({ ...result.user, accountStatus: "active", lastSignedIn: new Date() } as any);
-      setUsername(result.username);
+      const regUsername = String(result?.user?.username || result?.username || username || "").trim().toLowerCase();
+      const safeRegInfo = buildSafeUserPayload(typeof form !== "undefined" ? form : {}, regUsername);
+      const cleanRegUser = { ...safeRegInfo, ...result.user, username: regUsername, name: result?.user?.name || safeRegInfo.fullName || regUsername, accountStatus: "active", lastSignedIn: new Date() };
+      await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1", "masrofi_active_account_user", "masrofi_last_active_user", "masrofi_offline_creds"]).catch(() => {});
+      if (regUsername) {
+        await AsyncStorage.setItem("masrofi_last_active_user", regUsername).catch(() => {});
+        await AsyncStorage.setItem(`masrofi_reg_info_${regUsername}`, JSON.stringify(safeRegInfo)).catch(() => {});
+        await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: regUsername, password, user: cleanRegUser })).catch(() => {});
+      }
+      await setUserInfo(cleanRegUser as any);
+      setUsername(regUsername);
       setMode("plans");
     } catch (e: any) {
       Alert.alert("تعذر إنشاء الحساب", e?.message ?? "تحقق من البيانات");
@@ -196,7 +253,14 @@ export default function LoginScreen() {
     }
     setBusy(true);
     try {
-      await requestActivation.mutateAsync({ durationDays: days });
+      const activeUname = String(username || (typeof form !== "undefined" ? (form as any).username : "") || "").trim().toLowerCase();
+      let storedRegInfo: Record<string, any> = {};
+      if (activeUname) {
+        const rawStored = await AsyncStorage.getItem(`masrofi_reg_info_${activeUname}`).catch(() => null);
+        if (rawStored) { try { storedRegInfo = JSON.parse(rawStored); } catch {} }
+      }
+      const fullUserDetails = { ...storedRegInfo, ...buildSafeUserPayload(typeof form !== "undefined" ? form : {}, activeUname) };
+      await requestActivation.mutateAsync({ durationDays: days, username: activeUname, userInfo: fullUserDetails, ...fullUserDetails } as any);
       Alert.alert(
         "تم إرسال الطلب",
         "تم إرسال طلب التفعيل إلى الإدارة. بعد الموافقة أدخل الكود هنا.",
