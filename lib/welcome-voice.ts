@@ -60,7 +60,7 @@ export async function playWelcomeVoice(overrideText?: string): Promise<void> {
       try { activePlayer.remove(); } catch {}
       activePlayer = null;
     }
-    const player = createAudioPlayer({ uri: sourceUri });
+    const player = createAudioPlayer(source);
     activePlayer = player;
     player.play();
   } catch {}
