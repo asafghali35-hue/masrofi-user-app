@@ -30,28 +30,6 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const welcomeSpokenRef = React.useRef(false);
-  React.useEffect(() => {
-    if (welcomeSpokenRef.current) return;
-    welcomeSpokenRef.current = true;
-    const timer = setTimeout(() => {
-      try {
-        const mod = require("expo-speech");
-        if (mod && typeof mod.speak === "function") {
-          mod.speak("أهلاً وسهلاً بك أيها المستخدم", { language: "ar", rate: 0.95 });
-          return;
-        }
-      } catch {}
-      try {
-        const { NativeModules } = require("react-native");
-        const tts = NativeModules?.TextToSpeech || NativeModules?.RNTextToSpeech;
-        if (tts && typeof tts.speak === "function") {
-          tts.speak("أهلاً وسهلاً بك أيها المستخدم");
-        }
-      } catch {}
-    }, 900);
-    return () => clearTimeout(timer);
-  }, []);
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
