@@ -154,7 +154,34 @@ function AuthAwareStack() {
       } else {
         void getUserInfo().catch(() => null);
       }
-      const active = Boolean(user?.username || user?.id || user?.accountStatus === "active");
+      const checkExpired = (u: any) => {
+        if (!u || typeof u !== "object") return false;
+        if (u.accountStatus === "expired" || u.isExpired === true) return true;
+        const rawExp = u.expiresAt || u.subscriptionExpiresAt || u.validUntil || u.endDate;
+        if (!rawExp) return false;
+        const ts = new Date(rawExp).getTime();
+        return !Number.isNaN(ts) && Date.now() > ts;
+      };
+      let expired = checkExpired(user);
+      if (!expired && user) {
+        try {
+          const rawCreds = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
+          if (rawCreds) {
+            const parsed = JSON.parse(rawCreds);
+            if (checkExpired(parsed?.user)) expired = true;
+          }
+        } catch {}
+      }
+      if (expired) {
+        // masrofi_subscription_expired_alert
+        await AsyncStorage.removeItem("masrofi_last_active_user").catch(() => {});
+        await AsyncStorage.removeItem("masrofi_offline_creds").catch(() => {});
+        try {
+          const { Alert } = require("react-native");
+          Alert.alert("انتهى الاشتراك", "انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة لتجديد الاشتراك.");
+        } catch {}
+      }
+      const active = !expired && Boolean(user?.username || user?.id || user?.accountStatus === "active");
       setReady(true);
       router.replace(active ? "/(tabs)" : "/login");
     })();

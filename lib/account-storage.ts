@@ -22,11 +22,7 @@ function getServerUrl(): string {
 
 async function getIdentity(): Promise<string> {
   const user = await Auth.getUserInfo().catch(() => null);
-  let identity =
-    (user as any)?.username ??
-    (user as any)?.id ??
-    (user as any)?.openId ??
-    (user as any)?.name;
+  let identity = (user as any)?.username ?? (user as any)?.name ?? (user as any)?.id ?? (user as any)?.openId;
   if (!identity || String(identity).trim() === "") {
     try {
       const raw = await AsyncStorage.getItem("masrofi_offline_creds");
