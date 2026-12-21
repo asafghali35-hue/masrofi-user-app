@@ -42,9 +42,10 @@ async function getIdentity(): Promise<string> {
   }
   if (!identity || String(identity).trim() === "") {
     try {
-      const keys = await AsyncStorage.getAllKeys();
-      const dataKey = keys.find((k) => k.startsWith("masrofi-data-v1:") && !k.endsWith(":default"));
-      if (dataKey) identity = dataKey.split(":")[1];
+      const lastActive = await AsyncStorage.getItem("masrofi_last_active_user");
+      if (lastActive && lastActive.trim() !== "" && lastActive !== "default") {
+        identity = lastActive.trim();
+      }
     } catch {}
   }
   return identity && String(identity).trim() !== ""
