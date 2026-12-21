@@ -1,4 +1,3 @@
-import * as Speech from "expo-speech";
 import { saveThemeAndBgNow, useLiveTheme } from "@/lib/live-theme";
 import { getApiBaseUrl } from "@/constants/oauth";
 import * as ImagePicker from "expo-image-picker";
@@ -1163,7 +1162,7 @@ export default function SettingsScreen() {
               onPress={() => {
                 const sample = welcomeGreetingText.trim() || "أهلاً وسهلاً بك أيها المستخدم";
                 try {
-                  Speech.speak(sample, { language: "ar", pitch: 1.0, rate: 0.95 });
+                  
                 } catch {}
               }}
               style={{ paddingHorizontal: 14, backgroundColor: "#E8F3EE", paddingVertical: 10, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
