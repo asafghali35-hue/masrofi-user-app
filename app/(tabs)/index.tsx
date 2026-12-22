@@ -298,10 +298,27 @@ function normalizeArabicPhrase(text: string): string {
 }
 function ActiveUserCornerBadge() {
   const [uname, setUname] = React.useState("");
+  const router = useRouter();
   React.useEffect(() => {
     let alive = true;
     AsyncStorage.getItem("masrofi_last_active_user")
-      .then((v) => { if (alive && v && v !== "default") setUname(String(v)); })
+      .then(async (v) => {
+        const clean = String(v || "").trim().toLowerCase();
+        if (!alive || !clean || clean === "default") return;
+        setUname(clean);
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 25000);
+          const res = await fetch(`https://masrofi-admin-new.onrender.com/api/user-status/${encodeURIComponent(clean)}`, { signal: ctrl.signal });
+          clearTimeout(t);
+          const st = await res.json().catch(() => null);
+          if (alive && st && st.ok && (st.isExpired || st.status === "expired" || st.status === "pending")) {
+            await AsyncStorage.removeItem("masrofi_last_active_user").catch(() => {});
+            Alert.alert("انتهى الاشتراك", "انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة لتجديد الاشتراك.");
+            router.replace("/login");
+          }
+        } catch {}
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, []);
