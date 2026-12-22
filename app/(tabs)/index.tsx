@@ -313,6 +313,86 @@ function ActiveUserCornerBadge() {
   );
 }
 
+function DescriptionPresetsDropdown({
+  value,
+  options,
+  onSelect,
+}: {
+  value: string;
+  options: string[];
+  onSelect: (val: string) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const list = Array.isArray(options) ? options : [];
+  if (list.length === 0) return null;
+  return (
+    <View style={{ marginTop: 6, marginBottom: 10 }}>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          backgroundColor: "#F5F8F6",
+          borderWidth: 1,
+          borderColor: "#D4AF37",
+          borderRadius: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 11,
+          flexDirection: "row-reverse",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Text style={{ fontSize: 13, fontWeight: "700", color: "#1A2E25" }}>
+          {value && list.includes(value) ? value : "اختر البيان من القائمة"}
+        </Text>
+        <Text style={{ fontSize: 12, fontWeight: "700", color: "#1F7A54" }}>
+          {open ? "▲" : "▼"}
+        </Text>
+      </Pressable>
+      {open && (
+        <View
+          style={{
+            backgroundColor: "#FFFFFF",
+            borderWidth: 1,
+            borderColor: "#CBD8D0",
+            borderRadius: 12,
+            marginTop: 6,
+            overflow: "hidden",
+          }}
+        >
+          {list.map((item, i) => {
+            const label = String(item ?? "");
+            const sel = value === label;
+            return (
+              <Pressable
+                key={label + "_" + i}
+                onPress={() => {
+                  setOpen(false);
+                  onSelect(label);
+                }}
+                style={{
+                  paddingVertical: 11,
+                  paddingHorizontal: 14,
+                  borderBottomWidth: i < list.length - 1 ? 1 : 0,
+                  borderBottomColor: "#EEF3F0",
+                  backgroundColor: sel ? "#E8F3EE" : "#FFFFFF",
+                  flexDirection: "row-reverse",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Text style={{ fontSize: 14, color: sel ? "#1F7A54" : "#1A2E25", fontWeight: sel ? "700" : "500" }}>
+                  {label}
+                </Text>
+                {sel && <Text style={{ fontSize: 13, fontWeight: "700", color: "#1F7A54" }}>✓</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function HomeScreen() {
 
   useEffect(() => {
@@ -2314,35 +2394,19 @@ function TransactionModal({
             style={styles.textInput}
             textAlign="right"
           />
-          <Text style={styles.quickHint}>
-            اختر وصفًا جاهزًا أو اكتب وصفك. يمكنك استخدام ميكروفون لوحة مفاتيح
-            الهاتف للإملاء الصوتي.
-          </Text>
-          <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
-            {quickDescriptions.map((item) => (
-              <Pressable
-                key={item}
-                onPress={() => {
-                  setTitle(item);
-                  const matched = transactions.find((tx) => tx.title && tx.title.trim() === item.trim() && tx.category);
-                  if (matched && matched.category) setCategory(matched.category);
+          <DescriptionPresetsDropdown
+                value={title}
+                options={quickDescriptions}
+                onSelect={(label) => {
+                  setTitle(label);
+                  try {
+                    const matched = Array.isArray(transactions)
+                      ? transactions.find((tx) => tx && typeof tx.title === "string" && tx.title.trim() === label.trim() && tx.category)
+                      : null;
+                    if (matched && matched.category) setCategory(matched.category);
+                  } catch {}
                 }}
-                style={[
-                  styles.quickDescriptionChip,
-                  title === item && styles.quickDescriptionChipActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.quickDescriptionText,
-                    title === item && styles.quickDescriptionTextActive,
-                  ]}
-                >
-                  {item}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+              />
           <AccountDropdown
             label={kind === "transfer" ? t("fromAccount") : t("account")}
             accounts={kind === "transfer" ? accounts : accounts.filter((a) => detectAccountCurrency(a) === String(inputCurrency || "USD").toUpperCase())}

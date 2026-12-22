@@ -144,10 +144,25 @@ function AuthAwareStack() {
         }
       }
       if (!user) {
+        const targetUname = String(user?.username || lastUser || "").trim().toLowerCase();
         const remoteUser = await Promise.race([
-          getUserInfo().catch(() => null),
-          new Promise<null>((res) => setTimeout(() => res(null), 2500)),
+          (async () => {
+            if (targetUname && targetUname !== "default") {
+              const stRes = await fetch(`https://onrender.com{encodeURIComponent(targetUname)}`).then((r) => r.json()).catch(() => null);
+              if (stRes && stRes.ok) {
+                if (stRes.expiresAt) await AsyncStorage.setItem(`masrofi_sub_exp_${targetUname}`, String(stRes.expiresAt)).catch(() => {});
+                if (stRes.lifetime) await AsyncStorage.removeItem(`masrofi_sub_exp_${targetUname}`).catch(() => {});
+                return { username: targetUname, accountStatus: stRes.status, isExpired: stRes.isExpired, expiresAt: stRes.expiresAt, lifetime: stRes.lifetime };
+              }
+            }
+            return await getUserInfo().catch(() => null);
+          })(),
+          new Promise<null>((res) => setTimeout(() => res(null), 12000)),
         ]);
+        if (!remoteUser && targetUname && targetUname !== "default") {
+          const savedExp = await AsyncStorage.getItem(`masrofi_sub_exp_${targetUname}`).catch(() => null);
+          if (savedExp && user) user.expiresAt = savedExp;
+        }
         if (remoteUser && (remoteUser.username || remoteUser.id)) {
           user = remoteUser;
         }
@@ -177,7 +192,6 @@ function AuthAwareStack() {
         await AsyncStorage.removeItem("masrofi_last_active_user").catch(() => {});
         await AsyncStorage.removeItem("masrofi_offline_creds").catch(() => {});
         try {
-          const { Alert } = require("react-native");
           Alert.alert("انتهى الاشتراك", "انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة لتجديد الاشتراك.");
         } catch {}
       }
