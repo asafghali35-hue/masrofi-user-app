@@ -4,7 +4,12 @@ import { Platform } from "react-native";
 import { apiCall } from "./_core/api";
 import { getAccountStorageItem, removeAccountStorageItem, setAccountStorageItem } from "@/lib/account-storage";
 
-export const SYNC_WORKSPACE_KEY = "masrofi-sync-workspace-v1";
+export const BASE_SYNC_WORKSPACE_KEY = "masrofi-sync-workspace-v1";
+async function getScopedWorkspaceKey() {
+  const u = (await AsyncStorage.getItem("masrofi_last_active_user").catch(() => "")) || "default";
+  const norm = u.trim().toLowerCase();
+  return !norm || norm === "default" ? BASE_SYNC_WORKSPACE_KEY : `${BASE_SYNC_WORKSPACE_KEY}:${norm}`;
+}
 const DEVICE_ID_KEY = "masrofi-sync-device-id-v1";
 
 export type SyncWorkspace = { spaceId: string; inviteCode: string; name: string; version: number };
