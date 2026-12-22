@@ -296,6 +296,23 @@ function normalizeArabicPhrase(text: string): string {
   return (text || "").trim().replace(/\s+/g, " ").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
     .split(" ").map((w) => (w.startsWith("ال") && w.length > 3 ? w.slice(2) : w)).join(" ").toLowerCase();
 }
+function ActiveUserCornerBadge() {
+  const [uname, setUname] = React.useState("");
+  React.useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem("masrofi_last_active_user")
+      .then((v) => { if (alive && v && v !== "default") setUname(String(v)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  if (!uname) return null;
+  return (
+    <View style={{ position: "absolute", bottom: 10, left: 14, backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" }}>
+      <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>@{uname}</Text>
+    </View>
+  );
+}
+
 export default function HomeScreen() {
 
   useEffect(() => {
@@ -1286,6 +1303,7 @@ export default function HomeScreen() {
               <Text style={styles.metaValue}>{displayMoney(remaining)}</Text>
             </View>
           </View>
+          <ActiveUserCornerBadge />
         </View>
 
         <Text style={styles.controlLabel}>العملة المعروضة</Text>
