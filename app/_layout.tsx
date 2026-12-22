@@ -177,7 +177,22 @@ function AuthAwareStack() {
         const ts = new Date(rawExp).getTime();
         return !Number.isNaN(ts) && Date.now() > ts;
       };
-      let expired = checkExpired(user);
+      const targetUname = String(user?.username || lastUser || "").trim().toLowerCase();
+        if (targetUname && targetUname !== "default") {
+          const stRes = await Promise.race([
+            fetch(`https://masrofi-admin-new.onrender.com/api/user-status/${encodeURIComponent(targetUname)}`).then((r) => r.json()).catch(() => null),
+            new Promise<null>((res) => setTimeout(() => res(null), 12000)),
+          ]);
+          if (stRes && stRes.ok) {
+            if (stRes.expiresAt) await AsyncStorage.setItem(`masrofi_sub_exp_${targetUname}`, String(stRes.expiresAt)).catch(() => {});
+            if (stRes.lifetime) await AsyncStorage.removeItem(`masrofi_sub_exp_${targetUname}`).catch(() => {});
+            user = { ...(user || {}), username: targetUname, accountStatus: stRes.status, isExpired: stRes.isExpired, expiresAt: stRes.expiresAt, lifetime: stRes.lifetime };
+          } else {
+            const savedExp = await AsyncStorage.getItem(`masrofi_sub_exp_${targetUname}`).catch(() => null);
+            if (savedExp && user) user.expiresAt = savedExp;
+          }
+        }
+        let expired = checkExpired(user) || user?.accountStatus === "expired" || user?.accountStatus === "pending";
       if (!expired && user) {
         try {
           const rawCreds = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
