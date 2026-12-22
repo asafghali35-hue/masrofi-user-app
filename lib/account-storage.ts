@@ -79,21 +79,7 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
   const key = `${baseKey}:account:${encodeURIComponent(id)}`;
   let localVal = await AsyncStorage.getItem(key);
 
-  if (!localVal || localVal === "[]" || localVal === "{}") {
-    try {
-      const allKeys = await AsyncStorage.getAllKeys();
-      const candidates = allKeys.filter(
-        (k) => k === baseKey || k.toLowerCase() === key.toLowerCase() || k.startsWith(`${baseKey}:account:`)
-      );
-      for (const ck of candidates) {
-        const v = await AsyncStorage.getItem(ck);
-        if (v && v.length > (localVal?.length || 2)) {
-          localVal = v;
-        }
-      }
-      if (localVal) await AsyncStorage.setItem(key, localVal);
-    } catch {}
-  }
+  // STRICT_ACCOUNT_ISOLATION
 
   if (id !== "default") {
     const baseUrl = getServerUrl();
@@ -118,7 +104,6 @@ export async function getAccountStorageItem(baseKey: string): Promise<string | n
         const remoteVal = json?.data?.[baseKey];
         if (typeof remoteVal === "string" && remoteVal.length >= 2) {
           await AsyncStorage.setItem(key, remoteVal);
-          await AsyncStorage.setItem(baseKey, remoteVal);
           return remoteVal;
         }
       }

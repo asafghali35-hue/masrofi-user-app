@@ -31,7 +31,7 @@ export async function getDeviceId() {
 }
 
 async function syncOptions(options: RequestInit = {}) {
-  const deviceId = await getDeviceId();
+  const rawId = await getDeviceId(); const activeU = (await AsyncStorage.getItem("masrofi_last_active_user").catch(() => "")) || "default"; const deviceId = `${rawId}:${activeU.trim().toLowerCase()}`;
   return { ...options, headers: { ...(options.headers as Record<string, string> | undefined), "x-masrofi-device-id": deviceId } };
 }
 
