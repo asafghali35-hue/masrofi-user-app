@@ -115,6 +115,21 @@ export default function LoginScreen() {
     const cleanUser = { ...user, username: cleanUsername || user?.username, name: user?.name || cleanUsername, accountStatus: "active", lastSignedIn: new Date() };
     await AsyncStorage.multiRemove(["masrofi-dashboard-v1", "masrofi-settings-v1", "masrofi-profile-v1", "masrofi_active_account_user"]).catch(() => {});
     if (cleanUsername) {
+      const checkU = String(username || "").trim().toLowerCase();
+      if (checkU) {
+        const stRes = await Promise.race([
+          fetch(`https://masrofi-admin-new.onrender.com/api/user-status/${encodeURIComponent(checkU)}`).then((r) => r.json()).catch(() => null),
+          new Promise<null>((res) => setTimeout(() => res(null), 10000)),
+        ]);
+        const savedExp = await AsyncStorage.getItem(`masrofi_sub_exp_${checkU}`).catch(() => null);
+        const expVal = stRes?.expiresAt || savedExp;
+        const isExpiredLocal = !stRes?.lifetime && expVal && Date.now() > new Date(expVal).getTime();
+        if ((stRes && stRes.ok && (stRes.isExpired || stRes.status === "expired" || stRes.status === "pending")) || isExpiredLocal) {
+          Alert.alert("انتهى الاشتراك", "انتهت مدة اشتراك الحساب، عليك التواصل مع الإدارة لتجديد الاشتراك.");
+          return;
+        }
+        if (stRes?.expiresAt) await AsyncStorage.setItem(`masrofi_sub_exp_${checkU}`, String(stRes.expiresAt)).catch(() => {});
+      }
       await AsyncStorage.setItem("masrofi_last_active_user", cleanUsername).catch(() => {});
       await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: cleanUsername, password, user: cleanUser })).catch(() => {});
     }
