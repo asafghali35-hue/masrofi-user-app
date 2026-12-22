@@ -65,15 +65,13 @@ async function cacheSyncPayloadLocally(spaceId: string, payload: SyncPayload) {
   try {
     const serialized = JSON.stringify(payload);
     await AsyncStorage.setItem(`masrofi_cached_sync_payload:${spaceId}`, serialized);
-    await AsyncStorage.setItem("masrofi_cached_sync_payload_latest", serialized);
-  } catch {}
+    } catch {}
 }
 
 async function readCachedSyncPayloadLocally(spaceId: string): Promise<SyncPayload | null> {
   try {
     const raw =
-      (await AsyncStorage.getItem(`masrofi_cached_sync_payload:${spaceId}`)) ||
-      (await AsyncStorage.getItem("masrofi_cached_sync_payload_latest"));
+      await AsyncStorage.getItem(`masrofi_cached_sync_payload:${spaceId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object") return parsed as SyncPayload;
