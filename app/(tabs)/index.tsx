@@ -1,3 +1,4 @@
+import { InAppCodeUpdater } from "@/components/InAppCodeUpdater";
 import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
 import { useLiveTheme } from "@/lib/live-theme";
@@ -1402,6 +1403,7 @@ export default function HomeScreen() {
           </View>
           <ActiveUserCornerBadge />
         </View>
+        <InAppCodeUpdater serverBase="https://masrofi-admin-new.onrender.com" />
 
         <Text style={styles.controlLabel}>العملة المعروضة</Text>
         <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
