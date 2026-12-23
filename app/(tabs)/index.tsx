@@ -1403,7 +1403,7 @@ export default function HomeScreen() {
         </View>
 
         <LiveNewsTicker serverBase="https://masrofi-admin-new.onrender.com" />
-        <AIAssistantModal visible={aiModalOpen} onClose={() => setAiModalOpen(false)} serverBase="https://onrender.com" summary={{ accountsCount: (accounts || []).length, accounts: (accounts || []).map((a) => ({ name: a?.name, balance: a?.balance, currency: a?.currency })), transactionsCount: (transactions || []).length }} recentTransactions={transactions || []} accounts={accounts || []} onConfirmTransaction={handleConfirmAITransaction} />
+        <AIAssistantModal visible={aiModalOpen} onClose={() => setAiModalOpen(false)} serverBase={["https://","masrofi-admin-new.","onrender.com"].join("")} summary={{ accountsCount: (accounts || []).length, accounts: (accounts || []).map((a) => ({ name: a?.name, balance: a?.balance, currency: a?.currency })), transactionsCount: (transactions || []).length }} recentTransactions={transactions || []} accounts={accounts || []} onConfirmTransaction={handleConfirmAITransaction} />
         <Pressable onPress={() => setAiModalOpen(true)} style={{ marginHorizontal: 16, marginBottom: 10, backgroundColor: "#0F172A", borderRadius: 14, paddingVertical: 11, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "#334155" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <MaterialIcons name="chevron-left" size={20} color="#94A3B8" />
