@@ -332,37 +332,23 @@ function ActiveUserCornerBadge() {
   );
 }
 
-function DescriptionPresetsDropdown({
-  value,
-  options,
-  transactions,
-  onSelect,
-}: {
-  value: string;
-  options: string[];
-  transactions?: any[];
-  onSelect: (val: string) => void;
-}) {
+function DescriptionPresetsDropdown({ value, options, onSelect }: { value: string; options: string[]; onSelect: (val: string) => void }) {
   const [open, setOpen] = React.useState(false);
   const [savedPresets, setSavedPresets] = React.useState<string[]>([]);
-  const [storeKey, setStoreKey] = React.useState("masrofi_presets_v2_default");
+  const [storeKey, setStoreKey] = React.useState("masrofi_presets_v3_default");
 
   React.useEffect(() => {
     let alive = true;
-    AsyncStorage.getItem("masrofi_last_active_user")
-      .then(async (u) => {
-        const cleanU = String(u || "default").trim().toLowerCase() || "default";
-        const key = `masrofi_presets_v2_${cleanU}`;
-        if (alive) setStoreKey(key);
-        const raw = await AsyncStorage.getItem(key).catch(() => null);
-        if (alive && raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setSavedPresets(parsed.map((x) => String(x || "").trim()).filter(Boolean));
-          }
-        }
-      })
-      .catch(() => {});
+    AsyncStorage.getItem("masrofi_last_active_user").then(async (u) => {
+      const cleanU = String(u || "default").trim().toLowerCase() || "default";
+      const k = `masrofi_presets_v3_${cleanU}`;
+      if (alive) setStoreKey(k);
+      const raw = await AsyncStorage.getItem(k).catch(() => null);
+      if (alive && raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) setSavedPresets(arr.map((x) => String(x || "").trim()).filter(Boolean));
+      }
+    }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -371,11 +357,11 @@ function DescriptionPresetsDropdown({
     if (clean.length < 2) return;
     const t = setTimeout(() => {
       setSavedPresets((prev) => {
-        const baseList = Array.isArray(options) ? options.map((x) => String(x || "").trim()) : [];
-        if (prev.includes(clean) || baseList.includes(clean)) return prev;
-        const updated = [clean, ...prev].slice(0, 100);
-        AsyncStorage.setItem(storeKey, JSON.stringify(updated)).catch(() => {});
-        return updated;
+        const base = Array.isArray(options) ? options.map((x) => String(x || "").trim()) : [];
+        if (prev.includes(clean) || base.includes(clean)) return prev;
+        const next = [clean, ...prev].slice(0, 100);
+        AsyncStorage.setItem(storeKey, JSON.stringify(next)).catch(() => {});
+        return next;
       });
     }, 1200);
     return () => clearTimeout(t);
@@ -384,87 +370,29 @@ function DescriptionPresetsDropdown({
   const mergedList = React.useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
-    const addOne = (raw: unknown) => {
-      const clean = String(raw || "").trim();
-      if (!clean || seen.has(clean)) return;
-      seen.add(clean);
-      out.push(clean);
-    };
-    savedPresets.forEach(addOne);
-    if (Array.isArray(transactions)) {
-      for (let i = 0; i < transactions.length; i++) {
-        addOne(transactions[i]?.title);
-      }
-    }
-    if (Array.isArray(options)) {
-      for (let i = 0; i < options.length; i++) {
-        addOne(options[i]);
-      }
-    }
+    [...savedPresets, ...(Array.isArray(options) ? options : [])].forEach((raw) => {
+      const label = String(raw || "").trim();
+      if (label && !seen.has(label)) { seen.add(label); out.push(label); }
+    });
     return out;
-  }, [savedPresets, transactions, options]);
+  }, [savedPresets, options]);
 
   if (mergedList.length === 0) return null;
 
   return (
     <View style={{ marginTop: 6, marginBottom: 10 }}>
-      <Pressable
-        onPress={() => setOpen((v) => !v)}
-        style={{
-          backgroundColor: "#F5F8F6",
-          borderWidth: 1,
-          borderColor: "#D4AF37",
-          borderRadius: 12,
-          paddingHorizontal: 14,
-          paddingVertical: 11,
-          flexDirection: "row-reverse",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <Text style={{ fontSize: 13, fontWeight: "700", color: "#1A2E25" }}>
-          {value && mergedList.includes(value.trim()) ? value.trim() : "اختر البيان من القائمة"}
-        </Text>
-        <Text style={{ fontSize: 12, fontWeight: "700", color: "#1F7A54" }}>
-          {open ? "▲" : "▼"}
-        </Text>
+      <Pressable onPress={() => setOpen((v) => !v)} style={{ backgroundColor: "#F5F8F6", borderWidth: 1, borderColor: "#D4AF37", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: "#1A2E25" }}>{value && mergedList.includes(value.trim()) ? value.trim() : "اختر البيان من القائمة"}</Text>
+        <Text style={{ fontSize: 12, fontWeight: "700", color: "#1F7A54" }}>{open ? "▲" : "▼"}</Text>
       </Pressable>
       {open && (
-        <View
-          style={{
-            backgroundColor: "#FFFFFF",
-            borderWidth: 1,
-            borderColor: "#CBD8D0",
-            borderRadius: 12,
-            marginTop: 6,
-            maxHeight: 240,
-            overflow: "hidden",
-          }}
-        >
+        <View style={{ backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD8D0", borderRadius: 12, marginTop: 6, maxHeight: 240, overflow: "hidden" }}>
           <ScrollView nestedScrollEnabled showsVerticalScrollIndicator>
             {mergedList.map((label, i) => {
               const sel = String(value || "").trim() === label;
               return (
-                <Pressable
-                  key={label + "_" + i}
-                  onPress={() => {
-                    setOpen(false);
-                    onSelect(label);
-                  }}
-                  style={{
-                    paddingVertical: 11,
-                    paddingHorizontal: 14,
-                    borderBottomWidth: i < mergedList.length - 1 ? 1 : 0,
-                    borderBottomColor: "#EEF3F0",
-                    backgroundColor: sel ? "#E8F3EE" : "#FFFFFF",
-                    flexDirection: "row-reverse",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <Text style={{ fontSize: 14, color: sel ? "#1F7A54" : "#1A2E25", fontWeight: sel ? "700" : "500" }}>
-                    {label}
-                  </Text>
+                <Pressable key={label + "_" + i} onPress={() => { setOpen(false); onSelect(label); }} style={{ paddingVertical: 11, paddingHorizontal: 14, borderBottomWidth: i < mergedList.length - 1 ? 1 : 0, borderBottomColor: "#EEF3F0", backgroundColor: sel ? "#E8F3EE" : "#FFFFFF", flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={{ fontSize: 14, color: sel ? "#1F7A54" : "#1A2E25", fontWeight: sel ? "700" : "500" }}>{label}</Text>
                   {sel && <Text style={{ fontSize: 13, fontWeight: "700", color: "#1F7A54" }}>✓</Text>}
                 </Pressable>
               );
@@ -2482,7 +2410,6 @@ function TransactionModal({
           <DescriptionPresetsDropdown
                 value={title}
                 options={quickDescriptions}
-                transactions={transactions}
                 onSelect={(label) => {
                   setTitle(label);
                   try {
