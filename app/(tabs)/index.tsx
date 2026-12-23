@@ -1,4 +1,5 @@
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
+import { AIAssistantModal, ExtractedAITransaction } from "@/components/AIAssistantModal";
 import { InAppCodeUpdater } from "@/components/InAppCodeUpdater";
 import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
@@ -436,6 +437,33 @@ export default function HomeScreen() {
   const [details, setDetails] = useState("");
   const [category, setCategory] = useState("أخرى");
   const [p2pModalOpen, setP2pModalOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+
+  const handleConfirmAITransaction = (tx: ExtractedAITransaction, accId: string) => {
+    const amt = Number(tx.amount) || 0;
+    if (amt <= 0) return;
+    const now = new Date();
+    const newTx: Transaction = {
+      id: `ai_${Date.now()}`,
+      type: tx.type === "income" ? "income" : "expense",
+      amount: amt,
+      title: tx.title || "سند ذكي",
+      details: "تم التسجيل عبر المستشار المالي الذكي",
+      date: now.toISOString().slice(0, 10),
+      timestamp: now.toISOString(),
+      accountId: accId,
+      category: "أخرى",
+      currency: tx.currency || "USD",
+    };
+    setTransactions((prev) => [newTx, ...prev]);
+    setAccounts((prev) =>
+      prev.map((a) =>
+        a.id === accId
+          ? { ...a, balance: a.balance + (newTx.type === "income" ? amt : -amt) }
+          : a
+      )
+    );
+  };
   const [p2pAccountId, setP2pAccountId] = useState("");
   const [p2pToUser, setP2pToUser] = useState("");
   const [p2pVerifiedName, setP2pVerifiedName] = useState("");
@@ -1375,6 +1403,16 @@ export default function HomeScreen() {
         </View>
 
         <LiveNewsTicker serverBase="https://masrofi-admin-new.onrender.com" />
+        <Pressable onPress={() => setAiModalOpen(true)} style={{ marginHorizontal: 16, marginBottom: 10, backgroundColor: "#0F172A", borderRadius: 14, paddingVertical: 11, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "#334155" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <MaterialIcons name="chevron-left" size={20} color="#94A3B8" />
+            <Text style={{ color: "#38BDF8", fontSize: 12, fontWeight: "700" }}>تحليل وتسجيل ذكي</Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>المستشار المالي الذكي</Text>
+            <MaterialIcons name="auto-awesome" size={19} color="#FBBF24" />
+          </View>
+        </Pressable>
         <View style={styles.balanceCard}>
           <View style={styles.balanceTopRow}>
             <Text style={styles.cardLabel}>إجمالي الأرصدة</Text>
@@ -2683,7 +2721,9 @@ function TransactionModal({
               </Pressable>
             </View>
           </View>
-        </View>
+        
+      <AIAssistantModal visible={aiModalOpen} onClose={() => setAiModalOpen(false)} serverBase="https://masrofi-admin-new.onrender.com" summary={{ accountsCount: accounts.length, accounts: accounts.map((a) => ({ name: a.name, balance: a.balance, currency: a.currency })), transactionsCount: transactions.length }} recentTransactions={transactions} accounts={accounts} onConfirmTransaction={handleConfirmAITransaction} />
+</View>
       </Modal>
     </Modal>
   );
