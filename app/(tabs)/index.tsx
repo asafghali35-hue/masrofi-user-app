@@ -335,15 +335,36 @@ function ActiveUserCornerBadge() {
 function DescriptionPresetsDropdown({
   value,
   options,
+  transactions,
   onSelect,
 }: {
   value: string;
   options: string[];
+  transactions?: any[];
   onSelect: (val: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
-  const list = Array.isArray(options) ? options : [];
-  if (list.length === 0) return null;
+
+  const mergedList = React.useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const pushUnique = (rawItem: unknown) => {
+      const label = String(rawItem || "").trim();
+      if (!label || seen.has(label)) return;
+      seen.add(label);
+      out.push(label);
+    };
+    if (Array.isArray(transactions)) {
+      for (let i = 0; i < transactions.length; i++) {
+        pushUnique(transactions[i]?.title);
+      }
+    }
+    (Array.isArray(options) ? options : []).forEach(pushUnique);
+    return out;
+  }, [transactions, options]);
+
+  if (mergedList.length === 0) return null;
+
   return (
     <View style={{ marginTop: 6, marginBottom: 10 }}>
       <Pressable
@@ -361,7 +382,7 @@ function DescriptionPresetsDropdown({
         }}
       >
         <Text style={{ fontSize: 13, fontWeight: "700", color: "#1A2E25" }}>
-          {value && list.includes(value) ? value : "اختر البيان من القائمة"}
+          {value && mergedList.includes(value.trim()) ? value.trim() : "اختر البيان من القائمة"}
         </Text>
         <Text style={{ fontSize: 12, fontWeight: "700", color: "#1F7A54" }}>
           {open ? "▲" : "▼"}
@@ -375,37 +396,39 @@ function DescriptionPresetsDropdown({
             borderColor: "#CBD8D0",
             borderRadius: 12,
             marginTop: 6,
+            maxHeight: 240,
             overflow: "hidden",
           }}
         >
-          {list.map((item, i) => {
-            const label = String(item ?? "");
-            const sel = value === label;
-            return (
-              <Pressable
-                key={label + "_" + i}
-                onPress={() => {
-                  setOpen(false);
-                  onSelect(label);
-                }}
-                style={{
-                  paddingVertical: 11,
-                  paddingHorizontal: 14,
-                  borderBottomWidth: i < list.length - 1 ? 1 : 0,
-                  borderBottomColor: "#EEF3F0",
-                  backgroundColor: sel ? "#E8F3EE" : "#FFFFFF",
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
-              >
-                <Text style={{ fontSize: 14, color: sel ? "#1F7A54" : "#1A2E25", fontWeight: sel ? "700" : "500" }}>
-                  {label}
-                </Text>
-                {sel && <Text style={{ fontSize: 13, fontWeight: "700", color: "#1F7A54" }}>✓</Text>}
-              </Pressable>
-            );
-          })}
+          <ScrollView nestedScrollEnabled showsVerticalScrollIndicator>
+            {mergedList.map((label, i) => {
+              const sel = String(value || "").trim() === label;
+              return (
+                <Pressable
+                  key={label + "_" + i}
+                  onPress={() => {
+                    setOpen(false);
+                    onSelect(label);
+                  }}
+                  style={{
+                    paddingVertical: 11,
+                    paddingHorizontal: 14,
+                    borderBottomWidth: i < mergedList.length - 1 ? 1 : 0,
+                    borderBottomColor: "#EEF3F0",
+                    backgroundColor: sel ? "#E8F3EE" : "#FFFFFF",
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text style={{ fontSize: 14, color: sel ? "#1F7A54" : "#1A2E25", fontWeight: sel ? "700" : "500" }}>
+                    {label}
+                  </Text>
+                  {sel && <Text style={{ fontSize: 13, fontWeight: "700", color: "#1F7A54" }}>✓</Text>}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
       )}
     </View>
@@ -2418,6 +2441,7 @@ function TransactionModal({
           <DescriptionPresetsDropdown
                 value={title}
                 options={quickDescriptions}
+                transactions={transactions}
                 onSelect={(label) => {
                   setTitle(label);
                   try {
