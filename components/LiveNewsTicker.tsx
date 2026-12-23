@@ -1,11 +1,11 @@
 import React from "react";
-import { Animated, Easing, Text, View } from "react-native";
+import { Animated, Easing, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export function LiveNewsTicker({ serverBase }: { serverBase: string }) {
   const [text, setText] = React.useState("");
   const [visible, setVisible] = React.useState(true);
-  const [contentWidth, setContentWidth] = React.useState(0);
+  const [singleWidth, setSingleWidth] = React.useState(0);
   const translateX = React.useRef(new Animated.Value(0)).current;
 
   React.useEffect(() => {
@@ -35,12 +35,12 @@ export function LiveNewsTicker({ serverBase }: { serverBase: string }) {
   }, [serverBase]);
 
   React.useEffect(() => {
-    if (!visible || !text || contentWidth <= 0) return;
-    translateX.setValue(-contentWidth);
-    const duration = Math.max(12000, contentWidth * 28);
+    if (!visible || !text || singleWidth <= 0) return;
+    translateX.setValue(-singleWidth);
+    const duration = Math.max(14000, singleWidth * 32);
     const anim = Animated.loop(
       Animated.timing(translateX, {
-        toValue: 380,
+        toValue: 0,
         duration,
         easing: Easing.linear,
         useNativeDriver: true,
@@ -48,9 +48,11 @@ export function LiveNewsTicker({ serverBase }: { serverBase: string }) {
     );
     anim.start();
     return () => anim.stop();
-  }, [visible, text, contentWidth, translateX]);
+  }, [visible, text, singleWidth, translateX]);
 
   if (!visible || !text) return null;
+
+  const chunk = `${text}    •    `;
 
   return (
     <View
@@ -79,19 +81,22 @@ export function LiveNewsTicker({ serverBase }: { serverBase: string }) {
       >
         <Text style={{ color: "#10281E", fontSize: 11, fontWeight: "800" }}>أسعار اليوم</Text>
       </View>
-      <View style={{ flex: 1, overflow: "hidden" }}>
-        <Animated.View
-          onLayout={(e) => setContentWidth(e.nativeEvent.layout.width)}
-          style={{
-            flexDirection: "row",
-            transform: [{ translateX }],
-          }}
-        >
-          <Text numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>
-            {text}   •   {text}
+      <ScrollView horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+        <Animated.View style={{ flexDirection: "row", transform: [{ translateX }] }}>
+          <Text
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0 && Math.abs(w - singleWidth) > 2) setSingleWidth(w);
+            }}
+            style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}
+          >
+            {chunk}
+          </Text>
+          <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>
+            {chunk}
           </Text>
         </Animated.View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
