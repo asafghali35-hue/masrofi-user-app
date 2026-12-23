@@ -1,17 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
-  Modal,
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  ScrollView,
-  ActivityIndicator,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
+  Modal, View, Text, TextInput, Pressable, ScrollView,
+  ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, Alert,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
+import { Audio } from "expo-av";
+import * as FileSystem from "expo-file-system";
 
 export type ExtractedAITransaction = {
   type: "income" | "expense" | "transfer";
@@ -29,12 +23,7 @@ type ChatMessage = {
   saved?: boolean;
 };
 
-type AccountLite = {
-  id: string;
-  name: string;
-  balance: number;
-  currency?: string;
-};
+type AccountLite = { id: string; name: string; balance: number; currency?: string };
 
 type Props = {
   visible: boolean;
@@ -48,35 +37,33 @@ type Props = {
 };
 
 export function AIAssistantModal({
-  visible,
-  onClose,
-  serverBase,
-  username,
-  summary,
-  recentTransactions,
-  accounts,
-  onConfirmTransaction,
+  visible, onClose, serverBase, username, summary, recentTransactions, accounts, onConfirmTransaction,
 }: Props) {
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recordingRef = useRef<Audio.Recording | null>(null);
   const [selectedAccId, setSelectedAccId] = useState<string>((accounts || [])[0]?.id || "");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
       role: "assistant",
-      text: "أهلاً بك في المستشار المالي الذكي! اسألني عن تحليل مصاريفك، أو اكتب جملة مثل: \"صرفت 30 دولار على الغداء\" وسأجهز لك السند فوراً.",
+      text: "أهلاً بك في المستشار المالي الذكي! اكتب سؤالك أو اضغط زر الميكروفون 🎤 وتكلم مباشرة (مثلاً: \"صرفت 20 دولار على البنزين\").",
     },
   ]);
 
   const activeAccountId =
     (accounts || []).some((a) => a.id === selectedAccId) ? selectedAccId : (accounts || [])[0]?.id || "";
 
-  const sendQuery = async (customPrompt?: string, mode: "chat" | "analyze" = "chat") => {
-    const q = (customPrompt ?? prompt).trim();
-    if (!q || loading) return;
+  const sendPayload = async (opts: { text?: string; audioBase64?: string; mode?: "chat" | "analyze" }) => {
+    const q = (opts.text ?? "").trim();
+    if ((!q && !opts.audioBase64) || loading) return;
 
-    setMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: "user", text: q }]);
-    if (!customPrompt) setPrompt("");
+    setMessages((prev) => [
+      ...prev,
+      { id: `u_${Date.now()}`, role: "user", text: opts.audioBase64 ? "🎤 رسالة صوتية..." : q },
+    ]);
+    if (!opts.audioBase64 && !opts.mode) setPrompt("");
     setLoading(true);
 
     try {
@@ -85,22 +72,19 @@ export function AIAssistantModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: username || "user",
-          prompt: q,
-          mode,
+          prompt: q || "استمع للرسالة الصوتية ونفذ طلب المستخدم المالي بدقة",
+          audioBase64: opts.audioBase64,
+          audioMimeType: "audio/mp4",
+          mode: opts.mode || "chat",
           summary,
           recentTransactions: (recentTransactions || []).slice(0, 35),
         }),
       });
-
       const data = await res.json();
       if (!res.ok || !data?.ok) {
-        setMessages((prev) => [
-          ...prev,
-          { id: `err_${Date.now()}`, role: "assistant", text: data?.error || "تعذر الحصول على رد حالياً." },
-        ]);
+        setMessages((prev) => [...prev, { id: `err_${Date.now()}`, role: "assistant", text: data?.error || "تعذر الحصول على رد حالياً." }]);
         return;
       }
-
       setMessages((prev) => [
         ...prev,
         {
@@ -113,12 +97,36 @@ export function AIAssistantModal({
         },
       ]);
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        { id: `net_${Date.now()}`, role: "assistant", text: "تعذر الاتصال بالسيرفر. تحقق من الإنترنت." },
-      ]);
+      setMessages((prev) => [...prev, { id: `net_${Date.now()}`, role: "assistant", text: "تعذر الاتصال بالسيرفر. تحقق من الإنترنت." }]);
     } finally {
       setLoading(false);
+    }
+  };
+  const toggleRecording = async () => {
+    try {
+      if (recording && recordingRef.current) {
+        setRecording(false);
+        await recordingRef.current.stopAndUnloadAsync();
+        const uri = recordingRef.current.getURI();
+        recordingRef.current = null;
+        if (uri) {
+          const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+          await sendPayload({ audioBase64: base64 });
+        }
+        return;
+      }
+      const perm = await Audio.requestPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("تنبيه", "يرجى السماح بصلاحية الميكروفون لاستخدام الأوامر الصوتية.");
+        return;
+      }
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+      const { recording: rec } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+      recordingRef.current = rec;
+      setRecording(true);
+    } catch {
+      setRecording(false);
+      Alert.alert("خطأ", "تعذر بدء التسجيل الصوتي.");
     }
   };
 
@@ -127,13 +135,12 @@ export function AIAssistantModal({
     onConfirmTransaction(tx, activeAccountId);
     setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, saved: true } : m)));
   };
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={styles.header}>
-          <Pressable onPress={onClose} style={styles.closeBtn}>
-            <MaterialIcons name="close" size={22} color="#FFFFFF" />
-          </Pressable>
+          <Pressable onPress={onClose} style={styles.closeBtn}><MaterialIcons name="close" size={22} color="#FFFFFF" /></Pressable>
           <View style={styles.headerTitleBox}>
             <MaterialIcons name="auto-awesome" size={20} color="#FBBF24" />
             <Text style={styles.headerTitle}>المستشار المالي الذكي</Text>
@@ -141,10 +148,10 @@ export function AIAssistantModal({
         </View>
 
         <View style={styles.chipsRow}>
-          <Pressable style={styles.chip} onPress={() => sendQuery("حلل مصاريفي وحركاتي الأخيرة وأعطني أهم التنبيهات المالية", "analyze")}>
+          <Pressable style={styles.chip} onPress={() => sendPayload({ text: "حلل مصاريفي وحركاتي الأخيرة وأعطني أهم التنبيهات المالية", mode: "analyze" })}>
             <Text style={styles.chipText}>📊 تحليل المصاريف والتنبيهات</Text>
           </Pressable>
-          <Pressable style={styles.chip} onPress={() => sendQuery("أعطني نصائح عملية لتقليل النفقات وتحسين الادخار بناءً على حسابي", "analyze")}>
+          <Pressable style={styles.chip} onPress={() => sendPayload({ text: "أعطني نصائح عملية لتقليل النفقات وتحسين الادخار بناءً على حسابي", mode: "analyze" })}>
             <Text style={styles.chipText}>💡 نصائح التوفير</Text>
           </Pressable>
         </View>
@@ -153,36 +160,26 @@ export function AIAssistantModal({
           {messages.map((m) => (
             <View key={m.id} style={[styles.bubble, m.role === "user" ? styles.userBubble : styles.aiBubble]}>
               <Text style={m.role === "user" ? styles.userText : styles.aiText}>{m.text}</Text>
-
               {m.alerts && m.alerts.length > 0 && (
                 <View style={styles.alertsBox}>
                   <Text style={styles.alertsHeader}>⚠️ تنبيهات ذكية:</Text>
-                  {m.alerts.map((al, i) => (
-                    <Text key={i} style={styles.alertItem}>• {al}</Text>
-                  ))}
+                  {m.alerts.map((al, i) => <Text key={i} style={styles.alertItem}>• {al}</Text>)}
                 </View>
               )}
-
               {m.transaction && (
                 <View style={styles.txCard}>
                   <Text style={styles.txTitle}>{m.transaction.type === "income" ? "🟢 سند قبض جاهز" : "🔴 سند صرف جاهز"}</Text>
                   <Text style={styles.txLine}>المبلغ: {m.transaction.amount} {m.transaction.currency || "USD"}</Text>
                   <Text style={styles.txLine}>البيان: {m.transaction.title}</Text>
-
                   {(accounts || []).length > 1 && !m.saved && (
                     <View style={styles.accPickerRow}>
                       {(accounts || []).map((acc) => (
-                        <Pressable
-                          key={acc.id}
-                          onPress={() => setSelectedAccId(acc.id)}
-                          style={[styles.accPill, activeAccountId === acc.id && styles.accPillActive]}
-                        >
+                        <Pressable key={acc.id} onPress={() => setSelectedAccId(acc.id)} style={[styles.accPill, activeAccountId === acc.id && styles.accPillActive]}>
                           <Text style={[styles.accPillText, activeAccountId === acc.id && { color: "#FFF" }]}>{acc.name}</Text>
                         </Pressable>
                       ))}
                     </View>
                   )}
-
                   {m.saved ? (
                     <Text style={styles.savedLabel}>✅ تم تسجيل السند وتحديث الرصيد</Text>
                   ) : (
@@ -194,25 +191,23 @@ export function AIAssistantModal({
               )}
             </View>
           ))}
-
-          {loading && (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color="#1D4ED8" />
-              <Text style={styles.loadingText}>جاري التحليل...</Text>
-            </View>
-          )}
+          {loading && <View style={styles.loadingRow}><ActivityIndicator size="small" color="#1D4ED8" /><Text style={styles.loadingText}>جاري المعالجة...</Text></View>}
         </ScrollView>
 
         <View style={styles.inputBar}>
+          <Pressable style={[styles.micBtn, recording && styles.micBtnRecording]} onPress={toggleRecording} disabled={loading}>
+            <MaterialIcons name={recording ? "stop" : "mic"} size={22} color="#FFFFFF" />
+          </Pressable>
           <TextInput
             style={styles.input}
-            placeholder="اسأل المستشار أو اكتب: صرفت 20 دولار بنزين..."
-            placeholderTextColor="#94A3B8"
+            placeholder={recording ? "جاري الاستماع... اضغط للإيقاف والإرسال" : "اكتب أو اضغط الميكروفون للتحدث..."}
+            placeholderTextColor={recording ? "#DC2626" : "#94A3B8"}
             value={prompt}
             onChangeText={setPrompt}
-            onSubmitEditing={() => sendQuery()}
+            editable={!recording}
+            onSubmitEditing={() => sendPayload({ text: prompt })}
           />
-          <Pressable style={[styles.sendBtn, (!prompt.trim() || loading) && { opacity: 0.5 }]} onPress={() => sendQuery()} disabled={!prompt.trim() || loading}>
+          <Pressable style={[styles.sendBtn, (!prompt.trim() || loading || recording) && { opacity: 0.5 }]} onPress={() => sendPayload({ text: prompt })} disabled={!prompt.trim() || loading || recording}>
             <MaterialIcons name="send" size={20} color="#FFFFFF" />
           </Pressable>
         </View>
@@ -251,7 +246,9 @@ const styles = StyleSheet.create({
   savedLabel: { marginTop: 8, color: "#16A34A", fontWeight: "800", textAlign: "center", fontSize: 13 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start" },
   loadingText: { color: "#475569", fontSize: 13 },
-  inputBar: { flexDirection: "row", alignItems: "center", padding: 10, paddingBottom: 68, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#E2E8F0", gap: 8 },
+  inputBar: { flexDirection: "row", alignItems: "center", padding: 12, paddingBottom: 68, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#E2E8F0", gap: 8 },
+  micBtn: { backgroundColor: "#0F172A", width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  micBtnRecording: { backgroundColor: "#DC2626" },
   input: { flex: 1, backgroundColor: "#F1F5F9", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, textAlign: "right", fontSize: 14, color: "#0F172A" },
-  sendBtn: { backgroundColor: "#1D4ED8", width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  sendBtn: { backgroundColor: "#1D4ED8", width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
 });
