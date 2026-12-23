@@ -344,6 +344,42 @@ function DescriptionPresetsDropdown({
   onSelect: (val: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [savedPresets, setSavedPresets] = React.useState<string[]>([]);
+  const [storeKey, setStoreKey] = React.useState("masrofi_presets_v2_default");
+
+  React.useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem("masrofi_last_active_user")
+      .then(async (u) => {
+        const cleanU = String(u || "default").trim().toLowerCase() || "default";
+        const key = `masrofi_presets_v2_${cleanU}`;
+        if (alive) setStoreKey(key);
+        const raw = await AsyncStorage.getItem(key).catch(() => null);
+        if (alive && raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setSavedPresets(parsed.map((x) => String(x || "").trim()).filter(Boolean));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  React.useEffect(() => {
+    const clean = String(value || "").trim();
+    if (clean.length < 2) return;
+    const t = setTimeout(() => {
+      setSavedPresets((prev) => {
+        const baseList = Array.isArray(options) ? options.map((x) => String(x || "").trim()) : [];
+        if (prev.includes(clean) || baseList.includes(clean)) return prev;
+        const updated = [clean, ...prev].slice(0, 100);
+        AsyncStorage.setItem(storeKey, JSON.stringify(updated)).catch(() => {});
+        return updated;
+      });
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [value, options, storeKey]);
 
   const mergedList = React.useMemo(() => {
     const seen = new Set<string>();
@@ -354,6 +390,7 @@ function DescriptionPresetsDropdown({
       seen.add(clean);
       out.push(clean);
     };
+    savedPresets.forEach(addOne);
     if (Array.isArray(transactions)) {
       for (let i = 0; i < transactions.length; i++) {
         addOne(transactions[i]?.title);
@@ -365,7 +402,7 @@ function DescriptionPresetsDropdown({
       }
     }
     return out;
-  }, [transactions, options]);
+  }, [savedPresets, transactions, options]);
 
   if (mergedList.length === 0) return null;
 
