@@ -1,3 +1,4 @@
+import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { InAppCodeUpdater } from "@/components/InAppCodeUpdater";
 import { clearUserInfo } from "@/lib/_core/auth";
 import { isOfflineDirty, clearOfflineDirty } from "@/lib/account-storage";
@@ -1381,6 +1382,7 @@ export default function HomeScreen() {
             </View>
         </View>
 
+        <LiveNewsTicker serverBase="https://masrofi-admin-new.onrender.com" />
         <View style={styles.balanceCard}>
           <View style={styles.balanceTopRow}>
             <Text style={styles.cardLabel}>إجمالي الأرصدة</Text>
