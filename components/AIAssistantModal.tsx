@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
   savedLabel: { marginTop: 8, color: "#16A34A", fontWeight: "800", textAlign: "center", fontSize: 13 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start" },
   loadingText: { color: "#475569", fontSize: 13 },
-  inputBar: { flexDirection: "row", alignItems: "center", padding: 10, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#E2E8F0", gap: 8 },
+  inputBar: { flexDirection: "row", alignItems: "center", padding: 10, paddingBottom: 38, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#E2E8F0", gap: 8 },
   input: { flex: 1, backgroundColor: "#F1F5F9", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, textAlign: "right", fontSize: 14, color: "#0F172A" },
   sendBtn: { backgroundColor: "#1D4ED8", width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });
