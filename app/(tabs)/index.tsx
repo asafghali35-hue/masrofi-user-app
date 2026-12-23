@@ -344,24 +344,42 @@ function DescriptionPresetsDropdown({
   onSelect: (val: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [savedList, setSavedList] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem("masrofi_last_active_user")
+      .then(async (u) => {
+        const norm = String(u || "default").trim().toLowerCase() || "default";
+        const key = `masrofi_user_saved_titles_${norm}`;
+        const raw = await AsyncStorage.getItem(key).catch(() => null);
+        if (alive && raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) setSavedList(arr.map((x) => String(x || "").trim()).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [open]);
 
   const mergedList = React.useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
-    const pushUnique = (rawItem: unknown) => {
-      const label = String(rawItem || "").trim();
-      if (!label || seen.has(label)) return;
-      seen.add(label);
-      out.push(label);
+    const addUnique = (v: unknown) => {
+      const clean = String(v || "").trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      out.push(clean);
     };
+    savedList.forEach(addUnique);
     if (Array.isArray(transactions)) {
       for (let i = 0; i < transactions.length; i++) {
-        pushUnique(transactions[i]?.title);
+        addUnique(transactions[i]?.title);
       }
     }
-    (Array.isArray(options) ? options : []).forEach(pushUnique);
+    (Array.isArray(options) ? options : []).forEach(addUnique);
     return out;
-  }, [transactions, options]);
+  }, [savedList, transactions, options]);
 
   if (mergedList.length === 0) return null;
 
