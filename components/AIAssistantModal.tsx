@@ -59,7 +59,7 @@ export function AIAssistantModal({
 }: Props) {
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
-  const [selectedAccId, setSelectedAccId] = useState<string>(accounts[0]?.id || "");
+  const [selectedAccId, setSelectedAccId] = useState<string>((accounts || [])[0]?.id || "");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -69,7 +69,7 @@ export function AIAssistantModal({
   ]);
 
   const activeAccountId =
-    accounts.some((a) => a.id === selectedAccId) ? selectedAccId : accounts[0]?.id || "";
+    (accounts || []).some((a) => a.id === selectedAccId) ? selectedAccId : (accounts || [])[0]?.id || "";
 
   const sendQuery = async (customPrompt?: string, mode: "chat" | "analyze" = "chat") => {
     const q = (customPrompt ?? prompt).trim();
@@ -88,7 +88,7 @@ export function AIAssistantModal({
           prompt: q,
           mode,
           summary,
-          recentTransactions: recentTransactions.slice(0, 35),
+          recentTransactions: (recentTransactions || []).slice(0, 35),
         }),
       });
 
@@ -169,9 +169,9 @@ export function AIAssistantModal({
                   <Text style={styles.txLine}>المبلغ: {m.transaction.amount} {m.transaction.currency || "USD"}</Text>
                   <Text style={styles.txLine}>البيان: {m.transaction.title}</Text>
 
-                  {accounts.length > 1 && !m.saved && (
+                  {(accounts || []).length > 1 && !m.saved && (
                     <View style={styles.accPickerRow}>
-                      {accounts.map((acc) => (
+                      {(accounts || []).map((acc) => (
                         <Pressable
                           key={acc.id}
                           onPress={() => setSelectedAccId(acc.id)}
