@@ -2721,10 +2721,9 @@ function TransactionModal({
               </Pressable>
             </View>
           </View>
+      <AIAssistantModal visible={aiModalOpen} onClose={() => setAiModalOpen(false)} serverBase="https://masrofi-admin-new.onrender.com" summary={{ accountsCount: accounts.length, accounts: accounts.map((a) => ({ name: a.name, balance: a.balance, currency: a.currency })), transactionsCount: transactions.length }} recentTransactions={transactions} accounts={accounts} onConfirmTransaction={handleConfirmAITransaction} />
 </View>
       </Modal>
-    
-      <AIAssistantModal visible={aiModalOpen} onClose={() => setAiModalOpen(false)} serverBase="https://onrender.com" summary={{ accountsCount: accounts.length, accounts: accounts.map((a) => ({ name: a.name, balance: a.balance, currency: a.currency })), transactionsCount: transactions.length }} recentTransactions={transactions} accounts={accounts} onConfirmTransaction={handleConfirmAITransaction} />
     </Modal>
   );
 }
