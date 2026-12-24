@@ -109,7 +109,7 @@ export function AIAssistantModal({
         await recorder.stop();
         const uri = recorder.uri;
         if (uri) {
-          const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+          const resp = await fetch(uri); const blob = await resp.blob(); const base64: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || "").split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(blob); });
           await sendPayload({ audioBase64: base64 });
         }
         return;
