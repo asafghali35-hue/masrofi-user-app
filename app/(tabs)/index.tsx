@@ -484,7 +484,7 @@ export default function HomeScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [changeReturnAmount, setChangeReturnAmount] = useState("");
-  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
+  const [partyName, setPartyName] = useState("");
   const [savedParties, setSavedParties] = useState<string[]>([]);
   useEffect(() => {
     getAccountStorageItem("masrofi_saved_parties_v1").then((raw) => {
@@ -2291,6 +2291,7 @@ function TransactionModal({
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [calculatorVisible, setCalculatorVisible] = useState(false);
+  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
   const [partyName, setPartyName] = useState("");
   useEffect(() => { setPartyDropdownOpen(false); }, [visible, kind]);
   useEffect(() => {
