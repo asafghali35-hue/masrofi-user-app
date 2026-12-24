@@ -1661,6 +1661,10 @@ export default function HomeScreen() {
         setAccountId={setAccountId}
         setToAccountId={setToAccountId}
         attachments={attachments}
+        changeReturnAmount={changeReturnAmount}
+        changeReturnCurrency={changeReturnCurrency}
+        onChangeReturnAmount={setChangeReturnAmount}
+        onChangeReturnCurrency={setChangeReturnCurrency}
         setAttachments={setAttachments}
         onClose={() => setModal(null)}
         onSave={saveTransaction}
@@ -2183,7 +2187,7 @@ function TransactionModal({
   setCategory,
   setAccountId,
   setToAccountId,
-  setAttachments,
+  setAttachments, changeReturnAmount = "", changeReturnCurrency = "LBP", onChangeReturnAmount, onChangeReturnCurrency,
   onClose,
   onSave,
 }: {
@@ -2209,6 +2213,10 @@ function TransactionModal({
   setAccountId: (value: string) => void;
   setToAccountId: (value: string) => void;
   setAttachments: (value: Attachment[]) => void;
+  changeReturnAmount?: string;
+  changeReturnCurrency?: string;
+  onChangeReturnAmount?: (v: string) => void;
+  onChangeReturnCurrency?: (v: string) => void;
   onClose: () => void;
   onSave: () => void;
 }) {
@@ -2464,6 +2472,27 @@ function TransactionModal({
                   textAlign="right"
                 />
               </>
+            )}
+            {(kind === "expense" || kind === "income") && (
+              <View style={{ marginTop: 6, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1" }}>
+                <Text style={styles.inputLabel}>{kind === "expense" ? "الباقي المرتجع لك (اختياري)" : "الباقي المرتجع للزبون (اختياري)"}</Text>
+                <View style={{ flexDirection: "row", gap: 6, marginBottom: 6, justifyContent: "flex-end" }}>
+                  {["LBP", "USD", "EUR"].map((c) => (
+                    <Pressable key={c} onPress={() => onChangeReturnCurrency && onChangeReturnCurrency(c)} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: changeReturnCurrency === c ? "#1D4ED8" : "#E2E8F0" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: changeReturnCurrency === c ? "#FFF" : "#1E293B" }}>{c}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={changeReturnAmount}
+                  onChangeText={onChangeReturnAmount}
+                  keyboardType="decimal-pad"
+                  placeholder="مثال: 100000"
+                  placeholderTextColor="#90A4AE"
+                  style={styles.input}
+                  textAlign="right"
+                />
+              </View>
             )}
             <Text style={styles.inputLabel}>البيان</Text>
           <TextInput
