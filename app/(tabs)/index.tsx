@@ -2292,7 +2292,7 @@ function TransactionModal({
   const [recording, setRecording] = useState(false);
   const [calculatorVisible, setCalculatorVisible] = useState(false);
   const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
-  const [partyName, setPartyName] = useState("");
+  
   useEffect(() => { setPartyDropdownOpen(false); }, [visible, kind]);
   useEffect(() => {
     try {
