@@ -115,6 +115,8 @@ export function AIAssistantModal({
     }
   };
   const toggleRecording = async () => {
+    Speech.stop();
+    setSpeakingId(null);
     try {
       if (recording) {
         setRecording(false);
