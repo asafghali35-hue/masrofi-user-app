@@ -483,6 +483,8 @@ export default function HomeScreen() {
   const [toAccountId, setToAccountId] = useState("wallet");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [changeReturnAmount, setChangeReturnAmount] = useState("");
+  const [changeReturnCurrency, setChangeReturnCurrency] = useState("LBP");
   const [currency, setCurrency] = useState("USD");
   const [exchangeRate, setExchangeRate] = useState(1);
   const [exchangeRates, setExchangeRates] =
@@ -886,6 +888,7 @@ export default function HomeScreen() {
   function openTransaction(kind: Exclude<ModalKind, "receipt" | null>) {
     setEditingId(null);
     setAttachments([]);
+    setChangeReturnAmount("");
     setAmount("");
     setTitle("");
     setDetails("");
@@ -993,13 +996,28 @@ export default function HomeScreen() {
         ? current.map((item) => (String(item.id) === String(editingId) ? next : item))
         : [next, ...current],
     );
-    setAccounts((current) =>
-      applyTransactionDelta(
-        applyTransactionDelta(current, existing, -1),
-        next,
-        1,
-      ),
-    );
+    const retVal = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, ""));
+    let retTx: Transaction | undefined;
+    if (!editingId && retVal > 0 && (next.type === "expense" || next.type === "income")) {
+      const rCur = String(changeReturnCurrency || "LBP").toUpperCase();
+      const rAcc = (accounts || []).find((a) => detectAccountCurrency(a).toUpperCase() === rCur) || chosenAcc;
+      retTx = {
+        ...next,
+        id: "tx_ret_" + Date.now(),
+        type: next.type === "expense" ? "income" : "expense",
+        amount: retVal,
+        currency: rCur,
+        accountId: String(rAcc.id),
+        title: (next.type === "expense" ? "باقي مرتجع — " : "باقي مرتجع للزبون — ") + next.title,
+      };
+      knownTransactionIds.current.add(retTx.id);
+      setTransactions((current) => [retTx!, ...current]);
+    }
+    setAccounts((current) => {
+      const updated = applyTransactionDelta(applyTransactionDelta(current, existing, -1), next, 1);
+      return retTx ? applyTransactionDelta(updated, retTx, 1) : updated;
+    });
+    setChangeReturnAmount("");
     setEditingId(null);
     setSelectedTransaction(next);
     setModal("receipt");
