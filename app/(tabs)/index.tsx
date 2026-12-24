@@ -484,6 +484,13 @@ export default function HomeScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [changeReturnAmount, setChangeReturnAmount] = useState("");
+  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
+  const [savedParties, setSavedParties] = useState<string[]>([]);
+  useEffect(() => {
+    getAccountStorageItem("masrofi_saved_parties_v1").then((raw) => {
+      if (raw) { try { const arr = JSON.parse(raw); if (Array.isArray(arr)) setSavedParties(arr); } catch {} }
+    }).catch(() => undefined);
+  }, []);
   const [changeReturnCurrency, setChangeReturnCurrency] = useState("LBP");
   const [currency, setCurrency] = useState("USD");
   const [exchangeRate, setExchangeRate] = useState(1);
@@ -888,6 +895,15 @@ export default function HomeScreen() {
   function openTransaction(kind: Exclude<ModalKind, "receipt" | null>) {
     setEditingId(null);
     setAttachments([]);
+    const pCleanSave = partyName.trim();
+    if (pCleanSave && (modal === "expense" || modal === "income")) {
+      setSavedParties((prev) => {
+        const nextList = Array.from(new Set([pCleanSave, ...prev])).slice(0, 40);
+        setAccountStorageItem("masrofi_saved_parties_v1", JSON.stringify(nextList)).catch(() => undefined);
+        return nextList;
+      });
+    }
+    setPartyName("");
     setChangeReturnAmount("");
     setAmount("");
     setTitle("");
@@ -959,8 +975,14 @@ export default function HomeScreen() {
       id: editingId ?? `t-${Date.now()}`,
       type: modal as "income" | "expense" | "transfer",
       amount: numericAmount,
-      title:
-        title ||
+      title: (() => {
+        const baseT = title || (modal === "income" ? "مقبوضات جديدة" : modal === "expense" ? "مدفوعات جديدة" : "تحويل داخلي");
+        const pClean = partyName.trim();
+        if (!pClean || (modal !== "expense" && modal !== "income")) return baseT;
+        const tag = (modal === "expense" ? "المستلم: " : "جهة الدفع: ") + pClean;
+        return baseT.includes(tag) ? baseT : baseT + " (" + tag + ")";
+      })(),
+      _oldTitle: title ||
         (modal === "income"
           ? "مقبوضات جديدة"
           : modal === "expense"
@@ -1000,7 +1022,8 @@ export default function HomeScreen() {
     let retTx: Transaction | undefined;
     if (!editingId && retVal > 0 && (next.type === "expense" || next.type === "income")) {
       const rCur = String(changeReturnCurrency || "LBP").toUpperCase();
-      const rAcc = (accounts || []).find((a) => detectAccountCurrency(a).toUpperCase() === rCur) || chosenAcc;
+      const srcAccObj = (accounts || []).find((a) => String(a.id) === String(accountId)) || (accounts || [])[0];
+      const rAcc = (accounts || []).find((a) => detectAccountCurrency(a).toUpperCase() === rCur) || srcAccObj;
       retTx = {
         ...next,
         id: "tx_ret_" + Date.now(),
@@ -1018,6 +1041,7 @@ export default function HomeScreen() {
       return retTx ? applyTransactionDelta(updated, retTx, 1) : updated;
     });
     setChangeReturnAmount("");
+    setPartyName("");
     setEditingId(null);
     setSelectedTransaction(next);
     setModal("receipt");
@@ -1679,6 +1703,9 @@ export default function HomeScreen() {
         setAccountId={setAccountId}
         setToAccountId={setToAccountId}
         attachments={attachments}
+        partyName={partyName}
+        onChangePartyName={setPartyName}
+        savedParties={savedParties}
         changeReturnAmount={changeReturnAmount}
         changeReturnCurrency={changeReturnCurrency}
         onChangeReturnAmount={setChangeReturnAmount}
@@ -2010,7 +2037,19 @@ export default function HomeScreen() {
                             <Text style={{ fontSize: 12, color: "#6A7770" }}>{typeLabel} • {tx.date || ""}</Text>
                           </View>
                           <Text style={{ fontSize: 14, fontWeight: "800", color: isIncoming ? "#1F7A54" : "#C62828" }}>
-                            {isIncoming ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), detectAccountCurrency(selectedAccountDetail, tx))}
+                            {(() => {
+                          const targetCurr = detectAccountCurrency(selectedAccountDetail);
+                          let dispAmt = Number(tx.amount || 0);
+                          if (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id)) {
+                            const fAcc = accounts.find((a) => String(a.id) === String(tx.accountId));
+                            const fCurr = detectAccountCurrency(fAcc, tx);
+                            if (fCurr !== targetCurr) {
+                              const conv = (dispAmt * getUsdUnitRate(fCurr, exchangeRates)) / getUsdUnitRate(targetCurr, exchangeRates);
+                              dispAmt = targetCurr === "LBP" ? Math.round(conv) : Number(conv.toFixed(2));
+                            }
+                          }
+                          return (isIncoming ? "+" : "-") + formatNativeMoney(dispAmt, targetCurr);
+                        })()}
                           </Text>
                         </Pressable>
                       );
@@ -2205,7 +2244,7 @@ function TransactionModal({
   setCategory,
   setAccountId,
   setToAccountId,
-  setAttachments, changeReturnAmount = "", changeReturnCurrency = "LBP", onChangeReturnAmount, onChangeReturnCurrency,
+  setAttachments, partyName = "", onChangePartyName, savedParties = [], changeReturnAmount = "", changeReturnCurrency = "LBP", onChangeReturnAmount, onChangeReturnCurrency,
   onClose,
   onSave,
 }: {
@@ -2231,6 +2270,9 @@ function TransactionModal({
   setAccountId: (value: string) => void;
   setToAccountId: (value: string) => void;
   setAttachments: (value: Attachment[]) => void;
+  partyName?: string;
+  onChangePartyName?: (v: string) => void;
+  savedParties?: string[];
   changeReturnAmount?: string;
   changeReturnCurrency?: string;
   onChangeReturnAmount?: (v: string) => void;
@@ -2250,7 +2292,7 @@ function TransactionModal({
   const [recording, setRecording] = useState(false);
   const [calculatorVisible, setCalculatorVisible] = useState(false);
   const [partyName, setPartyName] = useState("");
-  useEffect(() => { setPartyName(""); }, [visible, kind]);
+  useEffect(() => { setPartyDropdownOpen(false); }, [visible, kind]);
   useEffect(() => {
     try {
       if (!visible || !String(amount || "").trim() || typeof onChangeAccountId !== "function") return;
@@ -2484,7 +2526,7 @@ function TransactionModal({
                 <TextInput
                   value={partyName}
                   onChangeText={setPartyName}
-                  placeholder={kind === "expense" ? "أدخل اسم المستلم..." : "أدخل اسم جهة الدفع..."}
+                  onFocus={() => setPartyDropdownOpen(true)} placeholder={kind === "expense" ? "أدخل أو اختر اسم المستلم..." : "أدخل أو اختر اسم جهة الدفع..."}
                   placeholderTextColor="#90A4AE"
                   style={styles.input}
                   textAlign="right"
@@ -2493,6 +2535,24 @@ function TransactionModal({
             )}
             {(kind === "expense" || kind === "income") && (
               <View style={{ marginTop: 6, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1" }}>
+                {(partyDropdownOpen || savedParties.length > 0) && savedParties.length > 0 && (
+                  <View style={{ marginTop: 4, marginBottom: 6 }}>
+                    <Pressable onPress={() => setPartyDropdownOpen((v) => !v)} style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 5, paddingHorizontal: 10, backgroundColor: "#EFF6FF", borderRadius: 8, borderWidth: 1, borderColor: "#BFDBFE" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#1D4ED8" }}>{partyDropdownOpen ? "إخفاء القائمة المحفوظة ▲" : `اختر من القائمة المحفوظة (${savedParties.length}) ▼`}</Text>
+                    </Pressable>
+                    {partyDropdownOpen && (
+                      <View style={{ maxHeight: 140, marginTop: 4, borderRadius: 10, borderWidth: 1, borderColor: "#CBD5E1", backgroundColor: "#FFFFFF", overflow: "hidden" }}>
+                        <ScrollView nestedScrollEnabled>
+                          {savedParties.map((item, i) => (
+                            <Pressable key={i} onPress={() => { onChangePartyName && onChangePartyName(item); setPartyDropdownOpen(false); }} style={{ paddingVertical: 9, paddingHorizontal: 12, borderBottomWidth: i < savedParties.length - 1 ? 1 : 0, borderBottomColor: "#F1F5F9" }}>
+                              <Text style={{ textAlign: "right", fontSize: 13, fontWeight: "600", color: "#0F172A" }}>{item}</Text>
+                            </Pressable>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    )}
+                  </View>
+                )}
                 <Text style={styles.inputLabel}>{kind === "expense" ? "الباقي المرتجع لك (اختياري)" : "الباقي المرتجع للزبون (اختياري)"}</Text>
                 <View style={{ flexDirection: "row", gap: 6, marginBottom: 6, justifyContent: "flex-end" }}>
                   {["LBP", "USD", "EUR"].map((c) => (
