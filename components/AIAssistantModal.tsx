@@ -60,8 +60,9 @@ export function AIAssistantModal({
     Speech.stop();
     if (speakingId === id) { setSpeakingId(null); return; }
     setSpeakingId(id);
-    Speech.speak(text, {
-      language: "ar",
+    const clean = text.replace(/[🌀-🫿]/gu, "").trim();
+    Speech.speak(clean, {
+      language: "ar-SA", rate: 0.95,
       onDone: () => setSpeakingId(null),
       onStopped: () => setSpeakingId(null),
       onError: () => setSpeakingId(null),
