@@ -2473,19 +2473,7 @@ function TransactionModal({
       />
     </>
   )}
-  {(kind === "expense" || kind === "income") && (
-    <>
-      <Text style={styles.inputLabel}>{kind === "expense" ? "المستلم" : "جهة الدفع"}</Text>
-      <TextInput
-        value={partyName}
-        onChangeText={setPartyName}
-        placeholder={kind === "expense" ? "أدخل اسم المستلم..." : "أدخل اسم جهة الدفع..."}
-        placeholderTextColor="#90A4AE"
-        style={styles.input}
-        textAlign="right"
-      />
-    </>
-  )}
+  
   <Text style={styles.inputLabel}>البيان</Text>
           <TextInput
             value={title}
