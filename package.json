@@ -35,7 +35,7 @@
     "drizzle-orm": "^0.44.7",
     "expo": "~58.0.26",
     "expo-asset": "~58.0.21",
-    "expo-audio": "~58.0.12",
+    "expo-audio": "~58.0.0",
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.5",
@@ -76,8 +76,7 @@
     "superjson": "^1.13.3",
     "tailwind-merge": "^2.6.0",
     "zod": "^4.2.1",
-    "expo-updates": "*",
-    "expo-av": "*"
+    "expo-updates": "*"
   },
   "devDependencies": {
     "@expo/ngrok": "^4.1.3",

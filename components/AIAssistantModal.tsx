@@ -4,7 +4,7 @@ import {
   ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, Alert,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Audio } from "expo-av";
+import { useAudioRecorder, AudioModule, RecordingPresets } from "expo-audio";
 import * as FileSystem from "expo-file-system";
 
 export type ExtractedAITransaction = {
@@ -42,7 +42,7 @@ export function AIAssistantModal({
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [selectedAccId, setSelectedAccId] = useState<string>((accounts || [])[0]?.id || "");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -104,30 +104,22 @@ export function AIAssistantModal({
   };
   const toggleRecording = async () => {
     try {
-      if (recording && recordingRef.current) {
+      if (recording) {
         setRecording(false);
-        await recordingRef.current.stopAndUnloadAsync();
-        const uri = recordingRef.current.getURI();
-        recordingRef.current = null;
+        await recorder.stop();
+        const uri = recorder.uri;
         if (uri) {
           const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
           await sendPayload({ audioBase64: base64 });
         }
         return;
       }
-      const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert("تنبيه", "يرجى السماح بصلاحية الميكروفون لاستخدام الأوامر الصوتية.");
-        return;
-      }
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      const { recording: rec } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      recordingRef.current = rec;
+      const perm = await AudioModule.requestRecordingPermissionsAsync();
+      if (!perm.granted) { Alert.alert("تنبيه", "يرجى السماح بصلاحية الميكروفون."); return; }
+      await recorder.prepareToRecordAsync();
+      recorder.record();
       setRecording(true);
-    } catch {
-      setRecording(false);
-      Alert.alert("خطأ", "تعذر بدء التسجيل الصوتي.");
-    }
+    } catch { setRecording(false); Alert.alert("خطأ", "تعذر بدء التسجيل الصوتي."); }
   };
 
   const handleSaveExtracted = (msgId: string, tx: ExtractedAITransaction) => {
