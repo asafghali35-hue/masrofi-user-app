@@ -2296,14 +2296,14 @@ function TransactionModal({
   useEffect(() => { setPartyDropdownOpen(false); }, [visible, kind]);
   useEffect(() => {
     try {
-      if (!visible || !String(amount || "").trim() || typeof onChangeAccountId !== "function") return;
-      const cur = String(inputCurrency || "USD").toUpperCase();
+      if (!visible || !String(amount || "").trim() || typeof setAccountId !== "function") return;
+      const cur = String(displayCurrency || "USD").toUpperCase();
       const matched = (accounts || []).filter((a) => a && detectAccountCurrency(a).toUpperCase() === cur);
       if (matched.length > 0 && !matched.some((a) => a.id === accountId)) {
-        onChangeAccountId(matched[0].id);
+        setAccountId(matched[0].id);
       }
     } catch {}
-  }, [amount, inputCurrency, visible]);
+  }, [amount, displayCurrency, visible]);
   const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
   const [modalCustomGroups, setModalCustomGroups] = useState<Record<string, string[]>>({});
   useEffect(() => {
