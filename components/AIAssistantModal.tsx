@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Modal, View, Text, TextInput, Pressable, ScrollView,
   ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, Alert,
@@ -43,6 +43,7 @@ export function AIAssistantModal({
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  useEffect(() => { if (!visible) { Speech.stop(); setSpeakingId(null); } }, [visible]);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [selectedAccId, setSelectedAccId] = useState<string>((accounts || [])[0]?.id || "");
   const [messages, setMessages] = useState<ChatMessage[]>([
