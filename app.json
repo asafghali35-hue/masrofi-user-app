@@ -32,6 +32,12 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "السماح باستخدام الميكروفون للأوامر الصوتية"
+        }
       ]
     ],
     "experiments": {

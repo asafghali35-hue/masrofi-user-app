@@ -96,7 +96,7 @@ export function AIAssistantModal({
           saved: false,
         },
       ]);
-    } catch {
+    } catch (e: any) {
       setMessages((prev) => [...prev, { id: `net_${Date.now()}`, role: "assistant", text: "تعذر الاتصال بالسيرفر. تحقق من الإنترنت." }]);
     } finally {
       setLoading(false);
@@ -116,10 +116,11 @@ export function AIAssistantModal({
       }
       const perm = await AudioModule.requestRecordingPermissionsAsync();
       if (!perm.granted) { Alert.alert("تنبيه", "يرجى السماح بصلاحية الميكروفون."); return; }
+      await AudioModule.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
       setRecording(true);
-    } catch { setRecording(false); Alert.alert("خطأ", "تعذر بدء التسجيل الصوتي."); }
+    } catch { setRecording(false); Alert.alert("خطأ", "تعذر بدء التسجيل: " + (e?.message || String(e))); }
   };
 
   const handleSaveExtracted = (msgId: string, tx: ExtractedAITransaction) => {
