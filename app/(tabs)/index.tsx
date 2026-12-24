@@ -1860,7 +1860,7 @@ export default function HomeScreen() {
       <Text style={{ fontWeight: "900", fontSize: 15, color: "#0D7A5F" }}>
         {(() => {
           const a = accounts.find((x) => x.id === (p2pAccountId || accounts[0]?.id));
-          const c = detectAccountCurrency(a?).toUpperCase();
+          const c = detectAccountCurrency(a).toUpperCase();
           return c === "USD" ? "$" : c === "LBP" ? "ل.ل" : c === "EUR" ? "€" : c;
         })()}
       </Text>
