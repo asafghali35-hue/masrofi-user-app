@@ -842,7 +842,7 @@ export default function HomeScreen() {
       transactions.filter((item) => item.type === "income" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
         .reduce((sum, item) => {
           const acc = selectableAccounts.find((a) => a.id === item.accountId);
-          const c = detectAccountCurrency(acc?).toUpperCase();
+          const c = detectAccountCurrency(acc).toUpperCase();
           const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
           return sum + Number(item.amount || 0) * usdPerUnit;
         }, 0),
@@ -853,7 +853,7 @@ export default function HomeScreen() {
       transactions.filter((item) => item.type === "expense" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
         .reduce((sum, item) => {
           const acc = selectableAccounts.find((a) => a.id === item.accountId);
-          const c = detectAccountCurrency(acc?).toUpperCase();
+          const c = detectAccountCurrency(acc).toUpperCase();
           const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
           return sum + Number(item.amount || 0) * usdPerUnit;
         }, 0),
@@ -1102,7 +1102,7 @@ export default function HomeScreen() {
       if (asPdf && Platform.OS !== "web") {
         const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${(() => {
     const rAcc = (accounts || []).find((a) => a.id === selectedTransaction.accountId);
-    const rCurr = detectAccountCurrency(rAcc?).toUpperCase();
+    const rCurr = detectAccountCurrency(rAcc).toUpperCase();
     return formatMoney(selectedTransaction.amount, rCurr as any, 1);
   })()}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
         const file = await Print.printToFileAsync({ html });
