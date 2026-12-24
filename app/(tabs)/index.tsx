@@ -209,6 +209,9 @@ function detectAccountCurrency(acc: any, tx?: any): string {
   const label = `${acc?.name || ""} ${String(acc?.id || "")} ${String(tx?.accountId || "")}`.toLowerCase();
   if (label.includes("lbp") || label.includes("لبنان") || label.includes("ليرة") || label.includes("ل.ل")) return "LBP";
   if (label.includes("eur") || label.includes("يورو")) return "EUR";
+  if (label.includes("aed") || label.includes("درهم") || label.includes("إماراتي") || label.includes("اماراتي")) return "AED";
+  if (label.includes("sar") || label.includes("ريال") || label.includes("سعودي")) return "SAR";
+  if (label.includes("egp") || label.includes("مصري") || label.includes("جنيه")) return "EGP";
   return raw || "USD";
 }
 
@@ -828,7 +831,7 @@ export default function HomeScreen() {
   const totalBalance = useMemo(
     () =>
       visibleAccounts.reduce((sum, account) => {
-        const c = (account.currency || (String(account.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+        const c = detectAccountCurrency(account).toUpperCase();
         const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
         return sum + Number(account.balance || 0) * usdPerUnit;
       }, 0),
@@ -839,7 +842,7 @@ export default function HomeScreen() {
       transactions.filter((item) => item.type === "income" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
         .reduce((sum, item) => {
           const acc = selectableAccounts.find((a) => a.id === item.accountId);
-          const c = (acc?.currency || (String(item.accountId || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          const c = detectAccountCurrency(acc?).toUpperCase();
           const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
           return sum + Number(item.amount || 0) * usdPerUnit;
         }, 0),
@@ -850,7 +853,7 @@ export default function HomeScreen() {
       transactions.filter((item) => item.type === "expense" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
         .reduce((sum, item) => {
           const acc = selectableAccounts.find((a) => a.id === item.accountId);
-          const c = (acc?.currency || (String(item.accountId || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          const c = detectAccountCurrency(acc?).toUpperCase();
           const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
           return sum + Number(item.amount || 0) * usdPerUnit;
         }, 0),
@@ -1099,7 +1102,7 @@ export default function HomeScreen() {
       if (asPdf && Platform.OS !== "web") {
         const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${(() => {
     const rAcc = (accounts || []).find((a) => a.id === selectedTransaction.accountId);
-    const rCurr = (rAcc?.currency || (selectedTransaction.accountId?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+    const rCurr = detectAccountCurrency(rAcc?).toUpperCase();
     return formatMoney(selectedTransaction.amount, rCurr as any, 1);
   })()}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
         const file = await Print.printToFileAsync({ html });
@@ -1158,7 +1161,7 @@ export default function HomeScreen() {
       const authUser = await Auth.getUserInfo();
       const senderUsername = (ws?.username || (authUser as any)?.username || (authUser as any)?.name || "").trim();
       if (!senderUsername) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
-      const currency = srcAcc.id.toLowerCase().includes("lbp") ? "LBP" : "USD";
+      const currency = detectAccountCurrency(srcAcc);
       const { result } = await callP2PServer("transfer.send", {
         fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
       });
@@ -1181,8 +1184,8 @@ export default function HomeScreen() {
 
   async function finalizeIncomingTransfer(tx: any, autoCreateBox: boolean) {
     const txCurrUpper = String(tx.currency || "USD").toUpperCase();
-    let targetAcc = accounts.find((a) => a.id === receiveTargetAccountId && (a.currency || (String(a.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === txCurrUpper)
-      || accounts.find((a) => (a.currency || (String(a.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === txCurrUpper);
+    let targetAcc = accounts.find((a) => a.id === receiveTargetAccountId && detectAccountCurrency(a).toUpperCase() === txCurrUpper)
+      || accounts.find((a) => detectAccountCurrency(a).toUpperCase() === txCurrUpper);
     let workingAccounts = [...accounts];
     if (!targetAcc && autoCreateBox) {
       targetAcc = {
@@ -1234,7 +1237,7 @@ export default function HomeScreen() {
 
   async function confirmIncomingTransfer(tx: any) {
     const txCurrUpper = String(tx.currency || "USD").toUpperCase();
-    const hasMatchingBox = accounts.some((a) => (a.currency || (String(a.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === txCurrUpper);
+    const hasMatchingBox = accounts.some((a) => detectAccountCurrency(a).toUpperCase() === txCurrUpper);
     if (!hasMatchingBox) {
       const senderFull = (tx.fromFullName || tx.fromUsername || "").trim();
       Alert.alert(
@@ -1550,7 +1553,7 @@ export default function HomeScreen() {
               <Text style={styles.accountName} numberOfLines={1}>
                 {account.name}
               </Text>
-              <Text style={styles.accountBalance}>{formatMoney(account.balance, (account.currency || (String(account.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")) as any)}</Text>
+              <Text style={styles.accountBalance}>{formatMoney(account.balance, detectAccountCurrency(account) as any)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -1857,7 +1860,7 @@ export default function HomeScreen() {
       <Text style={{ fontWeight: "900", fontSize: 15, color: "#0D7A5F" }}>
         {(() => {
           const a = accounts.find((x) => x.id === (p2pAccountId || accounts[0]?.id));
-          const c = (a?.currency || (a?.id?.toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase();
+          const c = detectAccountCurrency(a?).toUpperCase();
           return c === "USD" ? "$" : c === "LBP" ? "ل.ل" : c === "EUR" ? "€" : c;
         })()}
       </Text>
@@ -2419,7 +2422,7 @@ function TransactionModal({
                       onPress={() => {
                         try {
     setInputCurrency(cur);
-    const matched = (accounts || []).filter((a) => (a.currency || (String(a.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === cur);
+    const matched = (accounts || []).filter((a) => detectAccountCurrency(a).toUpperCase() === cur);
     if (matched.length > 0) onChangeAccountId(matched[0].id);
     else onChangeAccountId("");
   } catch {}
@@ -2671,7 +2674,7 @@ function TransactionModal({
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => { setInputCurrency(item); const found = accounts.find((a) => (a.currency || (String(a.id || "").toLowerCase().includes("lbp") ? "LBP" : "USD")).toUpperCase() === item.toUpperCase()); if (found) onChangeAccountId(found.id); }}
+                  onPress={() => { setInputCurrency(item); const found = accounts.find((a) => detectAccountCurrency(a).toUpperCase() === item.toUpperCase()); if (found) onChangeAccountId(found.id); }}
                   style={[
                     styles.calculatorCurrencyChip,
                     inputCurrency === item &&
