@@ -2223,6 +2223,18 @@ function TransactionModal({
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [calculatorVisible, setCalculatorVisible] = useState(false);
+  const [partyName, setPartyName] = useState("");
+  useEffect(() => { setPartyName(""); }, [visible, kind]);
+  useEffect(() => {
+    try {
+      if (!visible || !String(amount || "").trim() || typeof onChangeAccountId !== "function") return;
+      const cur = String(inputCurrency || "USD").toUpperCase();
+      const matched = (accounts || []).filter((a) => a && detectAccountCurrency(a).toUpperCase() === cur);
+      if (matched.length > 0 && !matched.some((a) => a.id === accountId)) {
+        onChangeAccountId(matched[0].id);
+      }
+    } catch {}
+  }, [amount, inputCurrency, visible]);
   const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
   const [modalCustomGroups, setModalCustomGroups] = useState<Record<string, string[]>>({});
   useEffect(() => {
@@ -2440,7 +2452,20 @@ function TransactionModal({
                     </Pressable>
                   ))}
                 </View>
-          <Text style={styles.inputLabel}>البيان</Text>
+          {(kind === "expense" || kind === "income") && (
+              <>
+                <Text style={styles.inputLabel}>{kind === "expense" ? "المستلم" : "جهة الدفع"}</Text>
+                <TextInput
+                  value={partyName}
+                  onChangeText={setPartyName}
+                  placeholder={kind === "expense" ? "أدخل اسم المستلم..." : "أدخل اسم جهة الدفع..."}
+                  placeholderTextColor="#90A4AE"
+                  style={styles.input}
+                  textAlign="right"
+                />
+              </>
+            )}
+            <Text style={styles.inputLabel}>البيان</Text>
           <TextInput
             value={title}
             onChangeText={setTitle}
@@ -2650,7 +2675,16 @@ function TransactionModal({
               تم إرفاق {attachments.length} ملف/صورة/تسجيل
             </Text>
           )}
-          <Pressable style={[styles.saveButton, { backgroundColor: liveAccent }]} onPress={onSave}>
+          <Pressable style={[styles.saveButton, { backgroundColor: liveAccent }]} onPress={() => {
+    const pClean = partyName.trim();
+    if (pClean && (kind === "expense" || kind === "income")) {
+      const tag = (kind === "expense" ? "المستلم: " : "جهة الدفع: ") + pClean;
+      if (!String(title || "").includes(tag)) {
+        onChangeTitle(title.trim() ? title.trim() + " (" + tag + ")" : tag);
+      }
+    }
+    setTimeout(onSave, 0);
+  }}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
           </Pressable>
