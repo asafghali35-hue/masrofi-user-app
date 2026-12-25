@@ -31,7 +31,8 @@ import {
   Text,
   TextInput,
   View,
-, Image } from "react-native";
+  Image,
+} from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect, useRouter } from "expo-router";
 
