@@ -3029,7 +3029,7 @@ function TransactionModal({
                         <Image source={{ uri }} style={{ width: 96, height: 76, borderRadius: 10, borderWidth: 1, borderColor: "#CFE4DC" }} resizeMode="cover" />
                         <Pressable
                           onPress={() => {
-                            setCurrencyPhotos((prev) => prev.filter((_, i) => i !== idx));
+                            setCurrencyPhotos((prev) => { const next = prev.filter((_, i) => i !== idx); if (next.length === 0) { setDetectedPhotoAmount(0); setDetectedPhotoCurrency(""); } return next; });
                             setAttachments((prev) => prev.filter((att) => att.uri !== uri));
                           }}
                           style={{ position: "absolute", top: 4, left: 4, backgroundColor: "rgba(198,40,40,0.88)", width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
@@ -3114,13 +3114,13 @@ function TransactionModal({
               return;
             }
             const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-            if (detectedPhotoAmount > 0 && enteredAmt > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
+            if (detectedPhotoAmount > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
               Alert.alert(
-                "⚠️ تنبيه اختلاف المبلغ",
-                `المبلغ المدخل (${enteredAmt.toLocaleString()}) لا يطابق قيمة العملة المصورة (${detectedPhotoAmount.toLocaleString()}). هل تريد تعديل المبلغ أم متابعة الحفظ؟`,
+                "⛔ المبلغ لا يطابق الصور",
+                `مجموع العملات المصوَّرة هو (${detectedPhotoAmount.toLocaleString()}) ولا يمكن حفظ (${enteredAmt.toLocaleString()})!\nاضغط على "تصحيح المبلغ" لاعتماد القيمة الصحيحة.`,
                 [
-                  { text: "تعديل المبلغ", style: "cancel" },
-                  { text: "متابعة الحفظ", onPress: proceedSave },
+                  { text: "إلغاء", style: "cancel" },
+                  { text: "تصحيح المبلغ إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => onChangeAmount(String(detectedPhotoAmount)) },
                 ]
               );
               return;
