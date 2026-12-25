@@ -2519,6 +2519,7 @@ function TransactionModal({
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
+  const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
   async function scanCurrencySerials() {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -2549,6 +2550,7 @@ function TransactionModal({
         const isLbpImg = /LIVRES|LIBAN|MILLE|BANQUE DU LIBAN|مصرف لبنان|ليرة/.test(upperRaw);
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
+        if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
         let unitVal = 0;
@@ -3015,8 +3017,18 @@ function TransactionModal({
               setCurrencyPhotoUri("");
               setSerialNumbersText("");
               setDetectedPhotoAmount(0);
+              setDetectedPhotoCurrency("");
               setTimeout(onSave, 0);
             };
+            const finalBoxObj = accounts.find((a) => a.id === accountId);
+            const finalBoxCurr = finalBoxObj ? detectAccountCurrency(finalBoxObj).toUpperCase() : "";
+            if (detectedPhotoCurrency && finalBoxCurr && detectedPhotoCurrency !== finalBoxCurr) {
+              Alert.alert(
+                "⛔ عملة غير متطابقة",
+                `لا يمكن حفظ العملية! العملة المصوَّرة هي (${detectedPhotoCurrency === "LBP" ? "ليرة لبنانية LBP" : "دولار أمريكي USD"}) بينما الصندوق المختار هو (${finalBoxCurr}).\nيرجى اختيار الصندوق الموازي لعملة الصورة.`
+              );
+              return;
+            }
             const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             if (detectedPhotoAmount > 0 && enteredAmt > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
               Alert.alert(
