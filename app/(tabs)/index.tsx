@@ -1789,7 +1789,15 @@ function editSelectedTransaction() {
           <View style={styles.receiptSheet}>
             <View style={styles.sheetHandle} />
             <View style={styles.receiptHeader}>
-              <Text style={styles.sheetTitle}>إيصال العملية</Text>
+              {previewPhotoUri && (
+                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(10,18,14,0.96)", zIndex: 999, borderRadius: 24, padding: 16, justifyContent: "center", alignItems: "center" }}>
+                    <Pressable onPress={() => setPreviewPhotoUri(null)} style={{ position: "absolute", top: 14, right: 14, zIndex: 1000, backgroundColor: "#C62828", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}>
+                      <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 13 }}>✕ إغلاق الصورة</Text>
+                    </Pressable>
+                    <Image source={{ uri: previewPhotoUri }} style={{ width: "100%", height: "82%" }} resizeMode="contain" />
+                  </View>
+                )}
+                <Text style={styles.sheetTitle}>إيصال العملية</Text>
               <Pressable onPress={() => setModal(null)}>
                 <MaterialIcons name="close" size={23} color="#6A7770" />
               </Pressable>
