@@ -2539,26 +2539,12 @@ function TransactionModal({
         fd.append("detectOrientation", "true");
         fd.append("OCREngine", "2");
         fd.append("scale", "true");
-        fd.append("detectOrientation", "true");
         const ocrRes = await fetch("https://ocr.space", { method: "POST", headers: { apikey: "helloworld" }, body: fd });
         const ocrJson = await ocrRes.json();
         const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "");
         const usdMatches = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
         const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,9}\b/g) || [];
         const combined = Array.from(new Set([...usdMatches, ...lbpMatches].map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))));
-        const upperRaw = rawText.toUpperCase();
-        const isLbpImg = /LIVRES|LIVR|LIBAN|MILLE|BANQUE DU LI|مصرف لبنان|ليرة/.test(upperRaw);
-        const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
-        const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
-        const selectedAccObj = accounts.find((a) => a.id === accountId);
-        const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
-
-        if (detectedImgCurr && boxCurr && detectedImgCurr !== boxCurr) {
-          Alert.alert(
-            "⛔ عملة غير متطابقة",
-            `الصورة لعملة (${detectedImgCurr === "LBP" ? "ليرة لبنانية LBP" : "دولار أمريكي USD"}) بينما الصندوق المختار بعملة (${boxCurr}).\nيرجى اختيار الصندوق الموازي لعملة الصورة قبل المتابعة!`
-          );
-        }
         const upperRaw = rawText.toUpperCase();
         const isLbpImg = /LIVRES|LIBAN|MILLE|BANQUE DU LIBAN|مصرف لبنان|ليرة/.test(upperRaw);
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
