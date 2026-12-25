@@ -2600,6 +2600,34 @@ function TransactionModal({
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
+        let unitVal = 0;
+        if (detectedImgCurr === "LBP") {
+          if (/100[,.\s]?000|CENT\s*MILLE/.test(upperRaw)) unitVal = 100000;
+          else if (/50[,.\s]?000|CINQUANTE\s*MILLE/.test(upperRaw)) unitVal = 50000;
+          else if (/20[,.\s]?000|VINGT\s*MILLE/.test(upperRaw)) unitVal = 20000;
+          else if (/10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/.test(upperRaw)) unitVal = 10000;
+          else if (/5[,.\s]?000|CINQ\s*MILLE/.test(upperRaw)) unitVal = 5000;
+          else if (/1[,.\s]?000|MILLE\s*LIVRES/.test(upperRaw)) unitVal = 1000;
+        } else if (detectedImgCurr === "USD") {
+          if (/\b100\b/.test(upperRaw)) unitVal = 100;
+          else if (/\b50\b/.test(upperRaw)) unitVal = 50;
+          else if (/\b20\b/.test(upperRaw)) unitVal = 20;
+          else if (/\b10\b/.test(upperRaw)) unitVal = 10;
+          else if (/\b5\b/.test(upperRaw)) unitVal = 5;
+          else if (/\b1\b/.test(upperRaw)) unitVal = 1;
+        }
+        const notesCount = Math.max(1, combined.length);
+        const estTotal = unitVal > 0 ? unitVal * notesCount : 0;
+        if (estTotal > 0) {
+          const updatedTotal = detectedPhotoAmount + estTotal;
+          setDetectedPhotoAmount(updatedTotal);
+          onChangeAmount(String(updatedTotal));
+        }
+        const existingSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
+        const dupSerials = combined.filter((sn) => existingSerials.includes(sn));
+        if (dupSerials.length > 0) {
+          Alert.alert("⚠️ تنبيه تكرار ورقة", "الرقم التسلسلي (" + dupSerials.join(", ") + ") تم تصويره مسبقاً في نفس السند!");
+        }
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
         const mismatchWarn =
