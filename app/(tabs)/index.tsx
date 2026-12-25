@@ -1161,16 +1161,29 @@ export default function HomeScreen() {
   }
 
   async function callP2PServer(procedure: string, payload: Record<string, any>) {
-    const ws = await getSyncWorkspace();
-    const base = (ws?.apiBaseUrl || "https://masrofi-admin-new.onrender.com").replace(/\/$/, "");
-    const res = await fetch(`${base}/api/trpc/${procedure}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ json: payload }),
-    });
-    const data = await res.json();
-    return { result: data?.result?.data?.json ?? data?.result?.data ?? data, ws };
+  const ws = await getSyncWorkspace();
+  const defUrl = (s.match(/https:\/\/[^"]+\.onrender\.com/) || [""])[0];
+  const rawBase = ws?.apiBaseUrl && !ws.apiBaseUrl.includes("localhost") && !ws.apiBaseUrl.includes("127.0.0.1") ? ws.apiBaseUrl : defUrl;
+  const base = rawBase.replace(/\/+$/, "");
+  let lastErr: any;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetch(`${base}/api/trpc/${procedure}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ json: payload }),
+      });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = JSON.parse(text);
+      return { result: data?.result?.data?.json ?? data?.result?.data ?? data, ws };
+    } catch (e) {
+      lastErr = e;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 4000));
+    }
   }
+  throw lastErr;
+}
 
   async function lookupRecipient() {
     const q = p2pToUser.trim();
