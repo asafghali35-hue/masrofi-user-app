@@ -2515,7 +2515,7 @@ function TransactionModal({
       );
     }
   }
-  const [currencyPhotoUri, setCurrencyPhotoUri] = useState<string>("");
+  const [currencyPhotos, setCurrencyPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
@@ -2581,8 +2581,12 @@ function TransactionModal({
           : "";
 
         if (combined.length > 0) {
-          const numbered = combined.map((sn, idx) => `${idx + 1}- ${sn}`).join("\n");
-          setSerialNumbersText((prev) => (prev.trim() ? prev.trim() + "\n" + numbered : numbered));
+          setSerialNumbersText((prev) => {
+            const existingLines = prev.trim() ? prev.trim().split("\n").filter(Boolean) : [];
+            const startIdx = existingLines.length;
+            const numbered = combined.map((sn, idx) => `${startIdx + idx + 1}- ${sn}`).join("\n");
+            return existingLines.length > 0 ? existingLines.join("\n") + "\n" + numbered : numbered;
+          });
           Alert.alert(
             mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
             `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}${amountWarn}`
@@ -2961,9 +2965,31 @@ function TransactionModal({
             <MaterialIcons name="photo-camera" size={20} color="#0D7A5F" />
             <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 14 }}>{scanningSerials ? "جاري قراءة الأرقام التسلسلية..." : "💵 تصوير عملة واستخراج التسلسلي"}</Text>
           </Pressable>
-          {(currencyPhotoUri || serialNumbersText.trim().length > 0) && (
+          {(currencyPhotos.length > 0 || serialNumbersText.trim().length > 0) && (
             <View style={{ backgroundColor: "#F8FBFA", borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: "#D5E8E0" }}>
-              {currencyPhotoUri ? <Image source={{ uri: currencyPhotoUri }} style={{ width: "100%", height: 140, borderRadius: 10, marginBottom: 8 }} resizeMode="cover" /> : null}
+              {currencyPhotos.length > 0 && (
+                <View style={{ marginBottom: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>
+                    📸 صور العملات الملتقطة ({currencyPhotos.length}) — يمكنك التصوير مجدداً لإضافة المزيد:
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
+                    {currencyPhotos.map((uri, idx) => (
+                      <View key={"cphoto-" + idx} style={{ position: "relative" }}>
+                        <Image source={{ uri }} style={{ width: 96, height: 76, borderRadius: 10, borderWidth: 1, borderColor: "#CFE4DC" }} resizeMode="cover" />
+                        <Pressable
+                          onPress={() => {
+                            setCurrencyPhotos((prev) => prev.filter((_, i) => i !== idx));
+                            setAttachments((prev) => prev.filter((att) => att.uri !== uri));
+                          }}
+                          style={{ position: "absolute", top: 4, left: 4, backgroundColor: "rgba(198,40,40,0.88)", width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
+                        >
+                          <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "900" }}>✕</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
               <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🔢 الأرقام التسلسلية للعملة (تُحفظ تلقائياً مع السند):</Text>
               <TextInput value={serialNumbersText} onChangeText={setSerialNumbersText} placeholder="ستظهر الأرقام التسلسلية المستخرجة هنا أو اكتبها..." multiline style={[styles.input, { minHeight: 68, textAlignVertical: "top", marginBottom: 0 }]} textAlign="right" />
             </View>
@@ -3014,7 +3040,7 @@ function TransactionModal({
                   setDetails(details.trim() ? details.trim() + "\n" + snBlock : snBlock);
                 }
               }
-              setCurrencyPhotoUri("");
+              setCurrencyPhotos([]);
               setSerialNumbersText("");
               setDetectedPhotoAmount(0);
               setDetectedPhotoCurrency("");
