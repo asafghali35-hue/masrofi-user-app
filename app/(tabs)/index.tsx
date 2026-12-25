@@ -1087,8 +1087,19 @@ export default function HomeScreen() {
     setModal("receipt");
   }
 
-  function editSelectedTransaction() {
-    if (!selectedTransaction) return;
+  function isLockedTransferTransaction(tx: Transaction | null | undefined) {
+  if (!tx) return false;
+  const cat = String(tx.category || "").trim();
+  const det = String(tx.details || "").trim();
+  const id = String(tx.id || "").trim();
+  return cat === "حوالات مستلمة" || cat === "تحويل لمستخدم" || det.includes("رقم الحوالة:") || id.endsWith("-IN");
+}
+
+function editSelectedTransaction() {
+  if (!selectedTransaction) return;
+  if (isLockedTransferTransaction(selectedTransaction)) {
+    return Alert.alert("معاملة مقفلة", "لا يمكن تعديل الحوالات المالية بعد تأكيدها.");
+  }
     setEditingId(selectedTransaction.id);
     setAttachments(selectedTransaction.attachments ?? []);
     setAmount(
@@ -1105,7 +1116,10 @@ export default function HomeScreen() {
   }
 
   function deleteSelectedTransaction() {
-    if (!selectedTransaction) return;
+  if (!selectedTransaction) return;
+  if (isLockedTransferTransaction(selectedTransaction)) {
+    return Alert.alert("معاملة مقفلة", "لا يمكن حذف الحوالات المالية بعد تأكيدها.");
+  }
     const remove = () => {
       setAccounts((current) =>
         applyTransactionDelta(current, selectedTransaction, -1),
@@ -1881,16 +1895,30 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 17, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>حوالة واردة ({incomingTransfers.length})</Text>
           <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "right" }}>المُرسِل: {incomingTransfers[0].fromFullName || incomingTransfers[0].fromUsername}</Text>
           <Text style={{ fontSize: 18, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginVertical: 4 }}>المبلغ: {incomingTransfers[0].amount} {incomingTransfers[0].currency}</Text>
-          <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
-            {accounts.map((acc) => {
-              const sel = (receiveTargetAccountId || accounts[0]?.id) === acc.id;
+          {(() => {
+              const reqCurr = String(incomingTransfers[0]?.currency || "USD").toUpperCase();
+              const matchingAccs = accounts.filter((acc) => detectAccountCurrency(acc).toUpperCase() === reqCurr);
+              if (matchingAccs.length === 0) {
+                return (
+                  <Text style={{ fontSize: 13, color: "#92400E", backgroundColor: "#FEF3C7", padding: 8, borderRadius: 8, textAlign: "right", marginBottom: 8 }}>
+                    لا يوجد لديك صندوق بعملة {reqCurr} حالياً؛ سيتم إنشاء صندوق موازٍ بعملة {reqCurr} تلقائياً عند التأكيد.
+                  </Text>
+                );
+              }
+              const activeId = matchingAccs.some((a) => a.id === receiveTargetAccountId) ? receiveTargetAccountId : matchingAccs[0].id;
               return (
-                <Pressable key={acc.id} onPress={() => setReceiveTargetAccountId(acc.id)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, marginRight: 8, backgroundColor: sel ? "#0D7A5F" : "#EEF3F0" }}>
-                  <Text style={{ color: sel ? "#FFF" : "#14221F", fontWeight: "700" }}>{acc.name}</Text>
-                </Pressable>
+                <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
+                  {matchingAccs.map((acc) => {
+                    const sel = activeId === acc.id;
+                    return (
+                      <Pressable key={acc.id} onPress={() => setReceiveTargetAccountId(acc.id)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, marginRight: 8, backgroundColor: sel ? "#0D7A5F" : "#EEF3F0" }}>
+                        <Text style={{ color: sel ? "#FFF" : "#14221F", fontWeight: "700" }}>{acc.name}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
               );
-            })}
-          </ScrollView>
+            })()}
           <Pressable disabled={p2pBusy} onPress={() => confirmIncomingTransfer(incomingTransfers[0])} style={{ backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
             <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري التأكيد..." : "تأكيد الاستلام وإيداع في صندوقي"}</Text>
           </Pressable>
