@@ -88,7 +88,7 @@ const STORAGE_KEY = "masrofi-dashboard-v1";
 const CATEGORY_STORAGE_KEY = "masrofi-custom-categories-v1";
 const CATEGORY_GROUPS_STORAGE_KEY = "masrofi-category-groups-v1";
 const APP_NAME = "حساباتي";
-const CREATOR_NAME = "";
+const CREATOR_NAME = "أبو محمد دهيني";
 const CREATOR_EMAIL = "alifat@ymail.com";
 const CATEGORY_GROUPS: Record<string, string[]> = {
   الوقود: ["وقود سيارة", "وقود دراجة نارية", "وقود تدفئة"],

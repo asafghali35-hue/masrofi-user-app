@@ -154,6 +154,7 @@ export default function SettingsScreen() {
     Record<string, string[]>
   >(BUILT_IN_CATEGORY_GROUPS);
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
+  const [userGuideVisible, setUserGuideVisible] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryType, setNewCategoryType] = useState<"main" | "sub">(
     "main",
@@ -1244,18 +1245,85 @@ export default function SettingsScreen() {
             onPress={signOut}
           />
           <SettingRow
+            icon="menu-book"
+            title="📖 دليل تشغيل البرنامج"
+            description="شرح خطوة بخطوة لجميع ميزات الصناديق، السندات، التصوير، والتحويلات"
+            onPress={() => setUserGuideVisible(true)}
+          />
+          <SettingRow
             icon="info-outline"
             title="عن التطبيق"
-            description="حساباتي | powersol · الإصدار 1.0.1"
+            description="تطبيق مصروفي — نظام متكامل لإدارة الصناديق المالية. تصميم وتطوير: أبو محمد دهيني"
             onPress={() =>
               Alert.alert(
-                "حساباتي",
-                "نظام محاسبي شخصي من powersol\nalifat@ymail.com",
+                "عن تطبيق مصروفي",
+                "تطبيق مصروفي — نظام متكامل لإدارة الصناديق المالية، متابعة المقبوضات والمدفوعات، وتوثيق الحوالات بدقة وأمان.\n\nتصميم وتطوير: أبو محمد دهيني."
               )
             }
           />
+          <View style={{ marginTop: 12, backgroundColor: "#F4F9F7", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#CFE4DC" }}>
+            <Text style={{ fontSize: 13, lineHeight: 22, color: "#1F2E28", textAlign: "right" }}>
+              «تطبيق مصروفي — نظام متكامل لإدارة الصناديق المالية، متابعة المقبوضات والمدفوعات، وتوثيق الحوالات بدقة وأمان.{" "}
+              <Text style={{ color: "#0D7A5F", fontWeight: "900", backgroundColor: "#DFF2EA" }}>
+                تصميم وتطوير: أبو محمد دهيني.
+              </Text>
+              »
+            </Text>
+          </View>
         </View>
       </ScrollView>
+      <Modal
+        visible={userGuideVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setUserGuideVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(15, 28, 22, 0.55)", justifyContent: "flex-end" }}>
+          <View style={{ backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "88%" }}>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "#E3ECE8" }}>
+              <Text style={{ fontSize: 18, fontWeight: "900", color: "#0D7A5F" }}>📖 دليل تشغيل برنامج مصروفي</Text>
+              <Pressable onPress={() => setUserGuideVisible(false)} style={{ padding: 6 }}>
+                <MaterialIcons name="close" size={24} color="#1A2E25" />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {[
+                {
+                  t: "1. إدارة الصناديق والعملات المتعددة",
+                  b: "• من الواجهة الرئيسية يمكنك إنشاء صناديق مالية متعددة (مثل: دولار USD، ليرة لبنانية LBP، أو أي عملة أخرى).\n• يظهر رصيد كل صندوق بشكل مستقل ومباشر في الأعلى."
+                },
+                {
+                  t: "2. تسجيل سندات القبض والدفع",
+                  b: "• اضغط على (سند قبض) لإضافة مبلغ وارد إلى الصندوق، أو (سند دفع) لتسجيل مصروف أو دفعة صادرة.\n• حدد الصندوق، المبلغ، واختر أو اكتب اسم جهة الدفع أو المستلم لحفظه في السجل."
+                },
+                {
+                  t: "3. تصوير العملات واستخراج الأرقام التسلسلية",
+                  b: "• داخل أي سند، اضغط على زر (💵 تصوير عملة واستخراج التسلسلي) ووجّه الكاميرا نحو زاوية الرقم التسلسلي للورقة أو رزمة الأوراق.\n• سيستخرج التطبيق الأرقام التسلسلية تلقائياً ويحفظها مع الصورة داخل تفاصيل السند.\n• ينبّهك التطبيق تلقائياً إذا اختلفت عملة الصورة أو قيمتها عن الصندوق أو المبلغ المدخل."
+                },
+                {
+                  t: "4. التحويلات المالية بين المستخدمين (P2P)",
+                  b: "• اختر (تحويل مالي لمستخدم آخر)، أدخل اسم المستخدم واضغط (تحقق) للتأكد من اسمه الكامل، ثم أدخل المبلغ وأرسل الحوالة.\n• عند استلام حوالة واردة، تُوضع حصراً في الصندوق الموازي لعملتها، وتُقفل الحوالات المؤكدة لحمايتها من التعديل أو الحذف.\n• يصلك إشعار فوري بمجرد تأكيد المستلم استلام الحوالة، ويمكنك مراجعة جميع التأكيدات في (كشف تأكيدات الاستلام)."
+                },
+                {
+                  t: "5. الكشوفات وجرد الحركات",
+                  b: "• من تبويب (الكشوفات) يمكنك تصفية الحركات حسب التاريخ، الصندوق، أو العملة.\n• يعرض الكشف مجموع التحويلات الواردة لحال والتحويلات الصادرة لحال، وعند الضغط على أي تحويلة تظهر تفاصيلها الكاملة مع صور العملات المرفقة."
+                }
+              ].map((sec, i) => (
+                <View key={"guide-" + i} style={{ backgroundColor: "#F6FAF8", borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "#DCEAE3" }}>
+                  <Text style={{ fontSize: 15, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>{sec.t}</Text>
+                  <Text style={{ fontSize: 13, lineHeight: 21, color: "#24352E", textAlign: "right" }}>{sec.b}</Text>
+                </View>
+              ))}
+              <View style={{ alignItems: "center", paddingVertical: 10 }}>
+                <Text style={{ fontSize: 13, fontWeight: "800", color: "#0D7A5F" }}>تصميم وتطوير: أبو محمد دهيني</Text>
+              </View>
+            </ScrollView>
+            <Pressable onPress={() => setUserGuideVisible(false)} style={{ backgroundColor: "#0D7A5F", borderRadius: 12, paddingVertical: 12, alignItems: "center", marginTop: 8 }}>
+              <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 15 }}>إغلاق الدليل</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={categoryModalVisible}
         transparent
