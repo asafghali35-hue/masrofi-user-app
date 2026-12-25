@@ -31,7 +31,7 @@ import {
   Text,
   TextInput,
   View,
-} from "react-native";
+, Image } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect, useRouter } from "expo-router";
 
@@ -440,6 +440,19 @@ export default function HomeScreen() {
   const [details, setDetails] = useState("");
   const [category, setCategory] = useState("أخرى");
   const [p2pModalOpen, setP2pModalOpen] = useState(false);
+  const [p2pReceiptsModalOpen, setP2pReceiptsModalOpen] = useState(false);
+  const [p2pReceiptLogs, setP2pReceiptLogs] = useState<Array<{ id: string; toName: string; amount: string | number; currency: string; confirmedAt: string }>>([]);
+
+  useEffect(() => {
+    getAccountStorageItem("masrofi_p2p_receipts_v1")
+      .then((raw) => {
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setP2pReceiptLogs(parsed);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [aiModalOpen, setAiModalOpen] = useState(false);
 
   const handleConfirmAITransaction = (tx: ExtractedAITransaction, accId: string) => {
