@@ -1166,7 +1166,7 @@ export default function HomeScreen() {
   const rawBase = ws?.apiBaseUrl && !ws.apiBaseUrl.includes("localhost") && !ws.apiBaseUrl.includes("127.0.0.1") ? ws.apiBaseUrl : defUrl;
   const base = rawBase.replace(/\/+$/, "");
   let lastErr: any;
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const res = await fetch(`${base}/api/trpc/${procedure}`, {
         method: "POST",
@@ -1179,7 +1179,7 @@ export default function HomeScreen() {
       return { result: data?.result?.data?.json ?? data?.result?.data ?? data, ws };
     } catch (e) {
       lastErr = e;
-      if (attempt < 2) await new Promise((r) => setTimeout(r, 4000));
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 4000));
     }
   }
   throw lastErr;
@@ -1197,9 +1197,9 @@ export default function HomeScreen() {
         setP2pVerifiedName("");
         Alert.alert("غير موجود", result?.error || "المستخدم غير موجود");
       }
-    } catch {
-      Alert.alert("خطأ اتصال", "تعذر التحقق من المستلم");
-    } finally {
+    } catch (e: any) {
+    Alert.alert("خطأ اتصال", "تعذر التحقق من المستلم\n" + (e?.message || String(e)));
+  } finally {
       setP2pBusy(false);
     }
   }
@@ -1230,9 +1230,9 @@ export default function HomeScreen() {
       } as any, ...prev]);
       setP2pModalOpen(false);
       Alert.alert("تم إرسال الحوالة ", `أُرسلت ${num} ${currency} إلى ${tx.toFullName || tx.toUsername}`);
-    } catch {
-      Alert.alert("خطأ", "تعذر إرسال الحوالة");
-    } finally {
+    } catch (e: any) {
+    Alert.alert("خطأ", "تعذر إرسال الحوالة\n" + (e?.message || String(e)));
+  } finally {
       setP2pBusy(false);
     }
   }
