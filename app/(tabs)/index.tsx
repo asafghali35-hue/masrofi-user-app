@@ -2518,6 +2518,7 @@ function TransactionModal({
   const [currencyPhotoUri, setCurrencyPhotoUri] = useState<string>("");
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
+  const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   async function scanCurrencySerials() {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -2549,6 +2550,29 @@ function TransactionModal({
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
+        let unitVal = 0;
+        if (detectedImgCurr === "LBP") {
+          if (/100[,.\s]?000|CENT MILLE/.test(upperRaw)) unitVal = 100000;
+          else if (/50[,.\s]?000|CINQUANTE MILLE/.test(upperRaw)) unitVal = 50000;
+          else if (/20[,.\s]?000|VINGT MILLE/.test(upperRaw)) unitVal = 20000;
+          else if (/10[,.\s]?000|DIX MILLE/.test(upperRaw)) unitVal = 10000;
+          else if (/5[,.\s]?000|CINQ MILLE/.test(upperRaw)) unitVal = 5000;
+        } else if (detectedImgCurr === "USD") {
+          if (/\b100\b/.test(upperRaw)) unitVal = 100;
+          else if (/\b50\b/.test(upperRaw)) unitVal = 50;
+          else if (/\b20\b/.test(upperRaw)) unitVal = 20;
+          else if (/\b10\b/.test(upperRaw)) unitVal = 10;
+        }
+        const notesCount = Math.max(1, combined.length);
+        const estTotal = unitVal > 0 ? unitVal * notesCount : 0;
+        if (estTotal > 0) setDetectedPhotoAmount((prev) => prev + estTotal);
+
+        const enteredNum = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+        const totalAfterScan = detectedPhotoAmount + estTotal;
+        const amountWarn = totalAfterScan > 0 && enteredNum > 0 && Math.abs(enteredNum - totalAfterScan) > 0.01
+          ? `\n\n⚠️ تنبيه اختلاف المبلغ: المبلغ المدخل (${enteredNum.toLocaleString()}) يختلف عن قيمة العملة المصورة (${totalAfterScan.toLocaleString()}).`
+          : "";
+
         const mismatchWarn = detectedImgCurr && boxCurr && detectedImgCurr !== boxCurr
           ? `\n\n⚠️ تنبيه تطابق العملة: الصورة تبدو لعملة (${detectedImgCurr === "LBP" ? "ليرة لبنانية LBP" : "دولار أمريكي USD"}) بينما الصندوق المختار بعملة (${boxCurr}). يرجى التأكد قبل الحفظ!`
           : "";
@@ -2558,12 +2582,12 @@ function TransactionModal({
           setSerialNumbersText((prev) => (prev.trim() ? prev.trim() + "\n" + numbered : numbered));
           Alert.alert(
             mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
-            `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}`
+            `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}${amountWarn}`
           );
         } else {
           Alert.alert(
             mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "ملاحظة",
-            `تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.${mismatchWarn}`
+            `تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.${mismatchWarn}${amountWarn}`
           );
         }
       } catch {
@@ -2980,7 +3004,31 @@ function TransactionModal({
         setTitle(title.trim() ? title.trim() + " (" + tag + ")" : tag);
       }
     }
-    if (serialNumbersText.trim()) { const snBlock = "الأرقام التسلسلية:\n" + serialNumbersText.trim(); if (!String(details || "").includes(serialNumbersText.trim())) { setDetails(details.trim() ? details.trim() + "\n" + snBlock : snBlock); } } setCurrencyPhotoUri(""); setSerialNumbersText(""); setTimeout(onSave, 0);
+    const proceedSave = () => {
+              if (serialNumbersText.trim()) {
+                const snBlock = "الأرقام التسلسلية:\n" + serialNumbersText.trim();
+                if (!String(details || "").includes(serialNumbersText.trim())) {
+                  setDetails(details.trim() ? details.trim() + "\n" + snBlock : snBlock);
+                }
+              }
+              setCurrencyPhotoUri("");
+              setSerialNumbersText("");
+              setDetectedPhotoAmount(0);
+              setTimeout(onSave, 0);
+            };
+            const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+            if (detectedPhotoAmount > 0 && enteredAmt > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
+              Alert.alert(
+                "⚠️ تنبيه اختلاف المبلغ",
+                `المبلغ المدخل (${enteredAmt.toLocaleString()}) لا يطابق قيمة العملة المصورة (${detectedPhotoAmount.toLocaleString()}). هل تريد تعديل المبلغ أم متابعة الحفظ؟`,
+                [
+                  { text: "تعديل المبلغ", style: "cancel" },
+                  { text: "متابعة الحفظ", onPress: proceedSave },
+                ]
+              );
+              return;
+            }
+            proceedSave();
   }}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
