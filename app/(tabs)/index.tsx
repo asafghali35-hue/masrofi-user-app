@@ -1392,7 +1392,7 @@ function editSelectedTransaction() {
       } catch {}
     }
     pollP2P();
-    const timer = setInterval(pollP2P, 15000);
+    const timer = setInterval(pollP2P, 7000);
     return () => { active = false; clearInterval(timer); };
   }, []);
 
