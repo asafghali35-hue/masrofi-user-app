@@ -2523,7 +2523,7 @@ function TransactionModal({
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح للتطبيق بالوصول إلى الكاميرا لتصوير العملات.");
-      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.35, base64: true });
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.55, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       setCurrencyPhotoUri(asset.uri);
@@ -2591,8 +2591,8 @@ function TransactionModal({
             `تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.${mismatchWarn}${amountWarn}`
           );
         }
-      } catch {
-        Alert.alert("تنبيه", "تم إرفاق صورة العملة بنجاح. يمكنك كتابة الأرقام التسلسلية أسفل الصورة.");
+      } catch (ocrErr: any) {
+        Alert.alert("تنبيه", "تعذر الاتصال بخدمة القراءة التلقائية (" + (ocrErr?.message || "مهلة") + "). يمكنك كتابة الرقم التسلسلي يدوياً.");
       } finally {
         setScanningSerials(false);
       }
