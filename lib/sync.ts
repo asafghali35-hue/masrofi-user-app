@@ -5,6 +5,7 @@ import { apiCall } from "./_core/api";
 import { getAccountStorageItem, removeAccountStorageItem, setAccountStorageItem } from "@/lib/account-storage";
 
 export const BASE_SYNC_WORKSPACE_KEY = "masrofi-sync-workspace-v1";
+export const SYNC_WORKSPACE_KEY = BASE_SYNC_WORKSPACE_KEY;
 async function getScopedWorkspaceKey() {
   const u = (await AsyncStorage.getItem("masrofi_last_active_user").catch(() => "")) || "default";
   const norm = u.trim().toLowerCase();
