@@ -2504,8 +2504,8 @@ function TransactionModal({
                         try {
     setInputCurrency(cur);
     const matched = (accounts || []).filter((a) => detectAccountCurrency(a).toUpperCase() === cur);
-    if (matched.length > 0) onChangeAccountId(matched[0].id);
-    else onChangeAccountId("");
+    if (matched.length > 0) setAccountId(matched[0].id);
+    else setAccountId("");
   } catch {}
                       }}
                       style={{
@@ -2526,7 +2526,7 @@ function TransactionModal({
                 <Text style={styles.inputLabel}>{kind === "expense" ? "المستلم" : "جهة الدفع"}</Text>
                 <TextInput
                   value={partyName}
-                  onChangeText={setPartyName}
+                  onChangeText={onChangePartyName}
                   onFocus={() => setPartyDropdownOpen(true)} placeholder={kind === "expense" ? "أدخل أو اختر اسم المستلم..." : "أدخل أو اختر اسم جهة الدفع..."}
                   placeholderTextColor="#90A4AE"
                   style={styles.input}
@@ -2816,7 +2816,7 @@ function TransactionModal({
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => { setInputCurrency(item); const found = accounts.find((a) => detectAccountCurrency(a).toUpperCase() === item.toUpperCase()); if (found) onChangeAccountId(found.id); }}
+                  onPress={() => { setInputCurrency(item); const found = accounts.find((a) => detectAccountCurrency(a).toUpperCase() === item.toUpperCase()); if (found) setAccountId(found.id); }}
                   style={[
                     styles.calculatorCurrencyChip,
                     inputCurrency === item &&
