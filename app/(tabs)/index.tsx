@@ -2629,7 +2629,7 @@ function TransactionModal({
         if (estTotal > 0) {
           const updatedTotal = detectedPhotoAmount + estTotal;
           setDetectedPhotoAmount(updatedTotal);
-          onChangeAmount(String(updatedTotal));
+          setAmount(String(updatedTotal));
         }
         const existingSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
         const dupSerials = combined.filter((sn) => existingSerials.includes(sn));
@@ -3156,7 +3156,7 @@ function TransactionModal({
                 `مجموع العملات المصوَّرة هو (${detectedPhotoAmount.toLocaleString()}) ولا يمكن حفظ (${enteredAmt.toLocaleString()})!\nاضغط على "تصحيح المبلغ" لاعتماد القيمة الصحيحة.`,
                 [
                   { text: "إلغاء", style: "cancel" },
-                  { text: "تصحيح المبلغ إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => onChangeAmount(String(detectedPhotoAmount)) },
+                  { text: "تصحيح المبلغ إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => setAmount(String(detectedPhotoAmount)) },
                 ]
               );
               return;
