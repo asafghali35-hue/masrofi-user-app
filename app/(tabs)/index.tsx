@@ -2520,15 +2520,29 @@ function TransactionModal({
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
-  async function scanCurrencySerials() {
+  async function processBanknoteSource(useGallery: boolean) {
     try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح للتطبيق بالوصول إلى الكاميرا لتصوير العملات.");
-      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.55, base64: true });
+      if (!useGallery) {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          return Alert.alert("صلاحية الكاميرا", "يرجى السماح للتطبيق بالوصول إلى الكاميرا من إعدادات الهاتف.");
+        }
+      }
+      const result = useGallery
+        ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.55, base64: true })
+        : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.55, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      setCurrencyPhotoUri(asset.uri);
-      setAttachments((prev) => [...prev, { type: "image", uri: asset.uri, name: "صورة عملة ورقية" }]);
+      let savedUri = asset.uri;
+      try {
+        if (FileSystem.documentDirectory) {
+          const dest = FileSystem.documentDirectory + "banknote_" + Date.now() + ".jpg";
+          await FileSystem.copyAsync({ from: asset.uri, to: dest });
+          savedUri = dest;
+        }
+      } catch {}
+      setCurrencyPhotos((prev) => [...prev, savedUri]);
+      setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
       if (!asset.base64) return;
       setScanningSerials(true);
       try {
@@ -2536,49 +2550,41 @@ function TransactionModal({
         fd.append("base64Image", "data:image/jpeg;base64," + asset.base64);
         fd.append("language", "eng");
         fd.append("isOverlayRequired", "false");
-        fd.append("detectOrientation", "true");
-        fd.append("detectOrientation", "true");
         fd.append("OCREngine", "2");
         fd.append("scale", "true");
-        const ocrRes = await fetch("https://ocr.space", { method: "POST", headers: { apikey: "helloworld" }, body: fd });
+        fd.append("detectOrientation", "true");
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 14000);
+        const ocrRes = await fetch("https://ocr.space", {
+          method: "POST",
+          headers: { apikey: "helloworld" },
+          body: fd,
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
         const ocrJson = await ocrRes.json();
         const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "");
         const usdMatches = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
-        const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,9}\b/g) || [];
-        const combined = Array.from(new Set([...usdMatches, ...lbpMatches].map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))));
+        const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
+        const combined = Array.from(
+          new Set(
+            [...usdMatches, ...lbpMatches]
+              .map((x) => x.replace(/\s+/g, " ").trim())
+              .filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))
+          )
+        );
         const upperRaw = rawText.toUpperCase();
-        const isLbpImg = /LIVRES|LIBAN|MILLE|BANQUE DU LIBAN|مصرف لبنان|ليرة/.test(upperRaw);
+        const hasLbpSerialPattern = lbpMatches.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
+        const isLbpImg = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|10000|50000|100000/.test(upperRaw) || hasLbpSerialPattern;
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
-        let unitVal = 0;
-        if (detectedImgCurr === "LBP") {
-          if (/100[,.\s]?000|CENT MILLE/.test(upperRaw)) unitVal = 100000;
-          else if (/50[,.\s]?000|CINQUANTE MILLE/.test(upperRaw)) unitVal = 50000;
-          else if (/20[,.\s]?000|VINGT MILLE/.test(upperRaw)) unitVal = 20000;
-          else if (/10[,.\s]?000|DIX MILLE/.test(upperRaw)) unitVal = 10000;
-          else if (/5[,.\s]?000|CINQ MILLE/.test(upperRaw)) unitVal = 5000;
-        } else if (detectedImgCurr === "USD") {
-          if (/\b100\b/.test(upperRaw)) unitVal = 100;
-          else if (/\b50\b/.test(upperRaw)) unitVal = 50;
-          else if (/\b20\b/.test(upperRaw)) unitVal = 20;
-          else if (/\b10\b/.test(upperRaw)) unitVal = 10;
-        }
-        const notesCount = Math.max(1, combined.length);
-        const estTotal = unitVal > 0 ? unitVal * notesCount : 0;
-        if (estTotal > 0) setDetectedPhotoAmount((prev) => prev + estTotal);
-
-        const enteredNum = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-        const totalAfterScan = detectedPhotoAmount + estTotal;
-        const amountWarn = totalAfterScan > 0 && enteredNum > 0 && Math.abs(enteredNum - totalAfterScan) > 0.01
-          ? `\n\n⚠️ تنبيه اختلاف المبلغ: المبلغ المدخل (${enteredNum.toLocaleString()}) يختلف عن قيمة العملة المصورة (${totalAfterScan.toLocaleString()}).`
-          : "";
-
-        const mismatchWarn = detectedImgCurr && boxCurr && detectedImgCurr !== boxCurr
-          ? `\n\n⚠️ تنبيه تطابق العملة: الصورة تبدو لعملة (${detectedImgCurr === "LBP" ? "ليرة لبنانية LBP" : "دولار أمريكي USD"}) بينما الصندوق المختار بعملة (${boxCurr}). يرجى التأكد قبل الحفظ!`
-          : "";
+        const mismatchWarn =
+          detectedImgCurr && boxCurr && detectedImgCurr !== boxCurr
+            ? `\n\n⛔ تنبيه: الصورة لعملة (${detectedImgCurr}) بينما الصندوق بعملة (${boxCurr})!`
+            : "";
 
         if (combined.length > 0) {
           setSerialNumbersText((prev) => {
@@ -2588,24 +2594,43 @@ function TransactionModal({
             return existingLines.length > 0 ? existingLines.join("\n") + "\n" + numbered : numbered;
           });
           Alert.alert(
-            mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
-            `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}${amountWarn}`
+            mismatchWarn ? "⛔ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
+            `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}`
           );
         } else {
+          const previewRaw = rawText.trim().slice(0, 100);
           Alert.alert(
-            mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "ملاحظة",
-            `تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.${mismatchWarn}${amountWarn}`
+            mismatchWarn ? "⛔ تنبيه اختلاف العملة" : "ملاحظة",
+            "تم حفظ صورة العملة، لم يتم رصد رقم تسلسلي واضح." +
+              (previewRaw ? "\nالنص المقروء: " + previewRaw : "") +
+              mismatchWarn
           );
         }
       } catch (ocrErr: any) {
-        Alert.alert("تنبيه", "تعذر الاتصال بخدمة القراءة التلقائية (" + (ocrErr?.message || "مهلة") + "). يمكنك كتابة الرقم التسلسلي يدوياً.");
+        Alert.alert("تنبيه", "تم إرفاق الصورة بنجاح. تعذرت القراءة التلقائية (" + (ocrErr?.message || "مهلة") + ")، يمكنك كتابة الرقم يدوياً.");
       } finally {
         setScanningSerials(false);
       }
-    } catch {
-      Alert.alert("خطأ", "تعذر فتح الكاميرا لتصوير العملة.");
+    } catch (camErr: any) {
+      Alert.alert(
+        "خطأ في الكاميرا",
+        "تعذر فتح الكاميرا: " + (camErr?.message || "غير متاح") + "\nهل تريد اختيار صورة العملة من المعرض؟",
+        [
+          { text: "إلغاء", style: "cancel" },
+          { text: "فتح المعرض", onPress: () => processBanknoteSource(true) },
+        ]
+      );
     }
   }
+
+  function scanCurrencySerials() {
+    Alert.alert("تصوير أو اختيار عملة", "اختر طريقة إدخال صورة العملة لاستخراج الرقم التسلسلي:", [
+      { text: "إلغاء", style: "cancel" },
+      { text: "🖼️ من المعرض", onPress: () => processBanknoteSource(true) },
+      { text: "📷 الكاميرا", onPress: () => processBanknoteSource(false) },
+    ]);
+  }
+
   async function addImage() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
