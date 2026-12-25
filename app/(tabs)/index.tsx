@@ -1384,6 +1384,17 @@ function editSelectedTransaction() {
           });
         }
         if (Array.isArray(result.receipts) && result.receipts.length > 0) {
+            setP2pReceiptLogs((prev) => {
+              let next = [...prev];
+              for (const r of result.receipts) {
+                const rid = String(r.id);
+                if (!next.some((x) => x.id === rid)) {
+                  next = [{ id: rid, toName: String(r.toFullName || r.toUsername || ""), amount: r.amount, currency: String(r.currency || "USD"), confirmedAt: new Date().toLocaleString("ar-LB") }, ...next];
+                }
+              }
+              setAccountStorageItem("masrofi_p2p_receipts_v1", JSON.stringify(next)).catch(() => {});
+              return next;
+            });
           for (const r of result.receipts) {
             notifyRemoteTransaction({ id: r.id + "-ACK", title: `تم استلام حوالتك `, body: `استلم ${r.toFullName || r.toUsername} الحوالة ${r.id}` } as any).catch(() => {});
             Alert.alert("إشعار وصول حوالة ", `استلم ${r.toFullName || r.toUsername} حوالتك بقيمة ${r.amount} ${r.currency} بنجاح!`);
@@ -1978,13 +1989,47 @@ function editSelectedTransaction() {
           <Pressable disabled={p2pBusy} onPress={submitP2PTransfer} style={{ backgroundColor: "#0D7A5F", paddingVertical: 13, borderRadius: 12, alignItems: "center", marginTop: 4 }}>
             <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري الإرسال..." : "إرسال الحوالة الآن"}</Text>
           </Pressable>
-          <Pressable onPress={() => setP2pModalOpen(false)} style={{ paddingVertical: 10, alignItems: "center" }}>
+          <Pressable onPress={() => { setP2pModalOpen(false); setP2pReceiptsModalOpen(true); }} style={{ backgroundColor: "#EEF6F3", paddingVertical: 11, borderRadius: 12, alignItems: "center", marginTop: 8, borderWidth: 1, borderColor: "#0D7A5F" }}><Text style={{ color: "#0D7A5F", fontWeight: "800" }}>📋 كشف تأكيدات الاستلام ({p2pReceiptLogs.length})</Text></Pressable>
+                  <Pressable onPress={() => setP2pModalOpen(false)} style={{ paddingVertical: 10, alignItems: "center" }}>
             <Text style={{ color: "#C62828", fontWeight: "700" }}>إلغاء</Text>
           </Pressable>
         </View>
       )}
     
-      {summaryListType && (() => {
+      {p2pReceiptsModalOpen && (
+                <Modal visible transparent animationType="slide" onRequestClose={() => setP2pReceiptsModalOpen(false)}>
+                  <View style={styles.modalBackdrop}>
+                    <View style={styles.formSheet}>
+                      <View style={styles.sheetHandle} />
+                      <View style={styles.receiptHeader}>
+                        <Text style={styles.sheetTitle}>كشف إشعارات تأكيد الاستلام</Text>
+                        <Pressable onPress={() => setP2pReceiptsModalOpen(false)} hitSlop={16} style={{ padding: 6 }}>
+                          <MaterialIcons name="close" size={24} color="#1A2E25" />
+                        </Pressable>
+                      </View>
+                      <ScrollView style={{ maxHeight: 380 }}>
+                        {p2pReceiptLogs.length === 0 ? (
+                          <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>لا توجد إشعارات تأكيد استلام مسجلة بعد.</Text>
+                        ) : (
+                          p2pReceiptLogs.map((log) => (
+                            <View key={log.id} style={{ backgroundColor: "#F4F9F7", borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: "#D5E8E0" }}>
+                              <Text style={{ fontWeight: "800", color: "#0D7A5F", textAlign: "right", fontSize: 15 }}>✅ استلم {log.toName} مبلغ {log.amount} {log.currency}</Text>
+                              <Text style={{ color: "#4A5A53", textAlign: "right", fontSize: 12, marginTop: 4 }}>رقم الحوالة: {log.id}</Text>
+                              <Text style={{ color: "#6A7770", textAlign: "right", fontSize: 12, marginTop: 2 }}>وقت التأكيد: {log.confirmedAt}</Text>
+                            </View>
+                          ))
+                        )}
+                      </ScrollView>
+                      {p2pReceiptLogs.length > 0 && (
+                        <Pressable onPress={() => { Alert.alert("مسح الكشف", "هل تريد مسح سجل إشعارات تأكيد الاستلام؟", [{ text: "إلغاء", style: "cancel" }, { text: "مسح", style: "destructive", onPress: () => { setP2pReceiptLogs([]); setAccountStorageItem("masrofi_p2p_receipts_v1", "[]").catch(() => {}); } }]); }} style={{ marginTop: 10, paddingVertical: 10, alignItems: "center" }}>
+                          <Text style={{ color: "#C62828", fontWeight: "700" }}>مسح الكشف</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  </View>
+                </Modal>
+              )}
+              {summaryListType && (() => {
         const items = (transactions || []).filter((tx) => tx.type === summaryListType);
         const isInc = summaryListType === "income";
         return (
@@ -2456,6 +2501,48 @@ function TransactionModal({
       );
     }
   }
+  const [currencyPhotoUri, setCurrencyPhotoUri] = useState<string>("");
+  const [serialNumbersText, setSerialNumbersText] = useState<string>("");
+  const [scanningSerials, setScanningSerials] = useState<boolean>(false);
+  async function scanCurrencySerials() {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح للتطبيق بالوصول إلى الكاميرا لتصوير العملات.");
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85, base64: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setCurrencyPhotoUri(asset.uri);
+      setAttachments((prev) => [...prev, { type: "image", uri: asset.uri, name: "صورة عملة ورقية" }]);
+      if (!asset.base64) return;
+      setScanningSerials(true);
+      try {
+        const fd = new FormData();
+        fd.append("base64Image", "data:image/jpeg;base64," + asset.base64);
+        fd.append("language", "eng");
+        fd.append("isOverlayRequired", "false");
+        fd.append("OCREngine", "2");
+        const ocrRes = await fetch("https://ocr.space", { method: "POST", headers: { apikey: "helloworld" }, body: fd });
+        const ocrJson = await ocrRes.json();
+        const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "");
+        const usdMatches = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
+        const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,9}\b/g) || [];
+        const combined = Array.from(new Set([...usdMatches, ...lbpMatches].map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))));
+        if (combined.length > 0) {
+          const numbered = combined.map((sn, idx) => `${idx + 1}- ${sn}`).join("\n");
+          setSerialNumbersText((prev) => (prev.trim() ? prev.trim() + "\n" + numbered : numbered));
+          Alert.alert("تم استخراج الأرقام التسلسلية", `تم رصد ${combined.length} رقم تسلسلي من الصورة.`);
+        } else {
+          Alert.alert("ملاحظة", "تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.");
+        }
+      } catch {
+        Alert.alert("تنبيه", "تم إرفاق صورة العملة بنجاح. يمكنك كتابة الأرقام التسلسلية أسفل الصورة.");
+      } finally {
+        setScanningSerials(false);
+      }
+    } catch {
+      Alert.alert("خطأ", "تعذر فتح الكاميرا لتصوير العملة.");
+    }
+  }
   async function addImage() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -2811,6 +2898,17 @@ function TransactionModal({
             </Text>
           </Pressable>
           <Text style={styles.inputLabel}>المرفقات</Text>
+          <Pressable onPress={scanCurrencySerials} disabled={scanningSerials} style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#EEF6F3", borderWidth: 1.5, borderColor: "#0D7A5F", borderRadius: 12, paddingVertical: 11, marginBottom: 10 }}>
+            <MaterialIcons name="photo-camera" size={20} color="#0D7A5F" />
+            <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 14 }}>{scanningSerials ? "جاري قراءة الأرقام التسلسلية..." : "💵 تصوير عملة واستخراج التسلسلي"}</Text>
+          </Pressable>
+          {(currencyPhotoUri || serialNumbersText.trim().length > 0) && (
+            <View style={{ backgroundColor: "#F8FBFA", borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: "#D5E8E0" }}>
+              {currencyPhotoUri ? <Image source={{ uri: currencyPhotoUri }} style={{ width: "100%", height: 140, borderRadius: 10, marginBottom: 8 }} resizeMode="cover" /> : null}
+              <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🔢 الأرقام التسلسلية للعملة (تُحفظ تلقائياً مع السند):</Text>
+              <TextInput value={serialNumbersText} onChangeText={setSerialNumbersText} placeholder="ستظهر الأرقام التسلسلية المستخرجة هنا أو اكتبها..." multiline style={[styles.input, { minHeight: 68, textAlignVertical: "top", marginBottom: 0 }]} textAlign="right" />
+            </View>
+          )}
           <View style={styles.attachmentRow}>
             <Pressable style={styles.attachmentButton} onPress={addImage}>
               <MaterialIcons name="photo" size={18} color="#287B5B" />
@@ -2850,7 +2948,7 @@ function TransactionModal({
         setTitle(title.trim() ? title.trim() + " (" + tag + ")" : tag);
       }
     }
-    setTimeout(onSave, 0);
+    if (serialNumbersText.trim()) { const snBlock = "الأرقام التسلسلية:\n" + serialNumbersText.trim(); if (!String(details || "").includes(serialNumbersText.trim())) { setDetails(details.trim() ? details.trim() + "\n" + snBlock : snBlock); } } setCurrencyPhotoUri(""); setSerialNumbersText(""); setTimeout(onSave, 0);
   }}>
             <Text style={styles.saveButtonText}>{t("save")}</Text>
             <MaterialIcons name="check" size={20} color="#FFFFFF" />
