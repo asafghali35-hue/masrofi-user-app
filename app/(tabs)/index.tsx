@@ -2534,6 +2534,7 @@ function TransactionModal({
         fd.append("base64Image", "data:image/jpeg;base64," + asset.base64);
         fd.append("language", "eng");
         fd.append("isOverlayRequired", "false");
+        fd.append("detectOrientation", "true");
         fd.append("OCREngine", "2");
         const ocrRes = await fetch("https://ocr.space", { method: "POST", headers: { apikey: "helloworld" }, body: fd });
         const ocrJson = await ocrRes.json();
