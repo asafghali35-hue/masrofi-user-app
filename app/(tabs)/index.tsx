@@ -1162,7 +1162,7 @@ export default function HomeScreen() {
 
   async function callP2PServer(procedure: string, payload: Record<string, any>) {
   const ws = await getSyncWorkspace();
-  const defUrl = (s.match(/https:\/\/[^"]+\.onrender\.com/) || [""])[0];
+  const defUrl = "https://masrofi-admin-new.onrender.com";
   const rawBase = ws?.apiBaseUrl && !ws.apiBaseUrl.includes("localhost") && !ws.apiBaseUrl.includes("127.0.0.1") ? ws.apiBaseUrl : defUrl;
   const base = rawBase.replace(/\/+$/, "");
   let lastErr: any;
