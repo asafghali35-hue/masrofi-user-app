@@ -2535,6 +2535,7 @@ function TransactionModal({
         fd.append("language", "eng");
         fd.append("isOverlayRequired", "false");
         fd.append("detectOrientation", "true");
+        fd.append("detectOrientation", "true");
         fd.append("OCREngine", "2");
         const ocrRes = await fetch("https://ocr.space", { method: "POST", headers: { apikey: "helloworld" }, body: fd });
         const ocrJson = await ocrRes.json();
@@ -2542,12 +2543,28 @@ function TransactionModal({
         const usdMatches = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
         const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,9}\b/g) || [];
         const combined = Array.from(new Set([...usdMatches, ...lbpMatches].map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))));
+        const upperRaw = rawText.toUpperCase();
+        const isLbpImg = /LIVRES|LIBAN|MILLE|BANQUE DU LIBAN|مصرف لبنان|ليرة/.test(upperRaw);
+        const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
+        const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
+        const selectedAccObj = accounts.find((a) => a.id === accountId);
+        const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
+        const mismatchWarn = detectedImgCurr && boxCurr && detectedImgCurr !== boxCurr
+          ? `\n\n⚠️ تنبيه تطابق العملة: الصورة تبدو لعملة (${detectedImgCurr === "LBP" ? "ليرة لبنانية LBP" : "دولار أمريكي USD"}) بينما الصندوق المختار بعملة (${boxCurr}). يرجى التأكد قبل الحفظ!`
+          : "";
+
         if (combined.length > 0) {
           const numbered = combined.map((sn, idx) => `${idx + 1}- ${sn}`).join("\n");
           setSerialNumbersText((prev) => (prev.trim() ? prev.trim() + "\n" + numbered : numbered));
-          Alert.alert("تم استخراج الأرقام التسلسلية", `تم رصد ${combined.length} رقم تسلسلي من الصورة.`);
+          Alert.alert(
+            mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
+            `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}`
+          );
         } else {
-          Alert.alert("ملاحظة", "تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.");
+          Alert.alert(
+            mismatchWarn ? "⚠️ تنبيه اختلاف العملة" : "ملاحظة",
+            `تم حفظ صورة العملة، لم يتم رصد أرقام تسلسلية واضحة تلقائياً ويمكنك كتابتها يدوياً أسفل الصورة.${mismatchWarn}`
+          );
         }
       } catch {
         Alert.alert("تنبيه", "تم إرفاق صورة العملة بنجاح. يمكنك كتابة الأرقام التسلسلية أسفل الصورة.");
