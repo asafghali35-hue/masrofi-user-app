@@ -2788,7 +2788,7 @@ function TransactionModal({
     if (pClean && (kind === "expense" || kind === "income")) {
       const tag = (kind === "expense" ? "المستلم: " : "جهة الدفع: ") + pClean;
       if (!String(title || "").includes(tag)) {
-        onChangeTitle(title.trim() ? title.trim() + " (" + tag + ")" : tag);
+        setTitle(title.trim() ? title.trim() + " (" + tag + ")" : tag);
       }
     }
     setTimeout(onSave, 0);
