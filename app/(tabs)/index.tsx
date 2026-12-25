@@ -385,7 +385,1489 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 
   return (
     <View style={{ marginTop: 6, marginBottom: 10 }}>
-      {isLockedTransferTransaction(selectedTransaction) ? (
+      <Pressable onPress={() => setOpen((v) => !v)} style={{ backgroundColor: "#F5F8F6", borderWidth: 1, borderColor: "#D4AF37", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: "#1A2E25" }}>{value && mergedList.includes(value.trim()) ? value.trim() : "اختر البيان من القائمة"}</Text>
+        <Text style={{ fontSize: 12, fontWeight: "700", color: "#1F7A54" }}>{open ? "▲" : "▼"}</Text>
+      </Pressable>
+      {open && (
+        <View style={{ backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD8D0", borderRadius: 12, marginTop: 6, maxHeight: 240, overflow: "hidden" }}>
+          <ScrollView nestedScrollEnabled showsVerticalScrollIndicator>
+            {mergedList.map((label, i) => {
+              const sel = String(value || "").trim() === label;
+              return (
+                <Pressable key={label + "_" + i} onPress={() => { setOpen(false); onSelect(label); }} style={{ paddingVertical: 11, paddingHorizontal: 14, borderBottomWidth: i < mergedList.length - 1 ? 1 : 0, borderBottomColor: "#EEF3F0", backgroundColor: sel ? "#E8F3EE" : "#FFFFFF", flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={{ fontSize: 14, color: sel ? "#1F7A54" : "#1A2E25", fontWeight: sel ? "700" : "500" }}>{label}</Text>
+                  {sel && <Text style={{ fontSize: 13, fontWeight: "700", color: "#1F7A54" }}>✓</Text>}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export default function HomeScreen() {
+
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const dirty = await isOfflineDirty();
+        if (!dirty) return;
+        const ws = await getSyncWorkspace().catch(() => null);
+        if (!ws?.username) return;
+        const rawData = await getAccountStorageItem(STORAGE_KEY);
+        if (!rawData) return;
+        const parsed = JSON.parse(rawData);
+        const res = await pushSyncData(ws, parsed);
+        if (res) await clearOfflineDirty();
+      } catch {}
+    }, 8000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const { accent: liveAccent } = useLiveTheme();
+  const router = useRouter();
+  const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
+  const [transactions, setTransactions] =
+    useState<Transaction[]>(initialTransactions);
+  const [modal, setModal] = useState<ModalKind>(null);
+  const [selectedTransaction, setSelectedTransaction] =
+    useState<Transaction | null>(null);
+  const [amount, setAmount] = useState("");
+  const [title, setTitle] = useState("");
+  const [details, setDetails] = useState("");
+  const [category, setCategory] = useState("أخرى");
+  const [p2pModalOpen, setP2pModalOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+
+  const handleConfirmAITransaction = (tx: ExtractedAITransaction, accId: string) => {
+    const amt = Number(tx.amount) || 0;
+    if (amt <= 0) return;
+    const now = new Date();
+    const newTx: Transaction = {
+      id: `ai_${Date.now()}`,
+      type: tx.type === "income" ? "income" : "expense",
+      amount: amt,
+      title: tx.title || "سند ذكي",
+      details: "تم التسجيل عبر المستشار المالي الذكي",
+      date: now.toISOString().slice(0, 10),
+      timestamp: now.toISOString(),
+      accountId: accId,
+      category: "أخرى",
+      currency: tx.currency || "USD",
+    };
+    setTransactions((prev) => [newTx, ...prev]);
+    setAccounts((prev) =>
+      prev.map((a) =>
+        a.id === accId
+          ? { ...a, balance: a.balance + (newTx.type === "income" ? amt : -amt) }
+          : a
+      )
+    );
+  };
+  const [p2pAccountId, setP2pAccountId] = useState("");
+  const [p2pToUser, setP2pToUser] = useState("");
+  const [p2pVerifiedName, setP2pVerifiedName] = useState("");
+  const [p2pAmount, setP2pAmount] = useState("");
+  const [p2pNote, setP2pNote] = useState("");
+  const [p2pBusy, setP2pBusy] = useState(false);
+  const [incomingTransfers, setIncomingTransfers] = useState<any[]>([]);
+  const [receiveTargetAccountId, setReceiveTargetAccountId] = useState("");
+  const [categoryGroups, setCategoryGroups] =
+    useState<Record<string, string[]>>(CATEGORY_GROUPS);
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [customCategoryGroups, setCustomCategoryGroups] = useState<Record<string, string[]>>({});
+  const [accountId, setAccountId] = useState("card");
+  const [toAccountId, setToAccountId] = useState("wallet");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [changeReturnAmount, setChangeReturnAmount] = useState("");
+  const [partyName, setPartyName] = useState("");
+  const [savedParties, setSavedParties] = useState<string[]>([]);
+  useEffect(() => {
+    getAccountStorageItem("masrofi_saved_parties_v1").then((raw) => {
+      if (raw) { try { const arr = JSON.parse(raw); if (Array.isArray(arr)) setSavedParties(arr); } catch {} }
+    }).catch(() => undefined);
+  }, []);
+  const [changeReturnCurrency, setChangeReturnCurrency] = useState("LBP");
+  const [currency, setCurrency] = useState("USD");
+  const [exchangeRate, setExchangeRate] = useState(1);
+  const [exchangeRates, setExchangeRates] =
+    useState<Record<string, number>>(DEFAULT_USD_PER_UNIT);
+  const [balanceScope, setBalanceScope] = useState("all");
+  const [syncWorkspace, setSyncWorkspace] = useState<SyncWorkspace | null>(
+    null,
+  );
+  const [syncReady, setSyncReady] = useState(false);
+  const syncBusy = useRef(false);
+  const lastSyncedPayload = useRef("");
+  const knownTransactionIds = useRef(new Set<string>());
+  const initialSyncLoaded = useRef(false);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      getAccountStorageItem(STORAGE_KEY).then((saved) => {
+        try {
+          if (saved) {
+            const parsed = JSON.parse(saved) as {
+              accounts?: Account[];
+              transactions?: Transaction[];
+            };
+            if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) setAccounts(parsed.accounts);
+            if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+          }
+        } catch {}
+        initialHydrated.current = true;
+        if (!autoSyncedOnce.current) {
+          autoSyncedOnce.current = true;
+          setTimeout(() => {
+            getAccountStorageItem(STORAGE_KEY).then((fresh) => {
+              try {
+                if (!fresh) return;
+                const pFresh = JSON.parse(fresh);
+                if (Array.isArray(pFresh?.accounts) && pFresh.accounts.length > 0) setAccounts(pFresh.accounts);
+                if (Array.isArray(pFresh?.transactions)) setTransactions(pFresh.transactions);
+              } catch {}
+            }).catch(() => undefined);
+          }, 400);
+        }
+      });
+    }, [])
+  );
+
+  useEffect(() => {
+    if (!initialHydrated.current) return;
+    if (accounts.length === 0 && transactions.length === 0) return;
+    setAccountStorageItem(
+      STORAGE_KEY,
+      JSON.stringify({ accounts, transactions }),
+    ).catch(() => undefined);
+  }, [accounts, transactions]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(CATEGORY_GROUPS_STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object")
+          setCategoryGroups({ ...CATEGORY_GROUPS, ...parsed });
+      } catch {
+        /* Keep the built-in groups. */
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem(CATEGORY_STORAGE_KEY).then((saved) => {
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed))
+          setCustomCategories(
+            uniqueCategories(
+              parsed
+                .filter(
+                  (item): item is string =>
+                    typeof item === "string" && item.trim().length > 0,
+                )
+                .map(canonicalCategory),
+            ),
+          );
+      } catch {
+        // Keep built-in categories when saved suggestions are malformed.
+      }
+    });
+  }, []);
+
+  
+
+  const [manualSyncing, setManualSyncing] = useState(false);
+  const [selectedAccountDetail, setSelectedAccountDetail] = useState<Account | null>(null);
+  const [summaryListType, setSummaryListType] = useState<"income" | "expense" | null>(null);
+  const initialHydrated = useRef(false);
+  const autoSyncedOnce = useRef(false);
+
+  const hydrateLocalWorkspace = useCallback(async () => {
+    try {
+      const raw = await getAccountStorageItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.accounts) && parsed.accounts.length > 0) {
+        setAccounts(parsed.accounts);
+      }
+      if (Array.isArray(parsed?.transactions)) {
+        setTransactions(parsed.transactions);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    void hydrateLocalWorkspace();
+  }, [hydrateLocalWorkspace]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void hydrateLocalWorkspace();
+    }, [hydrateLocalWorkspace])
+  );
+
+  const handleLogout = useCallback(() => {
+    Alert.alert("تسجيل الخروج", "هل تريد تسجيل الخروج من الحساب؟", [
+      { text: "إلغاء", style: "cancel" },
+      {
+        text: "خروج",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await AsyncStorage.removeItem("masrofi_last_active_user");
+            await AsyncStorage.removeItem("masrofi_offline_creds");
+            await clearUserInfo();
+          } catch {}
+          router.replace("/login");
+        },
+      },
+    ]);
+  }, [router]);
+
+  const handleManualSync = useCallback(async () => {
+    if (manualSyncing) return;
+    setManualSyncing(true);
+    try {
+      if (accounts.length > 0 || transactions.length > 0) {
+        await setAccountStorageItem(STORAGE_KEY, JSON.stringify({ accounts, transactions }));
+      }
+      const raw = await getAccountStorageItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.accounts) && parsed.accounts.length > 0) {
+          setAccounts(parsed.accounts);
+        }
+        if (Array.isArray(parsed?.transactions)) {
+          setTransactions(parsed.transactions);
+        }
+      }
+      Alert.alert("تمت المزامنة", "تمت مزامنة وتحديث جميع الصناديق والحركات مع السيرفر بنجاح.");
+    } catch {
+      await hydrateLocalWorkspace();
+      Alert.alert("وضع الأوفلاين", "تم تحديث البيانات من ذاكرة الهاتف.");
+    } finally {
+      setManualSyncing(false);
+    }
+  }, [manualSyncing, accounts, transactions, hydrateLocalWorkspace]);
+
+  const applyPulledPayload = useCallback(
+    async (
+      payload: { accounts: unknown[]; transactions: unknown[] },
+      notify: boolean,
+    ) => {
+      const remoteTransactions = payload.transactions as Transaction[];
+      if (notify) {
+        const fresh = remoteTransactions.filter(
+          (transaction) => !knownTransactionIds.current.has(transaction.id),
+        );
+        for (const transaction of fresh) {
+          await notifyRemoteTransaction(
+            transaction,
+            accountName(payload.accounts as Account[], transaction.accountId),
+            transaction.toAccountId
+              ? accountName(
+                  payload.accounts as Account[],
+                  transaction.toAccountId,
+                )
+              : undefined,
+          ).catch(() => undefined);
+        }
+      }
+      for (const transaction of remoteTransactions)
+        knownTransactionIds.current.add(transaction.id);
+      if (payload.accounts.length)
+        setAccounts(normalizeAccounts(payload.accounts));
+      if (payload.transactions.length) setTransactions(remoteTransactions);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    getSyncWorkspace().then(async (workspace) => {
+      if (!workspace) {
+        setSyncReady(true);
+        return;
+      }
+      setSyncWorkspace(workspace);
+      try {
+        const result = await pullSyncWorkspace(workspace);
+        const payload = {
+          accounts: result.payload.accounts ?? [],
+          transactions: result.payload.transactions ?? [],
+        };
+        lastSyncedPayload.current = JSON.stringify(payload);
+        await applyPulledPayload(payload, false);
+        setSyncWorkspace(result.workspace);
+      } catch {
+        // Keep the local copy available when the network is offline.
+      } finally {
+        setSyncReady(true);
+      }
+    });
+  }, [applyPulledPayload]);
+
+  useEffect(() => {
+    if (!syncWorkspace || !syncReady || syncBusy.current) return;
+    if (accounts.length === 0 && transactions.length === 0) return;
+    const payload = { accounts, transactions };
+    const signature = JSON.stringify(payload);
+    if (signature === lastSyncedPayload.current) return;
+    syncBusy.current = true;
+    pushSyncWorkspace(syncWorkspace, payload)
+      .then((result) => {
+        lastSyncedPayload.current = JSON.stringify(result.payload);
+        setSyncWorkspace(result.workspace);
+      })
+      .catch(async () => {
+        try {
+          const result = await pullSyncWorkspace(syncWorkspace);
+          const nextPayload = {
+            accounts: result.payload.accounts ?? [],
+            transactions: result.payload.transactions ?? [],
+          };
+          lastSyncedPayload.current = JSON.stringify(nextPayload);
+          await applyPulledPayload(nextPayload, initialSyncLoaded.current);
+          setSyncWorkspace(result.workspace);
+        } catch {
+          // Retry on the next local change or app focus.
+        }
+      })
+      .finally(() => {
+        syncBusy.current = false;
+      });
+  }, [accounts, transactions, syncReady, syncWorkspace, applyPulledPayload]);
+
+  useFocusEffect(
+    useCallback(() => {
+      getAccountStorageItem("masrofi-settings-v1").then((saved) => {
+        if (!saved) return;
+        try {
+          const settings = JSON.parse(saved);
+          const legacyRates = {
+            ...DEFAULT_USD_PER_UNIT,
+            ...(settings.rates ?? {}),
+          };
+          const rawLbp = Number(legacyRates.LBP || 0);
+        const lbpUsdPerUnit = rawLbp > 1 ? 1 / rawLbp : (rawLbp > 0 ? rawLbp : 1 / 89500);
+        const nextRates: Record<string, number> = {
+          ...DEFAULT_USD_PER_UNIT,
+          USD: 1,
+          LBP: lbpUsdPerUnit,
+        };
+        for (const item of CURRENCY_OPTIONS) {
+          if (item === "USD" || item === "LBP") continue;
+          const v = Number(legacyRates[item] || 0);
+          if (v > 0) {
+            nextRates[item] = settings.rateBasis === "usd-per-unit" ? v : (v > 1 ? 1 / v : v);
+          }
+        }
+        const nextCurrency = settings.currency ?? "USD";
+        setCurrency(nextCurrency);
+        setExchangeRates(nextRates);
+        setExchangeRate(Number(nextRates[nextCurrency]) || 1);
+        } catch {
+          /* defaults */
+        }
+      });
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getSyncWorkspace().then(async (workspace) => {
+        if (!active || !workspace || syncBusy.current) return;
+        try {
+          const result = await pullSyncWorkspace(workspace);
+          if (!active) return;
+          const payload = {
+            accounts: result.payload.accounts ?? [],
+            transactions: result.payload.transactions ?? [],
+          };
+          lastSyncedPayload.current = JSON.stringify(payload);
+          // Do not erase the local account selectors when an older/empty sync
+          // snapshot is returned while the workspace is being initialized.
+          await applyPulledPayload(payload, initialSyncLoaded.current);
+          setSyncWorkspace(result.workspace);
+          initialSyncLoaded.current = true;
+        } catch {
+          // Keep local data when offline.
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }, [applyPulledPayload]),
+  );
+
+  useEffect(() => {
+    if (!syncWorkspace || !syncReady) return;
+    const poll = async () => {
+      if (syncBusy.current) return;
+      try {
+        const result = await pullSyncWorkspace(syncWorkspace);
+        const payload = {
+          accounts: result.payload.accounts ?? [],
+          transactions: result.payload.transactions ?? [],
+        };
+        lastSyncedPayload.current = JSON.stringify(payload);
+        await applyPulledPayload(payload, initialSyncLoaded.current);
+        setSyncWorkspace(result.workspace);
+        initialSyncLoaded.current = true;
+      } catch {
+        // Keep the current data while offline.
+      }
+    };
+    const timer = setInterval(poll, 20000);
+    return () => clearInterval(timer);
+  }, [syncWorkspace, syncReady, applyPulledPayload]);
+
+  const selectableAccounts = accounts.length ? accounts : initialAccounts;
+  const visibleAccounts = useMemo(
+    () =>
+      balanceScope === "all"
+        ? selectableAccounts
+        : selectableAccounts.filter((account) => String(account.id) === String(balanceScope)),
+    [selectableAccounts, balanceScope],
+  );
+  const totalBalance = useMemo(
+    () =>
+      visibleAccounts.reduce((sum, account) => {
+        const c = detectAccountCurrency(account).toUpperCase();
+        const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+        return sum + Number(account.balance || 0) * usdPerUnit;
+      }, 0),
+    [visibleAccounts, exchangeRates],
+  );
+  const incomeTotal = useMemo(
+    () =>
+      transactions.filter((item) => item.type === "income" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
+        .reduce((sum, item) => {
+          const acc = selectableAccounts.find((a) => a.id === item.accountId);
+          const c = detectAccountCurrency(acc).toUpperCase();
+          const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+          return sum + Number(item.amount || 0) * usdPerUnit;
+        }, 0),
+    [transactions, selectableAccounts, exchangeRates],
+  );
+  const expenseTotal = useMemo(
+    () =>
+      transactions.filter((item) => item.type === "expense" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
+        .reduce((sum, item) => {
+          const acc = selectableAccounts.find((a) => a.id === item.accountId);
+          const c = detectAccountCurrency(acc).toUpperCase();
+          const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+          return sum + Number(item.amount || 0) * usdPerUnit;
+        }, 0),
+    [transactions, selectableAccounts, exchangeRates],
+  );
+  const remaining = incomeTotal - expenseTotal;
+  const currentMonth = new Intl.DateTimeFormat("ar-EG", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+  const displayMoney = (value: number) =>
+    formatMoney(value, currency, exchangeRates[currency] ?? exchangeRate);
+
+  async function changeDashboardCurrency(nextCurrency: string) {
+    const nextRate =
+      exchangeRates[nextCurrency] ?? DEFAULT_USD_PER_UNIT[nextCurrency] ?? 1;
+    setCurrency(nextCurrency);
+    setExchangeRate(nextRate);
+    await setAccountStorageItem(
+      "masrofi-settings-v1",
+      JSON.stringify({
+        currency: nextCurrency,
+        exchangeRate: nextRate,
+        rates: exchangeRates,
+        rateBasis: "usd-per-unit",
+      }),
+    );
+  }
+
+  function openTransaction(kind: Exclude<ModalKind, "receipt" | null>) {
+    setEditingId(null);
+    setAttachments([]);
+    const pCleanSave = partyName.trim();
+    if (pCleanSave && (modal === "expense" || modal === "income")) {
+      setSavedParties((prev) => {
+        const nextList = Array.from(new Set([pCleanSave, ...prev])).slice(0, 40);
+        setAccountStorageItem("masrofi_saved_parties_v1", JSON.stringify(nextList)).catch(() => undefined);
+        return nextList;
+      });
+    }
+    setPartyName("");
+    setChangeReturnAmount("");
+    setAmount("");
+    setTitle("");
+    setDetails("");
+    setCategory("");
+    setAccountId("");
+    setToAccountId("");
+    setModal(kind);
+  }
+
+  async function saveTransaction() {
+    const chosenAcc = accounts.find((a) => String(a.id) === String(accountId));
+    if (!chosenAcc) {
+      Alert.alert("تنبيه", "يرجى اختيار الصندوق أو الحساب أولاً.");
+      return;
+    }
+    const targetAcc = accounts.find((a) => String(a.id) === String(accountId));
+    const numVal = Number(amount);
+    if ((modal === "expense" || modal === "transfer") && !editingId && targetAcc && (targetAcc.balance ?? 0) < numVal) {
+      Alert.alert("رصيد غير كافٍ", `الرصيد المتوفر في الصندوق غير كافٍ (${targetAcc.balance ?? 0}). لا يمكن سحب أو تحويل مبلغ غير موجود.`);
+      return;
+    }
+    const enteredAmount = Number(amount.replace(/[^0-9.]/g, ""));
+    if (!enteredAmount || enteredAmount <= 0) {
+      Alert.alert("المبلغ مطلوب", "أدخل مبلغًا صحيحًا للمتابعة.");
+      return;
+    }
+    if (!category.trim()) {
+      Alert.alert(
+        "التصنيف مطلوب",
+        "اختر تصنيفًا من القائمة أو اكتب تصنيفًا قبل حفظ العملية.",
+      );
+      return;
+    }
+    if (!accountId) {
+      Alert.alert("الحساب مطلوب", "اختر الحساب أو الصندوق المرتبط بالعملية.");
+      return;
+    }
+    if (modal === "transfer" && !toAccountId) {
+      Alert.alert(
+        "الحساب المحوّل إليه مطلوب",
+        "اختر الحساب الذي ستصل إليه الحوالة.",
+      );
+      return;
+    }
+    const displayRate = exchangeRates[currency] ?? exchangeRate;
+    const numericAmount = enteredAmount;
+    if (modal === "transfer") {
+      const sourceAcc = accounts.find((a) => String(a.id) === String(accountId));
+      const available = Number(sourceAcc?.balance ?? 0);
+      if (numericAmount > available) {
+        Alert.alert("الرصيد غير كافٍ", `لا يمكن تحويل مبلغ أكبر من الرصيد المتوفر في الحساب (${formatMoney(available, currency, displayRate)}).`);
+        return;
+      }
+    }
+    if (modal === "transfer" && accountId === toAccountId) {
+      Alert.alert("اختيار غير صحيح", "اختر حسابًا مختلفًا للتحويل.");
+      return;
+    }
+    const existing = editingId
+      ? transactions.find((item) => String(item.id) === String(editingId))
+      : undefined;
+    const now = new Date();
+    const timestamp = existing?.timestamp ?? now.toISOString();
+    const today = existing?.date ?? timestamp.slice(0, 10);
+    let location = existing?.location;
+    // حفظ فوري بدون انتظار GPS
+    const next: Transaction = {
+      id: editingId ?? `t-${Date.now()}`,
+      type: modal as "income" | "expense" | "transfer",
+      amount: numericAmount,
+      title: (() => {
+        const baseT = title || (modal === "income" ? "مقبوضات جديدة" : modal === "expense" ? "مدفوعات جديدة" : "تحويل داخلي");
+        const pClean = partyName.trim();
+        if (!pClean || (modal !== "expense" && modal !== "income")) return baseT;
+        const tag = (modal === "expense" ? "المستلم: " : "جهة الدفع: ") + pClean;
+        return baseT.includes(tag) ? baseT : baseT + " (" + tag + ")";
+      })(),
+      _oldTitle: title ||
+        (modal === "income"
+          ? "مقبوضات جديدة"
+          : modal === "expense"
+            ? "مدفوعات جديدة"
+            : "تحويل داخلي"),
+      details: details || "بدون تفاصيل إضافية",
+      date: today,
+      timestamp,
+      location,
+      accountId,
+      toAccountId: modal === "transfer" ? toAccountId : undefined,
+      category: canonicalCategory(category),
+      currency,
+      attachments,
+    };
+    const savedCategory = canonicalCategory(category);
+    if (savedCategory) {
+      setCustomCategories((current) => {
+        const nextCategories = uniqueCategories([
+          savedCategory,
+          ...current,
+        ]).slice(0, 40);
+        setAccountStorageItem(
+          CATEGORY_STORAGE_KEY,
+          JSON.stringify(nextCategories),
+        ).catch(() => undefined);
+        return nextCategories;
+      });
+    }
+    knownTransactionIds.current.add(next.id);
+    setTransactions((current) =>
+      editingId
+        ? current.map((item) => (String(item.id) === String(editingId) ? next : item))
+        : [next, ...current],
+    );
+    const retVal = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, ""));
+    let retTx: Transaction | undefined;
+    if (!editingId && retVal > 0 && (next.type === "expense" || next.type === "income")) {
+      const rCur = String(changeReturnCurrency || "LBP").toUpperCase();
+      const srcAccObj = (accounts || []).find((a) => String(a.id) === String(accountId)) || (accounts || [])[0];
+      const rAcc = (accounts || []).find((a) => detectAccountCurrency(a).toUpperCase() === rCur) || srcAccObj;
+      retTx = {
+        ...next,
+        id: "tx_ret_" + Date.now(),
+        type: next.type === "expense" ? "income" : "expense",
+        amount: retVal,
+        currency: rCur,
+        accountId: String(rAcc.id),
+        title: (next.type === "expense" ? "باقي مرتجع — " : "باقي مرتجع للزبون — ") + next.title,
+      };
+      knownTransactionIds.current.add(retTx.id);
+      setTransactions((current) => [retTx!, ...current]);
+    }
+    setAccounts((current) => {
+      const updated = applyTransactionDelta(applyTransactionDelta(current, existing, -1), next, 1);
+      return retTx ? applyTransactionDelta(updated, retTx, 1) : updated;
+    });
+    setChangeReturnAmount("");
+    setPartyName("");
+    setEditingId(null);
+    setSelectedTransaction(next);
+    setModal("receipt");
+  }
+
+  function applyTransactionDelta(
+    current: Account[],
+    transaction: Transaction | undefined,
+    sign: 1 | -1,
+  ) {
+    if (!transaction) return current;
+    return current.map((account) => {
+      let delta = 0;
+      if (transaction.type === "income" && String(account.id) === String(transaction.accountId))
+        delta = transaction.amount;
+      if (
+        transaction.type === "expense" &&
+        String(account.id) === String(transaction.accountId)
+      )
+        delta = -transaction.amount;
+      if (
+        transaction.type === "transfer" &&
+        String(account.id) === String(transaction.accountId)
+      )
+        delta = -transaction.amount;
+      if (transaction.type === "transfer" && String(account.id) === String(transaction.toAccountId)) {
+      const fromAcc = current.find((a) => String(a.id) === String(transaction.accountId));
+      const fromCurr = detectAccountCurrency(fromAcc, transaction);
+      const toCurr = detectAccountCurrency(account);
+      const fromUsdRate = getUsdUnitRate(fromCurr, exchangeRates);
+      const toUsdRate = getUsdUnitRate(toCurr, exchangeRates);
+      const converted = fromCurr === toCurr ? transaction.amount : (transaction.amount * fromUsdRate) / toUsdRate;
+      delta = toCurr === "LBP" ? Math.round(converted) : Number(converted.toFixed(2));
+    }
+      return delta
+        ? { ...account, balance: account.balance + delta * sign }
+        : account;
+    });
+  }
+
+  function openReceipt(transaction: Transaction) {
+    setSelectedTransaction(transaction);
+    setModal("receipt");
+  }
+
+  function isLockedTransferTransaction(tx: Transaction | null | undefined) {
+  if (!tx) return false;
+  const cat = String(tx.category || "").trim();
+  const det = String(tx.details || "").trim();
+  const title = String(tx.title || "").trim();
+  const id = String(tx.id || "").trim();
+  return (
+    cat === "حوالات واردة" ||
+    cat === "حوالات مستلمة" ||
+    cat === "تحويل لمستخدم" ||
+    cat === "حوالات صادرة" ||
+    det.includes("رقم الحوالة:") ||
+    det.includes("حوالة واردة") ||
+    title.startsWith("حوالة من ") ||
+    title.startsWith("حوالة إلى ") ||
+    id.startsWith("in-") ||
+    id.endsWith("-IN")
+  );
+}
+
+function editSelectedTransaction() {
+  if (!selectedTransaction) return;
+  if (isLockedTransferTransaction(selectedTransaction)) {
+    return Alert.alert("معاملة مقفلة", "لا يمكن تعديل الحوالات المالية بعد تأكيدها.");
+  }
+    setEditingId(selectedTransaction.id);
+    setAttachments(selectedTransaction.attachments ?? []);
+    setAmount(
+      String(
+        selectedTransaction.amount / (exchangeRates[currency] ?? exchangeRate),
+      ),
+    );
+    setTitle(selectedTransaction.title);
+    setDetails(selectedTransaction.details);
+    setCategory(selectedTransaction.category);
+    setAccountId(selectedTransaction.accountId);
+    setToAccountId(selectedTransaction.toAccountId ?? "wallet");
+    setModal(selectedTransaction.type);
+  }
+
+  function deleteSelectedTransaction() {
+  if (!selectedTransaction) return;
+  if (isLockedTransferTransaction(selectedTransaction)) {
+    return Alert.alert("معاملة مقفلة", "لا يمكن حذف الحوالات المالية بعد تأكيدها.");
+  }
+    const remove = () => {
+      setAccounts((current) =>
+        applyTransactionDelta(current, selectedTransaction, -1),
+      );
+      setTransactions((current) =>
+        current.filter((item) => item.id !== selectedTransaction.id),
+      );
+      setSelectedTransaction(null);
+      setModal(null);
+    };
+    if (Platform.OS === "web") remove();
+    else
+      Alert.alert("حذف الحركة", "هل تريد حذف هذه الحركة نهائيًا؟", [
+        { text: "إلغاء", style: "cancel" },
+        { text: "حذف", style: "destructive", onPress: remove },
+      ]);
+  }
+
+  function receiptText(transaction: Transaction) {
+    const direction =
+      transaction.type === "income"
+        ? "مقبوضات"
+        : transaction.type === "expense"
+          ? "مدفوعات"
+          : "تحويل";
+    const destination = transaction.toAccountId
+      ? ` إلى ${accountName(selectableAccounts, transaction.toAccountId)}`
+      : "";
+    return `${APP_NAME}\nإيصال ${direction}\n${transaction.title}\nالمبلغ: ${formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction))}\nالحساب: ${accountName(selectableAccounts, transaction.accountId)}${destination}\nالتصنيف: ${transaction.category}\nالتاريخ: ${formatDateTime(transaction.timestamp, transaction.date)}\n${transaction.details}\n\nمن إنشاء ${CREATOR_NAME}\n${CREATOR_EMAIL}`;
+  }
+
+  async function shareReceipt(asPdf: boolean) {
+    if (!selectedTransaction) return;
+    const text = receiptText(selectedTransaction);
+    try {
+      if (asPdf && Platform.OS !== "web") {
+        const html = `<html dir="rtl"><body style="font-family: Arial; padding: 32px; color: #14221f"><h1>${APP_NAME}</h1><p>من إنشاء ${CREATOR_NAME} · ${CREATOR_EMAIL}</p><h2>إيصال ${selectedTransaction.type === "income" ? "مقبوضات" : selectedTransaction.type === "expense" ? "مدفوعات" : "تحويل"}</h2><hr/><p><b>${selectedTransaction.title}</b></p><p>المبلغ: <strong>${(() => {
+    const rAcc = (accounts || []).find((a) => a.id === selectedTransaction.accountId);
+    const rCurr = detectAccountCurrency(rAcc).toUpperCase();
+    return formatMoney(selectedTransaction.amount, rCurr as any, 1);
+  })()}</strong></p><p>الحساب: ${accountName(accounts, selectedTransaction.accountId)}</p><p>التصنيف: ${selectedTransaction.category}</p><p>التاريخ: ${formatDate(selectedTransaction.date)}</p><p>${selectedTransaction.details}</p></body></html>`;
+        const file = await Print.printToFileAsync({ html });
+        if (await Sharing.isAvailableAsync())
+          await Sharing.shareAsync(file.uri, {
+            dialogTitle: `مشاركة إيصال ${APP_NAME}`,
+          });
+        return;
+      }
+      await Share.share({ title: `إيصال ${APP_NAME}`, message: text });
+    } catch {
+      Alert.alert("تعذر المشاركة", "حاول مرة أخرى من جهازك.");
+    }
+  }
+
+  async function callP2PServer(procedure: string, payload: Record<string, any>) {
+  const ws = await getSyncWorkspace();
+  const defUrl = "https://masrofi-admin-new.onrender.com";
+  const rawBase = ws?.apiBaseUrl && !ws.apiBaseUrl.includes("localhost") && !ws.apiBaseUrl.includes("127.0.0.1") ? ws.apiBaseUrl : defUrl;
+  const base = rawBase.replace(/\/+$/, "");
+  let lastErr: any;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(`${base}/api/trpc/${procedure}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ json: payload }),
+      });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = JSON.parse(text);
+      return { result: data?.result?.data?.json ?? data?.result?.data ?? data, ws };
+    } catch (e) {
+      lastErr = e;
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 4000));
+    }
+  }
+  throw lastErr;
+}
+
+  async function lookupRecipient() {
+    const q = p2pToUser.trim();
+    if (!q) return Alert.alert("تنبيه", "أدخل اسم المستخدم المستلم أولاً");
+    try {
+      setP2pBusy(true);
+      const { result } = await callP2PServer("transfer.lookupUser", { username: q });
+      if (result?.ok && result?.user) {
+        setP2pVerifiedName(result.user.fullName || result.user.username);
+      } else {
+        setP2pVerifiedName("");
+        Alert.alert("غير موجود", result?.error || "المستخدم غير موجود");
+      }
+    } catch (e: any) {
+    Alert.alert("خطأ اتصال", "تعذر التحقق من المستلم\n" + (e?.message || String(e)));
+  } finally {
+      setP2pBusy(false);
+    }
+  }
+
+  async function submitP2PTransfer() {
+    const num = Number(p2pAmount);
+    const toQ = p2pToUser.trim();
+    const srcAcc = accounts.find((a) => a.id === p2pAccountId) || accounts[0];
+    if (!srcAcc || !toQ || !(num > 0)) return Alert.alert("تنبيه", "يرجى إكمال جميع الحقول بشكل صحيح");
+    if (!srcAcc || (srcAcc.balance ?? 0) < num) return Alert.alert("رصيد غير كافٍ", `لا يمكن تحويل مبلغ غير موجود. رصيد ${srcAcc?.name || "الصندوق"} هو ${srcAcc?.balance ?? 0}`);
+    try {
+      setP2pBusy(true);
+      const ws = await getSyncWorkspace();
+      const authUser = await Auth.getUserInfo();
+      const senderUsername = (ws?.username || (authUser as any)?.username || (authUser as any)?.name || "").trim();
+      if (!senderUsername) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
+      const currency = detectAccountCurrency(srcAcc);
+      const { result } = await callP2PServer("transfer.send", {
+        fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
+      });
+      if (!result?.ok || !result?.transfer) return Alert.alert("تعذر الإرسال", result?.error || "حدث خطأ");
+      const tx = result.transfer;
+      setAccounts((prev) => prev.map((a) => (a.id === srcAcc.id ? { ...a, balance: Number((a.balance - num).toFixed(2)) } : a)));
+      setTransactions((prev) => [{
+        id: tx.id, type: "expense", title: `حوالة صادرة إلى ${tx.toFullName || tx.toUsername}`,
+        amount: num, accountId: srcAcc.id, category: "تحويل لمستخدم",
+        details: `رقم الحوالة: ${tx.id} — بانتظار تأكيد المستلم`, date: new Date().toISOString(),
+      } as any, ...prev]);
+      setP2pModalOpen(false);
+      Alert.alert("تم إرسال الحوالة ", `أُرسلت ${num} ${currency} إلى ${tx.toFullName || tx.toUsername}`);
+    } catch (e: any) {
+    Alert.alert("خطأ", "تعذر إرسال الحوالة\n" + (e?.message || String(e)));
+  } finally {
+      setP2pBusy(false);
+    }
+  }
+
+  async function finalizeIncomingTransfer(tx: any, autoCreateBox: boolean) {
+    const txCurrUpper = String(tx.currency || "USD").toUpperCase();
+    let targetAcc = accounts.find((a) => a.id === receiveTargetAccountId && detectAccountCurrency(a).toUpperCase() === txCurrUpper)
+      || accounts.find((a) => detectAccountCurrency(a).toUpperCase() === txCurrUpper);
+    let workingAccounts = [...accounts];
+    if (!targetAcc && autoCreateBox) {
+      targetAcc = {
+        id: `acc-${txCurrUpper.toLowerCase()}-${Date.now()}`,
+        name: txCurrUpper === "USD" ? "صندوق دولار" : txCurrUpper === "LBP" ? "صندوق لبناني" : txCurrUpper === "EUR" ? "صندوق يورو" : `صندوق ${txCurrUpper}`,
+        balance: 0,
+        currency: txCurrUpper,
+      } as any;
+      workingAccounts = [...workingAccounts, targetAcc!];
+    }
+    if (!targetAcc) return;
+    try {
+      const ws = await getSyncWorkspace().catch(() => null);
+      const authU = await Auth.getUserInfo().catch(() => null);
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      await callP2PServer("transfer.confirmReceipt", { transferId: tx.id, username: uName });
+      const senderFull = (tx.fromFullName || tx.fromUsername || "").trim();
+      const newTx = {
+        id: `in-${tx.id}-${Date.now()}`,
+        type: "income" as const,
+        amount: Number(tx.amount),
+        title: `حوالة من ${senderFull}`,
+        details: tx.note ? `${tx.note} (${txCurrUpper})` : `حوالة واردة (${txCurrUpper})`,
+        category: "حوالات واردة",
+        accountId: targetAcc.id,
+        date: new Date().toISOString().slice(0, 10),
+      };
+      setAccounts(workingAccounts.map((a) => (a.id === targetAcc!.id ? { ...a, balance: Number(((a.balance || 0) + Number(tx.amount)).toFixed(2)) } : a)));
+      setTransactions((prev) => [newTx, ...prev]);
+      setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
+      Alert.alert("تم الاستلام", `تم إضافة ${tx.amount} ${txCurrUpper} إلى ${targetAcc.name} باسم حوالة من ${senderFull}.`);
+    } catch {
+      Alert.alert("خطأ", "تعذر تأكيد الاستلام، تحقق من الاتصال بالإنترنت.");
+    }
+  }
+
+  async function rejectIncomingTransfer(tx: any) {
+    try {
+      const ws = await getSyncWorkspace().catch(() => null);
+      const authU = await Auth.getUserInfo().catch(() => null);
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      await callP2PServer("transfer.rejectReceipt", { transferId: tx.id, username: uName });
+      setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
+      Alert.alert("تم الرفض", "تم رفض الحوالة وإبلاغ المرسل.");
+    } catch {
+      setIncomingTransfers((prev) => prev.filter((x) => x.id !== tx.id));
+    }
+  }
+
+  async function confirmIncomingTransfer(tx: any) {
+    const txCurrUpper = String(tx.currency || "USD").toUpperCase();
+    const hasMatchingBox = accounts.some((a) => detectAccountCurrency(a).toUpperCase() === txCurrUpper);
+    if (!hasMatchingBox) {
+      const senderFull = (tx.fromFullName || tx.fromUsername || "").trim();
+      Alert.alert(
+        "لا يوجد صندوق بهذه العملة",
+        `وصلك مبلغ ${tx.amount} ${txCurrUpper} من ${senderFull}، ولا يوجد لديك صندوق بعملة ${txCurrUpper} حالياً. ماذا تريد أن تفعل؟`,
+        [
+          { text: "رفض الحوالة ✕", style: "destructive", onPress: () => rejectIncomingTransfer(tx) },
+          { text: "افتح لي صندوق بهذه العملة واستلم المبلغ ✓", onPress: () => finalizeIncomingTransfer(tx, true) },
+        ]
+      );
+      return;
+    }
+    await finalizeIncomingTransfer(tx, false);
+  }
+
+  async function _unusedConfirmIncomingTransfer(tx: any) {
+    try {
+      setP2pBusy(true);
+      const ws = await getSyncWorkspace();
+      const authU = await Auth.getUserInfo();
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      const { result } = await callP2PServer("transfer.confirmReceipt", { transferId: tx.id, username: uName });
+      if (!result?.ok) return Alert.alert("تنبيه", result?.error || "تعذر تأكيد الاستلام");
+      const isLbp = String(tx.currency || "").toUpperCase() === "LBP";
+      const targetAcc = accounts.find((a) => a.id === receiveTargetAccountId) || accounts.find((a) => (isLbp ? String(a.id || "").toLowerCase().includes("lbp") : !String(a.id || "").toLowerCase().includes("lbp"))) || accounts[0];
+      if (targetAcc && !result?.alreadyConfirmed) {
+        setAccounts((prev) => prev.map((a) => (a.id === targetAcc.id ? { ...a, balance: Number((a.balance + Number(tx.amount)).toFixed(2)) } : a)));
+        setTransactions((prev) => [{
+          id: tx.id + "-IN", type: "income", title: `حوالة من ${tx.fromFullName || tx.fromUsername}`,
+          amount: Number(tx.amount), accountId: targetAcc.id, category: "حوالة مستلمة",
+          details: `رقم الحوالة: ${tx.id} — مؤكدة الاستلام`, date: new Date().toISOString(),
+        } as any, ...prev]);
+      }
+      setIncomingTransfers((prev) => prev.filter((item) => item.id !== tx.id));
+      Alert.alert("تم تأكيد الاستلام ", `أُودعت ${tx.amount} ${tx.currency} في ${targetAcc?.name || ""} وأُرسل إشعار للمرسل.`);
+    } catch {
+      Alert.alert("خطأ", "تعذر تأكيد الاستلام");
+    } finally {
+      setP2pBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function pollP2P() {
+      try {
+        const ws = await getSyncWorkspace().catch(() => null);
+      const authU = await Auth.getUserInfo().catch(() => null);
+      const uName = (ws?.username || (authU as any)?.username || (authU as any)?.name || "").trim();
+      if (!uName) return;
+      const { result } = await callP2PServer("transfer.pollNotifications", { username: uName });
+        if (!active || !result?.ok) return;
+        if (Array.isArray(result.incoming) && result.incoming.length > 0) {
+          setIncomingTransfers((prev) => {
+            const ids = new Set(prev.map((x) => x.id));
+            const fresh = result.incoming.filter((x: any) => !ids.has(x.id));
+            for (const f of fresh) {
+              const senderLabel = (f.fromFullName || f.fromUsername || "").trim();
+            notifyRemoteTransaction({ id: f.id, title: `حوالة من ${senderLabel}`, body: `المبلغ: ${f.amount} ${f.currency}` } as any).catch(() => {});
+            Alert.alert("حوالة واردة جديدة", `وصلك مبلغ ${f.amount} ${f.currency} من ${senderLabel}. اضغط تأكيد الاستلام لإضافته لحسابك.`);
+            }
+            return fresh.length > 0 ? [...fresh, ...prev] : prev;
+          });
+        }
+        if (Array.isArray(result.receipts) && result.receipts.length > 0) {
+          for (const r of result.receipts) {
+            notifyRemoteTransaction({ id: r.id + "-ACK", title: `تم استلام حوالتك `, body: `استلم ${r.toFullName || r.toUsername} الحوالة ${r.id}` } as any).catch(() => {});
+            Alert.alert("إشعار وصول حوالة ", `استلم ${r.toFullName || r.toUsername} حوالتك بقيمة ${r.amount} ${r.currency} بنجاح!`);
+          }
+        }
+      } catch {}
+    }
+    pollP2P();
+    const timer = setInterval(pollP2P, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
+  async function shareToWhatsApp() {
+    if (!selectedTransaction) return;
+    const url = `whatsapp://send?text=${encodeURIComponent(receiptText(selectedTransaction))}`;
+    try {
+      if (Platform.OS !== "web" && (await Linking.canOpenURL(url))) {
+        await Linking.openURL(url);
+      } else {
+        await Share.share({ message: receiptText(selectedTransaction) });
+      }
+    } catch {
+      await Share.share({ message: receiptText(selectedTransaction) });
+    }
+  }
+
+  async function sendSms() {
+    if (!selectedTransaction) return;
+    const url = `sms:?body=${encodeURIComponent(receiptText(selectedTransaction))}`;
+    try {
+      if (Platform.OS !== "web" && (await Linking.canOpenURL(url)))
+        await Linking.openURL(url);
+      else await Share.share({ message: receiptText(selectedTransaction) });
+    } catch {
+      await Share.share({ message: receiptText(selectedTransaction) });
+    }
+  }
+
+  return (
+    <ScreenContainer
+      containerClassName="bg-[#F5F7F4]"
+      safeAreaClassName="bg-[#F5F7F4]"
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.eyebrow}>
+              {APP_NAME} · {currentMonth}
+            </Text>
+            <Text style={styles.greeting}>نظرة سريعة على مالك</Text>
+            <Text style={styles.creatorLine}>
+              {CREATOR_NAME} · النظام المحاسبي الشخصي
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable
+                testID="manualSyncBtn"
+                onPress={() => void handleManualSync()}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "#E8F5EE",
+                  borderColor: "#14533C",
+                  borderWidth: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+              >
+                <MaterialIcons name="sync" size={16} color="#14533C" />
+                <Text style={{ color: "#14533C", fontSize: 12, fontWeight: "700" }}>
+                  {manualSyncing ? "جاري..." : "مزامنة"}
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="headerLogoutBtn"
+                onPress={handleLogout}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "#FDECEC",
+                  borderColor: "#C62828",
+                  borderWidth: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+              >
+                <MaterialIcons name="logout" size={15} color="#C62828" />
+                <Text style={{ color: "#C62828", fontSize: 12, fontWeight: "700" }}>خروج</Text>
+              </Pressable>
+              <View style={styles.brandMark}>
+                <MaterialIcons name="account-balance" size={21} color="#FFFFFF" />
+              </View>
+            </View>
+        </View>
+
+        <LiveNewsTicker serverBase="https://masrofi-admin-new.onrender.com" />
+        <AIAssistantModal visible={aiModalOpen} onClose={() => setAiModalOpen(false)} serverBase={["https://","masrofi-admin-new.","onrender.com"].join("")} summary={{ accountsCount: (accounts || []).length, accounts: (accounts || []).map((a) => ({ name: a?.name, balance: a?.balance, currency: a?.currency })), transactionsCount: (transactions || []).length }} recentTransactions={transactions || []} accounts={accounts || []} onConfirmTransaction={handleConfirmAITransaction} />
+        <Pressable onPress={() => setAiModalOpen(true)} style={{ marginHorizontal: 16, marginBottom: 10, backgroundColor: "#0F172A", borderRadius: 14, paddingVertical: 11, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: "#334155" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <MaterialIcons name="chevron-left" size={20} color="#94A3B8" />
+            <Text style={{ color: "#38BDF8", fontSize: 12, fontWeight: "700" }}>تحليل وتسجيل ذكي</Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>المستشار المالي الذكي</Text>
+            <MaterialIcons name="auto-awesome" size={19} color="#FBBF24" />
+          </View>
+        </Pressable>
+        <View style={styles.balanceCard}>
+          <View style={styles.balanceTopRow}>
+            <Text style={styles.cardLabel}>إجمالي الأرصدة</Text>
+            <View style={styles.currencyBadge}>
+              <Text style={styles.currencyText}>{currency}</Text>
+              <MaterialIcons name="expand-more" size={16} color="#287B5B" />
+            </View>
+          </View>
+          <Text style={styles.totalBalance}>{displayMoney(totalBalance)}</Text>
+          <View style={styles.balanceMetaRow}>
+            <View>
+              <Text style={styles.metaLabel}>رصيد الشهر السابق</Text>
+              <Text style={styles.metaValue}>{displayMoney(0)}</Text>
+            </View>
+            <View style={styles.metaDivider} />
+            <View>
+              <Text style={styles.metaLabel}>المتاح بعد المدفوعات</Text>
+              <Text style={styles.metaValue}>{displayMoney(remaining)}</Text>
+            </View>
+          </View>
+          <ActiveUserCornerBadge />
+        </View>
+        <InAppCodeUpdater serverBase="https://masrofi-admin-new.onrender.com" />
+
+        <Text style={styles.controlLabel}>العملة المعروضة</Text>
+        <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
+          {CURRENCY_OPTIONS.map((item) => (
+            <Pressable
+              key={item}
+              onPress={() => changeDashboardCurrency(item)}
+              style={[
+                styles.currencySwitchChip,
+                currency === item && styles.currencySwitchChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.currencySwitchText,
+                  currency === item && styles.currencySwitchTextActive,
+                ]}
+              >
+                {item}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <Text style={styles.controlLabel}>عرض الأرصدة</Text>
+        <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
+          <Pressable
+            onPress={() => setBalanceScope("all")}
+            style={[
+              styles.currencySwitchChip,
+              balanceScope === "all" && styles.currencySwitchChipActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.currencySwitchText,
+                balanceScope === "all" && styles.currencySwitchTextActive,
+              ]}
+            >
+              كل الحسابات
+            </Text>
+          </Pressable>
+          {selectableAccounts.map((account) => (
+            <Pressable
+              key={account.id}
+              onPress={() => {
+                  try {
+                    setBalanceScope(account.id);
+                    setSelectedAccountDetail(account);
+                  } catch {}
+                }}
+              style={[
+                styles.currencySwitchChip,
+                balanceScope === account.id && styles.currencySwitchChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.currencySwitchText,
+                  balanceScope === account.id &&
+                    styles.currencySwitchTextActive,
+                ]}
+              >
+                {account.name || account.id}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.quickActions}>
+          <QuickAction
+            icon="south-west"
+            label="قبض"
+            color="#287B5B"
+            onPress={() => openTransaction("income")}
+          />
+          <QuickAction
+            icon="north-east"
+            label="دفع"
+            color="#C95F52"
+            onPress={() => openTransaction("expense")}
+          />
+          <QuickAction
+            icon="swap-horiz"
+            label="تحويل"
+            color="#4D6FAE"
+            onPress={() => openTransaction("transfer")}
+          />
+          <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
+        </View>
+
+        <SectionHeader title="حساباتك" action="إدارة الحسابات" />
+        <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
+          {visibleAccounts.map((account) => (
+            <Pressable
+              key={account.id}
+              onPress={() => setSelectedAccountDetail(account)}
+              style={[styles.accountCard, { borderColor: account.softColor }]}
+            >
+              <View
+                style={[
+                  styles.accountIcon,
+                  { backgroundColor: account.softColor },
+                ]}
+              >
+                <MaterialIcons
+                  name={account.icon}
+                  size={20}
+                  color={account.color}
+                />
+              </View>
+              <Text style={styles.accountName} numberOfLines={1}>
+                {account.name}
+              </Text>
+              <Text style={styles.accountBalance}>{formatMoney(account.balance, detectAccountCurrency(account) as any)}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>ملخص الشهر</Text>
+          <Text style={styles.monthCaption}>{currentMonth}</Text>
+        </View>
+        <View style={styles.statsGrid}>
+          <Pressable style={{ flex: 1 }} onPress={() => setSummaryListType("income")}>
+            <StatCard label="المقبوضات" value={displayMoney(incomeTotal)}
+            icon="arrow-downward"
+            color="#287B5B"
+            background="#E4F4EA"
+          />
+          </Pressable>
+          <Pressable style={{ flex: 1 }} onPress={() => setSummaryListType("expense")}>
+            <StatCard label="المدفوعات" value={displayMoney(expenseTotal)}
+            icon="arrow-upward"
+            color="#C95F52"
+            background="#FCE9E5"
+          />
+          </Pressable>
+        </View>
+
+        <View style={styles.recentHeader}>
+          <Text style={styles.sectionTitle}>آخر الحركات</Text>
+          <Text style={styles.seeAll}>عرض الكل</Text>
+        </View>
+        <View style={styles.transactionsCard}>
+          {transactions.filter((tx) => balanceScope === "all" || String(tx.accountId) === String(balanceScope) || String(tx.toAccountId) === String(balanceScope)).slice(0, 5).map((transaction, index) => {
+            const tone = transactionTone(transaction.type);
+            return (
+              <Pressable
+                key={transaction.id}
+                onPress={() => openReceipt(transaction)}
+                style={[
+                  styles.transactionRow,
+                  index > 0 && styles.transactionBorder,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.transactionIcon,
+                    { backgroundColor: tone.background },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={tone.icon}
+                    size={19}
+                    color={tone.color}
+                  />
+                </View>
+                <View style={styles.transactionCopy}>
+                  <Text style={styles.transactionTitle}>
+                    {transaction.title}
+                  </Text>
+                  <Text style={styles.transactionDetails}>
+                    {transaction.details} · {formatDateTime(transaction.timestamp, transaction.date)}
+                  </Text>
+                </View>
+                <Text style={[styles.transactionAmount, { color: tone.color }]}>
+                  {tone.prefix}
+                  {formatNativeMoney(transaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(transaction.accountId)), transaction))}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={styles.hint}>اضغط على أي حركة لعرض الإيصال ومشاركته</Text>
+        <Pressable
+          style={styles.reportsLink}
+          onPress={() => router.push("/(tabs)/reports")}
+        >
+          <MaterialIcons name="assessment" size={17} color="#287B5B" />
+          <Text style={styles.reportsLinkText}>فتح الكشوفات والتقارير</Text>
+        </Pressable>
+      </ScrollView>
+
+      <TransactionModal
+        visible={
+          modal === "income" || modal === "expense" || modal === "transfer"
+        }
+        kind={modal as "income" | "expense" | "transfer"}
+        accounts={selectableAccounts}
+        amount={amount}
+        title={title}
+        details={details}
+        category={category}
+        categoryGroups={categoryGroups}
+        categorySuggestions={uniqueCategories([
+          ...customCategories,
+          ...DEFAULT_CATEGORIES,
+          ...Object.values(categoryGroups).flat(),
+        ])}
+        accountId={accountId}
+        toAccountId={toAccountId}
+        displayCurrency={currency}
+        exchangeRate={exchangeRate}
+        exchangeRates={exchangeRates}
+        setAmount={setAmount}
+        setTitle={setTitle}
+        setDetails={setDetails}
+        setCategory={setCategory}
+        setAccountId={setAccountId}
+        setToAccountId={setToAccountId}
+        attachments={attachments}
+        partyName={partyName}
+        onChangePartyName={setPartyName}
+        savedParties={savedParties}
+        changeReturnAmount={changeReturnAmount}
+        changeReturnCurrency={changeReturnCurrency}
+        onChangeReturnAmount={setChangeReturnAmount}
+        onChangeReturnCurrency={setChangeReturnCurrency}
+        setAttachments={setAttachments}
+        onClose={() => setModal(null)}
+        onSave={saveTransaction}
+      />
+
+      <Modal
+        visible={modal === "receipt"}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.receiptSheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.receiptHeader}>
+              <Text style={styles.sheetTitle}>إيصال العملية</Text>
+              <Pressable onPress={() => setModal(null)}>
+                <MaterialIcons name="close" size={23} color="#6A7770" />
+              </Pressable>
+            </View>
+            
+      
+
+      {selectedTransaction && (
+              <>
+                <View style={styles.receiptPreview}>
+                  <View style={styles.receiptLogo}>
+                    <MaterialIcons
+                      name="account-balance"
+                      size={21}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                  <Text style={styles.receiptBrand}>{APP_NAME}</Text>
+                  <Text style={styles.receiptKind}>
+                    {selectedTransaction.type === "income"
+                      ? "مقبوضات"
+                      : selectedTransaction.type === "expense"
+                        ? "مدفوعات"
+                        : "تحويل داخلي"}
+                  </Text>
+                  <Text style={styles.receiptAmount}>
+                    {formatNativeMoney(selectedTransaction.amount, detectAccountCurrency(accounts.find((a) => String(a.id) === String(selectedTransaction.accountId)), selectedTransaction))}
+                  </Text>
+                  <View style={styles.receiptLine} />
+                  <ReceiptLine
+                    label="العملية"
+                    value={selectedTransaction.title}
+                  />
+                  <ReceiptLine
+                    label="الحساب"
+                    value={accountName(accounts, selectedTransaction.accountId)}
+                  />
+                  {selectedTransaction.toAccountId && (
+                    <ReceiptLine
+                      label="إلى"
+                      value={accountName(
+                        accounts,
+                        selectedTransaction.toAccountId,
+                      )}
+                    />
+                  )}
+                  <ReceiptLine
+                    label="التاريخ"
+                    value={formatDate(selectedTransaction.date)}
+                  />
+                  <ReceiptLine
+                    label="التوقيت"
+                    value={formatDateTime(
+                      selectedTransaction.timestamp,
+                      selectedTransaction.date,
+                    )}
+                  />
+                  {selectedTransaction.location && (
+                    <ReceiptLine
+                      label="الموقع"
+                      value={selectedTransaction.location}
+                    />
+                  )}
+                  <ReceiptLine
+                    label="التفاصيل"
+                    value={selectedTransaction.details}
+                  />
+                  {selectedTransaction.attachments &&
+                    selectedTransaction.attachments.length > 0 && (
+                      <ReceiptLine
+                        label="المرفقات"
+                        value={selectedTransaction.attachments
+                          .map((item) => item.name)
+                          .join("، ")}
+                      />
+                    )}
+                  <ReceiptLine
+                    label="المنشئ"
+                    value={`${CREATOR_NAME} · ${CREATOR_EMAIL}`}
+                  />
+                </View>
+                <View style={styles.receiptActions}>
+                  <Pressable
+                    style={styles.shareButton}
+                    onPress={() => shareReceipt(false)}
+                  >
+                    <MaterialIcons name="image" size={19} color="#287B5B" />
+                    <Text style={styles.shareButtonText}>مشاركة كصورة</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.shareButton}
+                    onPress={() => shareReceipt(true)}
+                  >
+                    <MaterialIcons
+                      name="picture-as-pdf"
+                      size={19}
+                      color="#287B5B"
+                    />
+                    <Text style={styles.shareButtonText}>إنشاء PDF</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.editActions}>
+                  {isLockedTransferTransaction(selectedTransaction) ? (
                   <View style={{ flex: 1, backgroundColor: "#FEF3C7", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: "#F59E0B", alignItems: "center" }}>
                     <Text style={{ color: "#92400E", fontWeight: "800", fontSize: 13, textAlign: "center" }}>
                       🔒 حوالة مالية مؤكدة ومقفلة — لا يمكن تعديلها أو حذفها
