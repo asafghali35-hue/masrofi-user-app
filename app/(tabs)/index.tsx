@@ -3133,6 +3133,7 @@ function TransactionModal({
               setDetectedPhotoCurrency("");
               setTimeout(onSave, 0);
             };
+            const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             const finalBoxObj = accounts.find((a) => a.id === accountId);
             const finalBoxCurr = finalBoxObj ? detectAccountCurrency(finalBoxObj).toUpperCase() : "";
             if (finalBoxCurr === "LBP" && enteredAmt > 0 && enteredAmt < 1000) {
@@ -3149,7 +3150,6 @@ function TransactionModal({
               );
               return;
             }
-            const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             if (detectedPhotoAmount > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
               Alert.alert(
                 "⛔ المبلغ لا يطابق الصور",
