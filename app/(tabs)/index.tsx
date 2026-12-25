@@ -2555,7 +2555,7 @@ function TransactionModal({
         fd.append("detectOrientation", "true");
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 14000);
-        const ocrRes = await fetch("https://ocr.space"+"/parse/image", {
+        const ocrRes = await fetch("https://api.ocr.space/parse/image", {
           method: "POST",
           headers: { apikey: "helloworld" },
           body: fd,
