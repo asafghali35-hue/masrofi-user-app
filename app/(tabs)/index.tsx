@@ -2523,7 +2523,7 @@ function TransactionModal({
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح للتطبيق بالوصول إلى الكاميرا لتصوير العملات.");
-      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85, base64: true });
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.35, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       setCurrencyPhotoUri(asset.uri);
