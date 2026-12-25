@@ -1866,6 +1866,27 @@ function editSelectedTransaction() {
                           .join("، ")}
                       />
                     )}
+                  {Array.isArray(selectedTransaction.attachments) &&
+                    selectedTransaction.attachments.filter((att) => att && att.type === "image" && att.uri).length > 0 && (
+                      <View style={{ marginVertical: 10, padding: 10, backgroundColor: "#F6FAF8", borderRadius: 12, borderWidth: 1, borderColor: "#DCEAE3" }}>
+                        <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 8 }}>
+                          📷 صور العملة والمرفقات (اضغط على الصورة لفتحها):
+                        </Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
+                          {selectedTransaction.attachments
+                            .filter((att) => att && att.type === "image" && att.uri)
+                            .map((att, idx) => (
+                              <Pressable key={"rimg-" + idx} onPress={() => setPreviewPhotoUri(att.uri)}>
+                                <Image
+                                  source={{ uri: att.uri }}
+                                  style={{ width: 115, height: 90, borderRadius: 10, borderWidth: 1.5, borderColor: "#0D7A5F" }}
+                                  resizeMode="cover"
+                                />
+                              </Pressable>
+                            ))}
+                        </ScrollView>
+                      </View>
+                    )}
                   <ReceiptLine
                     label="المنشئ"
                     value={`${CREATOR_NAME} · ${CREATOR_EMAIL}`}
@@ -2569,7 +2590,7 @@ function TransactionModal({
         const combined = Array.from(
           new Set(
             [...usdMatches, ...lbpMatches]
-              .map((x) => x.replace(/\s+/g, " ").trim())
+              .map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1"))
               .filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))
           )
         );
@@ -2590,8 +2611,13 @@ function TransactionModal({
           setSerialNumbersText((prev) => {
             const existingLines = prev.trim() ? prev.trim().split("\n").filter(Boolean) : [];
             const startIdx = existingLines.length;
-            const numbered = combined.map((sn, idx) => `${startIdx + idx + 1}- ${sn}`).join("\n");
-            return existingLines.length > 0 ? existingLines.join("\n") + "\n" + numbered : numbered;
+            const numbered = combined.join("\n");
+            const mergedSn = existingLines.length > 0 ? existingLines.join("\n") + "\n" + numbered : numbered;
+            setDetails((d) => {
+              const cleanD = String(d || "").replace(/\n?الأرقام التسلسلية:[\s\S]*$/, "").trim();
+              return cleanD ? cleanD + "\nالأرقام التسلسلية:\n" + mergedSn : "الأرقام التسلسلية:\n" + mergedSn;
+            });
+            return mergedSn;
           });
           Alert.alert(
             mismatchWarn ? "⛔ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
@@ -3073,6 +3099,13 @@ function TransactionModal({
             };
             const finalBoxObj = accounts.find((a) => a.id === accountId);
             const finalBoxCurr = finalBoxObj ? detectAccountCurrency(finalBoxObj).toUpperCase() : "";
+            if (finalBoxCurr === "LBP" && enteredAmt > 0 && enteredAmt < 1000) {
+              Alert.alert(
+                "⚠️ مبلغ غير صحيح بالليرة",
+                `المبلغ المدخل (${enteredAmt}) ليرة لبنانية غير منطقي! أقل ورقة نقدية هي 1,000 ل.ل (هل تقصد ${(enteredAmt * 1000).toLocaleString()} ل.ل؟).`
+              );
+              return;
+            }
             if (detectedPhotoCurrency && finalBoxCurr && detectedPhotoCurrency !== finalBoxCurr) {
               Alert.alert(
                 "⛔ عملة غير متطابقة",
