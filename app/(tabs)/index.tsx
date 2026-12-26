@@ -1138,13 +1138,7 @@ export default function HomeScreen() {
   if (!tx) return false;
   const det = String(tx.details || "").trim();
   const id = String(tx.id || "").trim();
-  return (
-    id.startsWith("p2p-") ||
-    id.startsWith("srv-") ||
-    det.includes("حوالة واردة من @") ||
-    det.includes("حوالة صادرة إلى @") ||
-    det.includes("معرّف الحوالة:")
-  );
+  return id.startsWith("p2p-") || id.startsWith("srv-") || det.includes("حوالة واردة من @") || det.includes("حوالة صادرة إلى @") || det.includes("معرّف الحوالة:");
 }
 
 function editSelectedTransaction() {

@@ -134,6 +134,9 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
     const fromTxs = transactions.map((item) => resolveTxCurrency(item));
     return Array.from(new Set(["USD", "LBP", "EUR", ...fromAccs, ...fromTxs].filter(Boolean))).sort();
   }, [accounts, transactions]);
+    const fromTxs = transactions.map((item) => resolveTxCurrency(item));
+    return Array.from(new Set(["USD", "LBP", "EUR", ...fromAccs, ...fromTxs].filter(Boolean))).sort();
+  }, [accounts, transactions]);
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return transactions.filter((item) => {
