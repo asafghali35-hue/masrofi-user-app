@@ -203,17 +203,121 @@ const transfers = useMemo(() => filteredTransactions.filter((item) => item.type 
     } catch { Alert.alert("تعذر إنشاء PDF", "حاول مرة أخرى أو استخدم خيار Excel CSV."); }
   }
   async function exportExcelCsv() {
-    const csvRows = [["التاريخ", "النوع", "البيان", "التصنيف الرئيسي", "التصنيف الفرعي", "عملة العملية", `المبلغ (${currency})`], ...filteredTransactions.map((item) => [item.date, item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل", item.title, getParentCategory(item.category), item.category || "عام", item.currency || "USD", formatNativeAmount(item.amount, (item.currency && item.currency !== "USD") ? item.currency : ((accounts.find((a: any) => String(a.id) === String(item.accountId))?.currency) || (String(accounts.find((a: any) => String(a.id) === String(item.accountId))?.name || item.accountId || "").match(/lbp|لبنان|ليرة/i) ? "LBP" : (item.currency || "USD"))))])];
-    const csv = "\uFEFF" + csvRows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const esc = (v: any) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const nowStr = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const rowsHtml = filteredTransactions
+      .map((item, idx) => {
+        const realCurr = resolveTxCurrency(item);
+        const isInc = item.type === "income" || isIncomingTransferItem(item);
+        const isOut = item.type === "expense" || isOutgoingTransferItem(item);
+        const typeLabel = isIncomingTransferItem(item)
+          ? "تحويلة واردة"
+          : isOutgoingTransferItem(item)
+          ? "تحويلة صادرة"
+          : item.type === "income"
+          ? "مقبوضات"
+          : "مدفوعات";
+        const typeBg = isInc ? "#E6F4EA" : isOut ? "#FCE8E6" : "#F3E8FD";
+        const typeColor = isInc ? "#137333" : isOut ? "#C5221F" : "#6A1B9A";
+        const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FBFA";
+        const imgCount = Array.isArray(item.attachments)
+          ? item.attachments.filter((a: any) => a && a.type === "image" && a.uri).length
+          : 0;
+        const usdVal = getTxUsd(item);
+
+        return `<tr style="background-color:${rowBg};">
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:center;font-weight:bold;">${idx + 1}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:center;mso-number-format:'\@';white-space:nowrap;">${esc(item.date)}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:center;background-color:${typeBg};color:${typeColor};font-weight:bold;">${esc(typeLabel)}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:right;font-weight:bold;color:#1F2E28;">${esc(accountName(item.accountId))}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:right;">${esc(item.title)}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:center;font-weight:bold;color:${typeColor};mso-number-format:'\@';">${esc(formatNativeAmount(item.amount, realCurr))}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:center;color:#37474F;">${usdVal.toFixed(2)}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:right;color:#263238;font-size:12px;">${esc(item.details || "—")}</td>
+          <td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${imgCount > 0 ? "📷 " + imgCount + " صورة" : "—"}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const htmlExcel = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://w3.org">
+<head><meta charset="utf-8" /></head>
+<body dir="rtl" style="font-family:Tahoma,Arial,sans-serif;">
+  <table style="border-collapse:collapse;width:100%;">
+    <tr>
+      <td colspan="9" style="background-color:#0D7A5F;color:#FFFFFF;font-size:18px;font-weight:bold;padding:14px;text-align:center;border:1px solid #0B6B53;">
+        كشف الحسابات والحركات المالية التفصيلي — تطبيق مصروفي (تصميم وتطوير: أبو محمد دهيني)
+      </td>
+    </tr>
+    <tr>
+      <td colspan="9" style="background-color:#E8F5F0;color:#0D7A5F;font-size:12px;font-weight:bold;padding:8px;text-align:center;border:1px solid #B7DFD2;">
+        تاريخ التصدير: ${esc(nowStr)} | عدد الحركات: ${filteredTransactions.length} | العملة المرجعية: ${esc(currency)}
+      </td>
+    </tr>
+    <tr><td colspan="9" style="height:8px;"></td></tr>
+    <tr>
+      <td colspan="2" style="background-color:#E6F4EA;color:#137333;font-weight:bold;padding:10px;text-align:center;border:1px solid #A8DAB5;">
+        إجمالي المقبوضات: ${income.toFixed(2)}
+      </td>
+      <td colspan="2" style="background-color:#FCE8E6;color:#C5221F;font-weight:bold;padding:10px;text-align:center;border:1px solid #F6AEA9;">
+        إجمالي المدفوعات: ${expense.toFixed(2)}
+      </td>
+      <td colspan="2" style="background-color:#E0F2F1;color:#00695C;font-weight:bold;padding:10px;text-align:center;border:1px solid #80CBC4;">
+        تحويلات واردة: ${incomingTransfersTotal.toFixed(2)}
+      </td>
+      <td colspan="2" style="background-color:#F3E8FD;color:#6A1B9A;font-weight:bold;padding:10px;text-align:center;border:1px solid #CE93D8;">
+        تحويلات صادرة: ${outgoingTransfersTotal.toFixed(2)}
+      </td>
+      <td style="background-color:#FFF8E1;color:#E65100;font-weight:bold;padding:10px;text-align:center;border:1px solid #FFE082;">
+        الصافي: ${(income - expense).toFixed(2)}
+      </td>
+    </tr>
+    <tr><td colspan="9" style="height:10px;"></td></tr>
+    <tr style="background-color:#143D32;color:#FFFFFF;font-weight:bold;text-align:center;">
+      <th style="border:1px solid #0F2E26;padding:10px;width:45px;">#</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:120px;">التاريخ</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:110px;">النوع</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:140px;">الصندوق / الحساب</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:200px;">البيان والجهة</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:140px;">المبلغ الأصلي</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:110px;">المعادل (USD)</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:260px;">التفاصيل والأرقام التسلسلية</th>
+      <th style="border:1px solid #0F2E26;padding:10px;width:100px;">المرفقات</th>
+    </tr>
+    ${rowsHtml}
+  </table>
+</body>
+</html>`;
+
     try {
       if (Platform.OS === "web" && typeof document !== "undefined") {
-        const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); link.download = "كشف-حساباتي.csv"; document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(link.href); return;
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([htmlExcel], { type: "application/vnd.ms-excel;charset=utf-8" }));
+        link.download = "كشف-حساب-مصروفي.xls";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
+        return;
       }
-      const fileUri = `${FileSystem.cacheDirectory}masrofi-report.csv`;
-      await FileSystem.writeAsStringAsync(fileUri, csv, { encoding: FileSystem.EncodingType.UTF8 });
-      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(fileUri, { dialogTitle: "فتح أو حفظ ملف Excel", mimeType: "text/csv" });
-      else Alert.alert("تم إنشاء ملف Excel", "تم إنشاء الملف داخل ذاكرة التطبيق، لكن قائمة المشاركة غير متاحة على هذا الجهاز.");
-    } catch { Alert.alert("تعذر إنشاء ملف Excel", "أعد تحميل التطبيق ثم حاول مرة أخرى."); }
+      const fileUri = `${FileSystem.cacheDirectory}masrofi-report-${Date.now()}.xls`;
+      await FileSystem.writeAsStringAsync(fileUri, htmlExcel, { encoding: FileSystem.EncodingType.UTF8 });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(fileUri, {
+          dialogTitle: "فتح أو مشاركة كشف الحساب الملون (Excel)",
+          mimeType: "application/vnd.ms-excel",
+        });
+      } else {
+        Alert.alert("تم إنشاء الكشف", "تم حفظ الكشف المنسق داخل مجلد التطبيق.");
+      }
+    } catch {
+      Alert.alert("خطأ", "تعذر إنشاء ملف Excel المنسق. حاول مرة أخرى.");
+    }
   }
   return <ScreenContainer containerClassName="bg-[#F5F7F4]" safeAreaClassName="bg-[#F5F7F4]"><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Text style={styles.kicker}>حساباتي · powersol</Text>
