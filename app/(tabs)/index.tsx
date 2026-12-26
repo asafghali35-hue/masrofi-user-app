@@ -1642,11 +1642,11 @@ function editSelectedTransaction() {
           />
           <QuickAction
             icon="swap-horiz"
-            label="تحويل"
+            label="تحويل من صندوق لصندوق"
             color="#4D6FAE"
             onPress={() => openTransaction("transfer")}
           />
-          <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
+          <QuickAction icon="send" label="تحويل لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
         </View>
 
         <SectionHeader title="حساباتك" action="إدارة الحسابات" />
@@ -1751,7 +1751,9 @@ function editSelectedTransaction() {
           <Text style={styles.reportsLinkText}>فتح الكشوفات والتقارير</Text>
         </Pressable>
       <Pressable style={[styles.reportsLink, { marginTop: 10, backgroundColor: "#E6F4EF", borderWidth: 1.5, borderColor: "#0D7A5F" }]} onPress={() => { setLedgerEntityFilter(""); setVaultLedgerOpen(true); }}><MaterialIcons name="table-chart" size={18} color="#0D7A5F" /><Text style={[styles.reportsLinkText, { color: "#0D7A5F", fontWeight: "900" }]}>📊 سجل الأوراق النقدية والجهات (جدول الصور والتسلسلي)</Text></Pressable>
-        {vaultLedgerOpen && (() => {
+        <Pressable style={[styles.reportsLink, { marginTop: 10, backgroundColor: "#EEF6F3", borderWidth: 1.5, borderColor: "#0D7A5F" }]} onPress={() => setP2pReceiptsModalOpen(true)}><MaterialIcons name="receipt-long" size={18} color="#0D7A5F" /><Text style={[styles.reportsLinkText, { color: "#0D7A5F", fontWeight: "900" }]}>📜 إشعارات تأكيد الاستلام ({p2pReceiptLogs.length})</Text></Pressable>
+      {inspectTxAttachments && (<Modal visible transparent animationType="fade" onRequestClose={() => setInspectTxAttachments(null)}><View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "center", padding: 16 }}><View style={{ backgroundColor: "#FFF", borderRadius: 18, padding: 16, maxHeight: "85%" }}><View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}><Pressable onPress={() => setInspectTxAttachments(null)} style={{ backgroundColor: "#D32F2F", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}><Text style={{ color: "#FFF", fontWeight: "800" }}>✕ إغلاق</Text></Pressable><Text style={{ fontSize: 16, fontWeight: "900", color: "#143D32" }}>📎 مرفقات العملية</Text></View><ScrollView><Text style={{ textAlign: "right", fontWeight: "800", color: "#0D7A5F", marginBottom: 8 }}>{inspectTxAttachments.title || ""}</Text><Text style={{ textAlign: "right", color: "#333", marginBottom: 12, lineHeight: 20 }}>{inspectTxAttachments.details || "لا توجد تفاصيل إضافية"}</Text>{(Array.isArray(inspectTxAttachments.attachments) ? inspectTxAttachments.attachments : []).map((a: any, i: number) => a?.type === "image" && a?.uri ? (<Image key={i} source={{ uri: a.uri }} style={{ width: "100%", height: 240, borderRadius: 12, marginBottom: 10, backgroundColor: "#F2F5F3" }} resizeMode="contain" />) : (<View key={i} style={{ padding: 10, backgroundColor: "#EEF6F3", borderRadius: 10, marginBottom: 8 }}><Text style={{ textAlign: "right", fontWeight: "700", color: "#143D32" }}>🎙️ مرفق صوتي / ملف: {a?.name || a?.uri || "مرفق"}</Text></View>))}</ScrollView></View></View></Modal>)}
+      {vaultLedgerOpen && (() => {
           const accNameMap = new Map(accounts.map((a) => [String(a.id), a.name || String(a.id)]));
           const allEntities = Array.from(new Set(transactions.map((t) => String(t.title || "").trim()).filter(Boolean)));
           const q = ledgerEntityFilter.trim().toLowerCase();
@@ -2190,7 +2192,7 @@ function editSelectedTransaction() {
                         }}
                         style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E8ECEA" }}
                       >
-                        <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{(Array.isArray(tx.attachments) && tx.attachments.some((a: any) => a?.type === "image" && a?.uri)) || /[A-Z\u0621-\u064A]{0,2}\d{7,10}/.test(String(tx.details || "")) ? <Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F", marginTop: 2 }}>📎 مرفق صورة/تسلسلي</Text> : null}</View>
+                        <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{Array.isArray(tx.attachments) && tx.attachments.length > 0 ? <Pressable onPress={(e) => { e.stopPropagation?.(); setInspectTxAttachments(tx); }} style={{ alignSelf: "flex-end", marginTop: 4, backgroundColor: "#E8F5F0", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: "#0D7A5F" }}><Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F" }}>📎 عرض المرفقات ({tx.attachments.length})</Text></Pressable> : null}</View>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
                           {isInc ? "+" : "-"}{displayMoney(tx.amount)}
                         </Text>
@@ -2695,7 +2697,7 @@ function TransactionModal({
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.38, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.45, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       let savedUri = asset.uri;
