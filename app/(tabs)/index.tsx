@@ -442,6 +442,7 @@ export default function HomeScreen() {
   const [category, setCategory] = useState("أخرى");
   const [p2pModalOpen, setP2pModalOpen] = useState(false);
   const [p2pReceiptsModalOpen, setP2pReceiptsModalOpen] = useState(false);
+  const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
   const [p2pReceiptLogs, setP2pReceiptLogs] = useState<Array<{ id: string; toName: string; amount: string | number; currency: string; confirmedAt: string }>>([]);
 
   useEffect(() => {
@@ -1789,7 +1790,15 @@ function editSelectedTransaction() {
           <View style={styles.receiptSheet}>
             <View style={styles.sheetHandle} />
             <View style={styles.receiptHeader}>
-              <Text style={styles.sheetTitle}>إيصال العملية</Text>
+              {previewPhotoUri && (
+                  <View style={{ position: "absolute", top: -16, left: -16, right: -16, height: 520, backgroundColor: "#0D1713", zIndex: 999, borderRadius: 20, padding: 14, justifyContent: "center", alignItems: "center" }}>
+                    <Pressable onPress={() => setPreviewPhotoUri(null)} style={{ position: "absolute", top: 12, right: 12, zIndex: 1000, backgroundColor: "#C62828", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18 }}>
+                      <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 13 }}>✕ إغلاق الصورة</Text>
+                    </Pressable>
+                    <Image source={{ uri: previewPhotoUri }} style={{ width: "100%", height: "85%" }} resizeMode="contain" />
+                  </View>
+                )}
+                <Text style={styles.sheetTitle}>إيصال العملية</Text>
               <Pressable onPress={() => setModal(null)}>
                 <MaterialIcons name="close" size={23} color="#6A7770" />
               </Pressable>
@@ -2600,6 +2609,29 @@ function TransactionModal({
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
+        let unitVal = 0;
+        if (detectedImgCurr === "LBP") {
+          if (/100[,.\s]?000|CENT\s*MILLE/.test(upperRaw)) unitVal = 100000;
+          else if (/50[,.\s]?000|CINQUANTE\s*MILLE/.test(upperRaw)) unitVal = 50000;
+          else if (/20[,.\s]?000|VINGT\s*MILLE/.test(upperRaw)) unitVal = 20000;
+          else if (/10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/.test(upperRaw)) unitVal = 10000;
+          else if (/5[,.\s]?000|CINQ\s*MILLE/.test(upperRaw)) unitVal = 5000;
+          else if (/1[,.\s]?000|MILLE\s*LIVRES/.test(upperRaw)) unitVal = 1000;
+        } else if (detectedImgCurr === "USD") {
+          if (/\b100\b/.test(upperRaw)) unitVal = 100;
+          else if (/\b50\b/.test(upperRaw)) unitVal = 50;
+          else if (/\b20\b/.test(upperRaw)) unitVal = 20;
+          else if (/\b10\b/.test(upperRaw)) unitVal = 10;
+          else if (/\b5\b/.test(upperRaw)) unitVal = 5;
+          else if (/\b1\b/.test(upperRaw)) unitVal = 1;
+        }
+        const notesCount = Math.max(1, combined.length);
+        const estTotal = unitVal > 0 ? unitVal * notesCount : 0;
+        if (estTotal > 0) {
+          const nextTotal = detectedPhotoAmount + estTotal;
+          setDetectedPhotoAmount(nextTotal);
+          setAmount(String(nextTotal));
+        }
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
         const mismatchWarn =
@@ -3114,6 +3146,13 @@ function TransactionModal({
               return;
             }
             const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+            if (detectedPhotoAmount > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
+              Alert.alert("⛔ المبلغ لا يطابق الصور", "مجموع العملات المصورة هو " + detectedPhotoAmount.toLocaleString() + " ولا يمكن حفظ " + enteredAmt.toLocaleString(), [
+                { text: "إلغاء", style: "cancel" },
+                { text: "تصحيح إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => setAmount(String(detectedPhotoAmount)) }
+              ]);
+              return;
+            }
             if (detectedPhotoAmount > 0 && enteredAmt > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
               Alert.alert(
                 "⚠️ تنبيه اختلاف المبلغ",
