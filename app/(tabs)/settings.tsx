@@ -155,6 +155,39 @@ export default function SettingsScreen() {
   >(BUILT_IN_CATEGORY_GROUPS);
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
   const [userGuideVisible, setUserGuideVisible] = useState(false);
+  const [accountInfo, setAccountInfo] = useState({ fullName: "", username: "", phone: "", email: "", expiresText: "غير محدد" });
+  const [pwdModalVisible, setPwdModalVisible] = useState(false);
+  const [oldPassword, setOldPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwdBusy, setPwdBusy] = useState(false);
+  useEffect(() => {
+    (async () => {
+      try {
+        const ws = await getSyncWorkspace().catch(() => null);
+        const u = String(ws?.username || "").trim();
+        const r = u ? await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null) : null;
+        let expTxt = "غير محدد";
+        if (r?.lifetime) expTxt = "صلاحية مفتوحة مدى الحياة";
+        else if (r?.expiresAt) { const d = new Date(r.expiresAt); expTxt = `${d.toISOString().slice(0, 10)} (متبقي ${Math.max(0, Math.ceil((d.getTime() - Date.now()) / 86400000))} يوم)`; }
+        setAccountInfo({ fullName: String(r?.fullName || ws?.fullName || name || "").trim(), username: u || "—", phone: String(r?.phone || ws?.phone || "غير مسجل").trim(), email: String(r?.email || email || "غير مسجل").trim(), expiresText: expTxt });
+      } catch {}
+    })();
+  }, [name, email]);
+  async function handleChangePassword() {
+    if (!oldPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) return Alert.alert("تنبيه", "يرجى تعبئة جميع الحقول.");
+    if (newPassword.trim().length < 4) return Alert.alert("تنبيه", "كلمة المرور الجديدة قصيرة جداً.");
+    if (newPassword.trim() !== confirmPassword.trim()) return Alert.alert("خطأ", "كلمة المرور الجديدة وتأكيدها غير متطابقتين!");
+    try {
+      setPwdBusy(true);
+      const ws = await getSyncWorkspace().catch(() => null);
+      const u = String(ws?.username || accountInfo.username || "").trim();
+      const res = await fetch("https://masrofi-admin-new.onrender.com/api/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u, oldPassword: oldPassword.trim(), newPassword: newPassword.trim() }) }).then((x) => x.json()).catch(() => null);
+      if (res && res.ok === false) return Alert.alert("فشل التغيير", res.error || "كلمة المرور القديمة غير صحيحة.");
+      setOldPassword(""); setNewPassword(""); setConfirmPassword(""); setPwdModalVisible(false);
+      Alert.alert("تم بنجاح", "تم تغيير كلمة المرور بنجاح.");
+    } catch (e: any) { Alert.alert("خطأ", e?.message || "خطأ في الاتصال"); } finally { setPwdBusy(false); }
+  }
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryType, setNewCategoryType] = useState<"main" | "sub">(
     "main",
@@ -862,6 +895,17 @@ export default function SettingsScreen() {
           </View>
           <MaterialIcons name="verified" size={20} color="#287B5B" />
         </View>
+        <Text style={styles.sectionTitle}>معلومات صاحب الحساب والأمان</Text>
+        <View style={styles.card}>
+          <View style={{ backgroundColor: "#F4F9F7", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#D5E8E0", marginBottom: 10 }}>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>👤 الاسم الكامل: </Text>{accountInfo.fullName || name || "—"}</Text>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🆔 اسم المستخدم: </Text>@{accountInfo.username}</Text>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>📱 رقم الهاتف: </Text>{accountInfo.phone}</Text>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>✉️ البريد الإلكتروني: </Text>{accountInfo.email}</Text>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right" }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>⏳ صلاحية البرنامج: </Text>{accountInfo.expiresText}</Text>
+          </View>
+          <Pressable onPress={() => setPwdModalVisible(true)} style={[styles.primaryButton, { backgroundColor: "#0D7A5F" }]}><Text style={styles.primaryText}>🔐 تغيير كلمة المرور</Text><MaterialIcons name="lock-reset" size={19} color="#FFFFFF" /></Pressable>
+        </View>
         <Text style={styles.sectionTitle}>بيانات صاحب التطبيق</Text>
         <View style={styles.card}>
           <Pressable onPress={pickAvatar} style={styles.photoPickerRow}>
@@ -1272,6 +1316,7 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
+      <Modal visible={pwdModalVisible} transparent animationType="slide" onRequestClose={() => setPwdModalVisible(false)}><View style={{ flex: 1, backgroundColor: "rgba(15,28,22,0.55)", justifyContent: "center", padding: 18 }}><View style={{ backgroundColor: "#FFF", borderRadius: 20, padding: 18 }}><Text style={{ fontSize: 17, fontWeight: "900", color: "#0D7A5F", textAlign: "right", marginBottom: 12 }}>🔐 تغيير كلمة المرور</Text><Text style={styles.label}>كلمة المرور القديمة</Text><TextInput value={oldPassword} onChangeText={setOldPassword} secureTextEntry placeholder="كلمة المرور القديمة" style={styles.input} textAlign="right" /><Text style={styles.label}>كلمة المرور الجديدة</Text><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry placeholder="كلمة المرور الجديدة" style={styles.input} textAlign="right" /><Text style={styles.label}>تأكيد كلمة المرور الجديدة</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry placeholder="تأكيد كلمة المرور الجديدة" style={styles.input} textAlign="right" /><View style={{ flexDirection: "row-reverse", gap: 10, marginTop: 10 }}><Pressable onPress={handleChangePassword} disabled={pwdBusy} style={[styles.primaryButton, { flex: 1, backgroundColor: "#0D7A5F" }]}><Text style={styles.primaryText}>{pwdBusy ? "جاري الحفظ..." : "حفظ"}</Text></Pressable><Pressable onPress={() => setPwdModalVisible(false)} style={[styles.primaryButton, { flex: 1, backgroundColor: "#E5ECE9" }]}><Text style={[styles.primaryText, { color: "#1F2E28" }]}>إلغاء</Text></Pressable></View></View></View></Modal>
       <Modal
         visible={userGuideVisible}
         transparent

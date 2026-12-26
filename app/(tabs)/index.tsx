@@ -410,6 +410,30 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 }
 
 export default function HomeScreen() {
+  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("");
+  useEffect(() => {
+    let m = true;
+    (async () => {
+      try {
+        const ws = await getSyncWorkspace().catch(() => null);
+        const u = String(ws?.username || "").trim().toLowerCase();
+        if (!u || u === "default") return;
+        const r = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u)).then((x) => x.json()).catch(() => null);
+        let exp = r?.expiresAt || (await AsyncStorage.getItem("masrofi_sub_exp_" + u).catch(() => null));
+        if (r?.lifetime) { if (m) setSubRemainingLabel("صلاحية مفتوحة"); return; }
+        if (exp) {
+          await AsyncStorage.setItem("masrofi_sub_exp_" + u, String(exp)).catch(() => {});
+          const diff = new Date(exp).getTime() - Date.now();
+          if (diff > 0) {
+            const d = Math.floor(diff / 86400000), h = Math.floor((diff % 86400000) / 3600000);
+            const lbl = d >= 1 ? `متبقي ${d} يوم` : `متبقي ${Math.max(1, h)} ساعة`;
+            if (m) { setSubRemainingLabel(lbl); Alert.alert("⏳ صلاحية استخدام البرنامج", d >= 1 ? `متبقي في صلاحيتك: ${d} يوم و ${h} ساعة.` : `متبقي أقل من يوم (${Math.max(1, h)} ساعة).`); }
+          } else if (m) setSubRemainingLabel("منتهية الصلاحية");
+        }
+      } catch {}
+    })();
+    return () => { m = false; };
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(async () => {
@@ -1463,9 +1487,7 @@ function editSelectedTransaction() {
               {APP_NAME} · {currentMonth}
             </Text>
             <Text style={styles.greeting}>نظرة سريعة على مالك</Text>
-            <Text style={styles.creatorLine}>
-              {CREATOR_NAME} · النظام المحاسبي الشخصي
-            </Text>
+            <View style={{ marginTop: 6, alignSelf: "flex-end", backgroundColor: "#E3F5EE", borderColor: "#0D7A5F", borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ color: "#0B6B53", fontSize: 17, fontWeight: "900", textAlign: "right" }}>أبو محمد دهيني</Text></View>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Pressable
@@ -1544,7 +1566,7 @@ function editSelectedTransaction() {
               <Text style={styles.metaValue}>{displayMoney(remaining)}</Text>
             </View>
           </View>
-          <ActiveUserCornerBadge />
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}><ActiveUserCornerBadge />{subRemainingLabel ? <View style={{ backgroundColor: "rgba(255,215,0,0.25)", borderColor: "#FBBF24", borderWidth: 1.2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}><Text style={{ color: "#FDE68A", fontSize: 12, fontWeight: "900" }}>⏳ {subRemainingLabel}</Text></View> : null}</View>
         </View>
         <InAppCodeUpdater serverBase="https://masrofi-admin-new.onrender.com" />
 
@@ -2546,213 +2568,105 @@ function TransactionModal({
     }
   }
   const [currencyPhotos, setCurrencyPhotos] = useState<string[]>([]);
+  const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
-  async function processBanknoteSource(useGallery: boolean) {
+  async function processBanknoteSource(useGallery: boolean, isReturnNote = false) {
     try {
       if (!useGallery) {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          return Alert.alert("صلاحية الكاميرا", "يرجى السماح للتطبيق بالوصول إلى الكاميرا من إعدادات الهاتف.");
-        }
+        if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery
-        ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true })
-        : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.38, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.38, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       let savedUri = asset.uri;
-      try {
-        if (FileSystem.documentDirectory) {
-          const dest = FileSystem.documentDirectory + "banknote_" + Date.now() + ".jpg";
-          await FileSystem.copyAsync({ from: asset.uri, to: dest });
-          savedUri = dest;
-        }
-      } catch {}
+      try { if (FileSystem.documentDirectory) { const dest = FileSystem.documentDirectory + (isReturnNote ? "return_" : "banknote_") + Date.now() + ".jpg"; await FileSystem.copyAsync({ from: asset.uri, to: dest }); savedUri = dest; } } catch {}
       let photoAccepted = false;
       if (!asset.base64) return;
       setScanningSerials(true);
       try {
-        const runOcrAttempt = async (engineNum: string, timeoutMs: number) => {
-          const fd = new FormData();
-          fd.append("base64Image", "data:image/jpeg;base64," + asset.base64);
-          fd.append("language", "eng");
-          fd.append("isOverlayRequired", "false");
-          fd.append("OCREngine", engineNum);
-          fd.append("scale", "true");
-          fd.append("detectOrientation", "true");
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-          try {
-            const res = await fetch("https://" + "api." + "ocr.space/parse/image", {
-              method: "POST",
-              headers: { apikey: "helloworld" },
-              body: fd,
-              signal: ctrl.signal,
-            });
-            return await res.json();
-          } finally {
-            clearTimeout(timer);
-          }
+        const runOcr = async (eng: string, ms: number) => {
+          const fd = new FormData(); fd.append("base64Image", "data:image/jpeg;base64," + asset.base64); fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
+          const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+          try { const r = await fetch("https://" + "api." + "ocr.space/parse/image", { method: "POST", headers: { apikey: "helloworld" }, body: fd, signal: ctrl.signal }); return await r.json(); } finally { clearTimeout(t); }
         };
-
-        let ocrJson = await runOcrAttempt("2", 28000).catch(() => null);
-        if (!ocrJson?.ParsedResults?.[0]?.ParsedText) {
-          ocrJson = await runOcrAttempt("1", 20000);
-        }
-
-        const rawOriginal = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "");
-        const arabicDigitsMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
-        const rawText = rawOriginal.replace(/[٠-٩]/g, (d) => arabicDigitsMap[d] || d);
-
-        const usdMatches = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
-        const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
-        const upperRaw = rawText.toUpperCase();
-        const hasLbpSerialPattern = lbpMatches.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
-        const isLbpImg = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(upperRaw) || hasLbpSerialPattern;
-        const isUsdImg = /DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0;
-
-        if (isLbpImg && isUsdImg) {
-          Alert.alert(
-            "⛔ تنبيه خلط عملات",
-            "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً!\nيرجى تصوير كل عملة لوحدها في سند منفصل حسب صندوقها."
-          );
-          return;
-        }
-
-        const combined = Array.from(
-          new Set(
-            [...usdMatches, ...lbpMatches]
-              .map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1"))
-              .filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x))
-          )
-        );
-        const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
-        if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
-
-        const currentSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
+        let ocrJson = await runOcr("2", 28000).catch(() => null);
+        if (!ocrJson?.ParsedResults?.[0]?.ParsedText) ocrJson = await runOcr("1", 20000);
+        const arMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
+        const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "").replace(/[٠-٩]/g, (d) => arMap[d] || d);
+        const usdM = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
+        const lbpM = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
+        const up = rawText.toUpperCase();
+        const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(up) || lbpM.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
+        const isUsd = /DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(up) || usdM.length > 0;
+        if (isLbp && isUsd) { Alert.alert("⛔ تنبيه خلط عملات", "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً! يرجى تصوير كل عملة لوحدها."); return; }
+        const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x))));
+        const curr = isLbp ? "LBP" : isUsd ? "USD" : "";
+        if (curr && !isReturnNote) setDetectedPhotoCurrency(curr);
+        const curSn = serialNumbersText.split("\n").map((x) => x.replace(/^↩️ مرتجع:\s*/, "").trim()).filter(Boolean);
         const pastList = typeof existingTransactions !== "undefined" && Array.isArray(existingTransactions) ? existingTransactions : [];
-        const pastSerials = pastList.flatMap((t: any) => String(t?.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x: string) => x.replace(/\s+/g, " ").trim());
-        const duplicates = combined.filter((sn) => currentSerials.includes(sn) || pastSerials.includes(sn));
-        const uniqueNewSerials = combined.filter((sn) => !currentSerials.includes(sn) && !pastSerials.includes(sn));
-
-        if (duplicates.length > 0 && uniqueNewSerials.length === 0) {
-          Alert.alert(
-            "⛔ ممنوع تكرار الرقم التسلسلي",
-            "الرقم التسلسلي (" + duplicates.join(", ") + ") مضاف مسبقاً! تم رفض الصورة المكررة ولن يُحسب مبلغها."
-          );
-          return;
+        const pastSn = pastList.flatMap((t: any) => String(t?.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x: string) => x.replace(/\s+/g, " ").trim());
+        const dups = combined.filter((sn) => curSn.includes(sn) || (!isReturnNote && pastSn.includes(sn)));
+        const uniq = combined.filter((sn) => !curSn.includes(sn) && (isReturnNote || !pastSn.includes(sn)));
+        if (dups.length > 0 && uniq.length === 0) { Alert.alert("⛔ ممنوع تكرار الرقم التسلسلي", "الرقم التسلسلي (" + dups.join(", ") + ") مضاف مسبقاً!"); return; }
+        combined.length = 0; combined.push(...uniq);
+        let estTotal = 0, singleDenom = 0;
+        if (curr === "LBP") {
+          const dArr: number[] = [];
+          if (/100[,.\s]?000|CENT\s*MILLE/.test(up)) dArr.push(100000);
+          if (/(?<!1)50[,.\s]?000|CINQUANTE\s*MILLE/.test(up)) dArr.push(50000);
+          if (/20[,.\s]?000|VINGT\s*MILLE/.test(up)) dArr.push(20000);
+          if (/(?<!1)10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/.test(up)) dArr.push(10000);
+          if (/(?<!5)5[,.\s]?000|CINQ\s*MILLE/.test(up)) dArr.push(5000);
+          singleDenom = dArr[0] || 0;
+          estTotal = dArr.length > 1 ? dArr.reduce((a, b) => a + b, 0) : dArr.length === 1 ? dArr[0] * Math.max(1, combined.length) : (/1[,.\s]?000|MILLE\s*LIVRES/.test(up) ? 1000 * Math.max(1, combined.length) : 0);
+        } else if (curr === "USD") {
+          const uArr = [/\b100\b/.test(up) ? 100 : 0, /\b50\b/.test(up) ? 50 : 0, /\b20\b/.test(up) ? 20 : 0, /\b10\b/.test(up) ? 10 : 0, /\b5\b/.test(up) ? 5 : 0, /\b1\b/.test(up) ? 1 : 0].filter((x) => x > 0);
+          singleDenom = uArr[0] || 0;
+          estTotal = uArr.length > 1 ? uArr.reduce((a, b) => a + b, 0) : (uArr[0] || 0) * Math.max(1, combined.length);
         }
-        if (duplicates.length > 0) {
-          Alert.alert(
-            "⚠️ تم استبعاد أرقام مكررة",
-            "تم تجاهل الأرقام المكررة (" + duplicates.join(", ") + ") واعتماد الجديدة فقط."
-          );
-        }
-        combined.length = 0;
-        combined.push(...uniqueNewSerials);
-
-        setCurrencyPhotos((prev) => [...prev, savedUri]);
-        setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
-        photoAccepted = true;
-
-        let estTotal = 0;
-        if (detectedImgCurr === "LBP") {
-          const m100 = (upperRaw.match(/100[,.\s]?000|CENT\s*MILLE/g) || []).length;
-          const m50 = (upperRaw.match(/(?<!1)50[,.\s]?000|CINQUANTE\s*MILLE/g) || []).length;
-          const m20 = (upperRaw.match(/20[,.\s]?000|VINGT\s*MILLE/g) || []).length;
-          const m10 = (upperRaw.match(/(?<!1)10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/g) || []).length;
-          const m5 = (upperRaw.match(/(?<!5)5[,.\s]?000|CINQ\s*MILLE/g) || []).length;
-          const foundDenoms: number[] = [];
-          if (m100 > 0) foundDenoms.push(100000);
-          if (m50 > 0) foundDenoms.push(50000);
-          if (m20 > 0) foundDenoms.push(20000);
-          if (m10 > 0) foundDenoms.push(10000);
-          if (m5 > 0) foundDenoms.push(5000);
-          if (foundDenoms.length > 1) {
-            estTotal = foundDenoms.reduce((a, b) => a + b, 0);
-          } else if (foundDenoms.length === 1) {
-            estTotal = foundDenoms[0] * Math.max(1, combined.length);
-          } else if (/1[,.\s]?000|MILLE\s*LIVRES/.test(upperRaw)) {
-            estTotal = 1000 * Math.max(1, combined.length);
+        const tag = `[VAULT|${isReturnNote ? "RET" : "MAIN"}|${curr || "LBP"}|${singleDenom || estTotal}|${combined.join(",")}]`;
+        if (isReturnNote) {
+          setReturnPhotos((prev) => [...prev, savedUri]);
+          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة مرتجعة " + tag }]);
+          photoAccepted = true;
+          if (estTotal > 0) {
+            const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+            onChangeReturnAmount && onChangeReturnAmount(String(prevR + estTotal));
+            if (curr) onChangeReturnCurrency && onChangeReturnCurrency(curr);
+            const curM = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+            if (curM >= estTotal) { setAmount(String(curM - estTotal)); if (detectedPhotoAmount >= estTotal) setDetectedPhotoAmount(detectedPhotoAmount - estTotal); }
           }
-        } else if (detectedImgCurr === "USD") {
-          const u100 = /\b100\b/.test(upperRaw) ? 100 : 0;
-          const u50 = /\b50\b/.test(upperRaw) ? 50 : 0;
-          const u20 = /\b20\b/.test(upperRaw) ? 20 : 0;
-          const u10 = /\b10\b/.test(upperRaw) ? 10 : 0;
-          const u5 = /\b5\b/.test(upperRaw) ? 5 : 0;
-          const u1 = /\b1\b/.test(upperRaw) ? 1 : 0;
-          const usdList = [u100, u50, u20, u10, u5, u1].filter((x) => x > 0);
-          estTotal = usdList.length > 1 ? usdList.reduce((a, b) => a + b, 0) : (usdList[0] || 0) * Math.max(1, combined.length);
+        } else {
+          setCurrencyPhotos((prev) => [...prev, savedUri]);
+          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية " + tag }]);
+          photoAccepted = true;
+          if (estTotal > 0) { const tot = detectedPhotoAmount + estTotal; setDetectedPhotoAmount(tot); setAmount(String(tot)); }
         }
-        if (estTotal > 0) {
-          const nextTotal = detectedPhotoAmount + estTotal;
-          setDetectedPhotoAmount(nextTotal);
-          setAmount(String(nextTotal));
-        }
-        const selectedAccObj = accounts.find((a) => a.id === accountId);
-        const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
-        const mismatchWarn =
-          detectedImgCurr && boxCurr && detectedImgCurr !== boxCurr
-            ? `\n\n⛔ تنبيه: الصورة لعملة (${detectedImgCurr}) بينما الصندوق بعملة (${boxCurr})!`
-            : "";
-
+        const boxObj = accounts.find((a) => a.id === accountId);
+        const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
+        const warn = curr && boxCurr && curr !== boxCurr ? `\n⛔ تنبيه: الصورة (${curr}) والصندوق (${boxCurr})!` : "";
         if (combined.length > 0) {
           setSerialNumbersText((prev) => {
-            const existingLines = prev.trim() ? prev.trim().split("\n").filter(Boolean) : [];
-            const startIdx = existingLines.length;
-            const numbered = combined.join("\n");
-            const mergedSn = existingLines.length > 0 ? existingLines.join("\n") + "\n" + numbered : numbered;
-            setDetails((d) => {
-              const cleanD = String(d || "").replace(/\n?الأرقام التسلسلية:[\s\S]*$/, "").trim();
-              return cleanD ? cleanD + "\nالأرقام التسلسلية:\n" + mergedSn : "الأرقام التسلسلية:\n" + mergedSn;
-            });
-            return mergedSn;
+            const ex = prev.trim() ? prev.trim().split("\n").filter(Boolean) : [];
+            const nw = combined.map((sn) => (isReturnNote ? `↩️ مرتجع: ${sn}` : sn)).join("\n");
+            const mg = ex.length > 0 ? ex.join("\n") + "\n" + nw : nw;
+            setDetails((d) => { const c = String(d || "").replace(/\n?الأرقام التسلسلية:[\s\S]*$/, "").trim(); return c ? c + "\nالأرقام التسلسلية:\n" + mg : "الأرقام التسلسلية:\n" + mg; });
+            return mg;
           });
-          Alert.alert(
-            mismatchWarn ? "⛔ تنبيه اختلاف العملة" : "تم استخراج الأرقام التسلسلية",
-            `تم رصد ${combined.length} رقم تسلسلي من الصورة.${mismatchWarn}`
-          );
-        } else {
-          const previewRaw = rawText.trim().slice(0, 100);
-          Alert.alert(
-            mismatchWarn ? "⛔ تنبيه اختلاف العملة" : "ملاحظة",
-            "تم حفظ صورة العملة، لم يتم رصد رقم تسلسلي واضح." +
-              (previewRaw ? "\nالنص المقروء: " + previewRaw : "") +
-              mismatchWarn
-          );
-        }
-      if (!photoAccepted) {
-          setCurrencyPhotos((prev) => [...prev, savedUri]);
-          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
-          photoAccepted = true;
-        }
-      } catch (ocrErr: any) {
-        Alert.alert("تنبيه", "تم إرفاق الصورة بنجاح. تعذرت القراءة التلقائية (" + (ocrErr?.message || "مهلة") + ")، يمكنك كتابة الرقم يدوياً.");
-      } finally {
-        setScanningSerials(false);
-      }
-    } catch (camErr: any) {
-      Alert.alert(
-        "خطأ في الكاميرا",
-        "تعذر فتح الكاميرا: " + (camErr?.message || "غير متاح") + "\nهل تريد اختيار صورة العملة من المعرض؟",
-        [
-          { text: "إلغاء", style: "cancel" },
-          { text: "فتح المعرض", onPress: () => processBanknoteSource(true) },
-        ]
-      );
-    }
+          Alert.alert(warn ? "⛔ اختلاف العملة" : isReturnNote ? "تم رصد المرتجع وطرحه" : "تم استخراج الأرقام", `تم رصد ${combined.length} رقم تسلسلي${estTotal > 0 ? ` (القيمة: ${estTotal.toLocaleString()})` : ""}.${warn}`);
+        } else Alert.alert("ملاحظة", "تم حفظ الصورة" + (estTotal > 0 ? ` بقيمة ${estTotal.toLocaleString()}` : "") + "." + warn);
+      } catch {
+        if (!photoAccepted) { if (isReturnNote) setReturnPhotos((prev) => [...prev, savedUri]); else setCurrencyPhotos((prev) => [...prev, savedUri]); setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: isReturnNote ? "صورة عملة مرتجعة" : "صورة عملة ورقية" }]); }
+        Alert.alert("تنبيه", "تم إرفاق الصورة بنجاح.");
+      } finally { setScanningSerials(false); }
+    } catch (e: any) { Alert.alert("خطأ", e?.message || "تعذر فتح الكاميرا"); }
   }
-
   function scanCurrencySerials() {
-    Alert.alert("تصوير أو اختيار عملة", "اختر طريقة إدخال صورة العملة لاستخراج الرقم التسلسلي:", [
-      { text: "إلغاء", style: "cancel" },
-      { text: "🖼️ من المعرض", onPress: () => processBanknoteSource(true) },
-      { text: "📷 الكاميرا", onPress: () => processBanknoteSource(false) },
-    ]);
+    Alert.alert("تصوير أو اختيار عملة", "اختر الطريقة:", [{ text: "إلغاء", style: "cancel" }, { text: "🖼️ من المعرض", onPress: () => processBanknoteSource(true, false) }, { text: "📷 الكاميرا", onPress: () => processBanknoteSource(false, false) }]);
   }
 
   async function addImage() {
@@ -2907,7 +2821,59 @@ function TransactionModal({
                               <Text style={{ textAlign: "right", fontSize: 13, fontWeight: "600", color: "#0F172A" }}>{item}</Text>
                             </Pressable>
                           ))}
-                        </ScrollView>
+                        {(() => {
+                        const accTxs = transactions.filter((tx) => String(tx.accountId) === String(selectedAccountDetail.id));
+                        type VaultNote = { id: string; serial: string; denom: number; currency: string; uri: string; date: string };
+                        const vaultMap = new Map<string, VaultNote>();
+                        for (const tx of [...accTxs].reverse()) {
+                          const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
+                          for (const att of atts) {
+                            if (!att || att.type !== "image" || !att.uri) continue;
+                            const m = String(att.name || "").match(/\[VAULT\|(MAIN|RET)\|([A-Z]+)\|([0-9.]+)\|([^\]]*)\]/);
+                            if (!m) continue;
+                            const role = m[1], curr = m[2], denom = Number(m[3]) || 0;
+                            const serials = m[4] ? m[4].split(",").map((x) => x.trim()).filter(Boolean) : [];
+                            const isAdd = (tx.type === "income" && role === "MAIN") || (tx.type === "expense" && role === "RET");
+                            const isRem = (tx.type === "expense" && role === "MAIN") || (tx.type === "income" && role === "RET");
+                            for (const k of (serials.length > 0 ? serials : [att.uri])) {
+                              if (isAdd) vaultMap.set(k, { id: k, serial: serials.length > 0 ? k : "بدون رقم مقروء", denom, currency: curr, uri: att.uri, date: tx.date || "" });
+                              else if (isRem) vaultMap.delete(k);
+                            }
+                          }
+                        }
+                        const notesInBox = Array.from(vaultMap.values());
+                        const denomCounts: Record<string, number> = {};
+                        for (const n of notesInBox) { if (n.denom > 0) { const k = `${n.denom.toLocaleString()} ${n.currency}`; denomCounts[k] = (denomCounts[k] || 0) + 1; } }
+                        return (
+                          <View style={{ marginTop: 14, padding: 12, backgroundColor: "#F2F9F6", borderRadius: 14, borderWidth: 1.2, borderColor: "#B7DFD2" }}>
+                            <Text style={{ fontSize: 14, fontWeight: "900", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🏦 محتويات خزنة الصندوق (الأوراق النقدية المصوَّرة)</Text>
+                            <Text style={{ fontSize: 11, color: "#4A635B", textAlign: "right", marginBottom: 8 }}>تُضاف الأوراق المصوَّرة عند القبض/المرتجع وتُخصم تلقائياً عند الدفع ({notesInBox.length} ورقة)</Text>
+                            {Object.keys(denomCounts).length > 0 && (
+                              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                                {Object.entries(denomCounts).map(([lbl, cnt]) => (
+                                  <View key={lbl} style={{ backgroundColor: "#0D7A5F", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+                                    <Text style={{ color: "#FFF", fontSize: 12, fontWeight: "800" }}>{cnt} × {lbl}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
+                            {notesInBox.length === 0 ? (
+                              <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "center", paddingVertical: 8 }}>لا توجد أوراق نقدية مصوَّرة داخل خزنة هذا الصندوق حالياً.</Text>
+                            ) : (
+                              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
+                                {notesInBox.map((note, idx) => (
+                                  <Pressable key={"vnote-" + idx} onPress={() => { setSelectedAccountDetail(null); setPreviewPhotoUri(note.uri); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
+                                    <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" />
+                                    <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
+                                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>🔢 {note.serial}</Text>
+                                  </Pressable>
+                                ))}
+                              </ScrollView>
+                            )}
+                          </View>
+                        );
+                      })()}
+                      </ScrollView>
                       </View>
                     )}
                   </View>
@@ -2933,8 +2899,8 @@ function TransactionModal({
                     onPress={() => {
                       Alert.alert("تصوير عملة المرتجع", "اختر طريقة إدخال صورة المال المرتجع:", [
                         { text: "إلغاء", style: "cancel" },
-                        { text: "🖼️ من المعرض", onPress: () => processBanknoteSource(true) },
-                        { text: "📷 الكاميرا", onPress: () => processBanknoteSource(false) },
+                        { text: "🖼️ من المعرض", onPress: () => processBanknoteSource(true, true) },
+                        { text: "📷 الكاميرا", onPress: () => processBanknoteSource(false, true) },
                       ]);
                     }}
                     style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#EEF6FF", borderWidth: 1, borderColor: "#93C5FD", borderRadius: 10, paddingVertical: 9, marginTop: 4 }}
