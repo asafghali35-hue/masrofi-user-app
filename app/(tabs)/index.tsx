@@ -1787,11 +1787,11 @@ function editSelectedTransaction() {
       >
         <View style={styles.modalBackdrop}>
                 {previewPhotoUri && (
-                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(10,18,14,0.96)", zIndex: 999, borderRadius: 24, padding: 16, justifyContent: "center", alignItems: "center" }}>
-                    <Pressable onPress={() => setPreviewPhotoUri(null)} style={{ position: "absolute", top: 14, right: 14, zIndex: 1000, backgroundColor: "#C62828", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}>
+                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(10,18,14,0.96)", zIndex: 999, padding: 16, justifyContent: "center", alignItems: "center" }}>
+                    <Pressable onPress={() => setPreviewPhotoUri(null)} style={{ position: "absolute", top: 44, right: 20, zIndex: 1000, backgroundColor: "#C62828", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}>
                       <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 13 }}>✕ إغلاق الصورة</Text>
                     </Pressable>
-                    <Image source={{ uri: previewPhotoUri }} style={{ width: "100%", height: "82%" }} resizeMode="contain" />
+                    <Image source={{ uri: previewPhotoUri }} style={{ width: "100%", height: "80%" }} resizeMode="contain" />
                   </View>
                 )}
                 <View style={styles.receiptSheet}>
@@ -2631,11 +2631,6 @@ function TransactionModal({
           setDetectedPhotoAmount(updatedTotal);
           setAmount(String(updatedTotal));
         }
-        const existingSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
-        const dupSerials = combined.filter((sn) => existingSerials.includes(sn));
-        if (dupSerials.length > 0) {
-          Alert.alert("⚠️ تنبيه تكرار ورقة", "الرقم التسلسلي (" + dupSerials.join(", ") + ") تم تصويره مسبقاً في نفس السند!");
-        }
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
         const mismatchWarn =
@@ -3065,7 +3060,7 @@ function TransactionModal({
                         <Image source={{ uri }} style={{ width: 96, height: 76, borderRadius: 10, borderWidth: 1, borderColor: "#CFE4DC" }} resizeMode="cover" />
                         <Pressable
                           onPress={() => {
-                            setCurrencyPhotos((prev) => { const next = prev.filter((_, i) => i !== idx); if (next.length === 0) { setDetectedPhotoAmount(0); setDetectedPhotoCurrency(""); } return next; });
+                            setCurrencyPhotos((prev) => prev.filter((_, i) => i !== idx));
                             setAttachments((prev) => prev.filter((att) => att.uri !== uri));
                           }}
                           style={{ position: "absolute", top: 4, left: 4, backgroundColor: "rgba(198,40,40,0.88)", width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" }}
@@ -3133,7 +3128,6 @@ function TransactionModal({
               setDetectedPhotoCurrency("");
               setTimeout(onSave, 0);
             };
-            const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             const finalBoxObj = accounts.find((a) => a.id === accountId);
             const finalBoxCurr = finalBoxObj ? detectAccountCurrency(finalBoxObj).toUpperCase() : "";
             if (finalBoxCurr === "LBP" && enteredAmt > 0 && enteredAmt < 1000) {
@@ -3150,13 +3144,21 @@ function TransactionModal({
               );
               return;
             }
+            const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             if (detectedPhotoAmount > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
+              Alert.alert("⛔ المبلغ لا يطابق الصور", `مجموع العملات المصوَّرة هو (${detectedPhotoAmount.toLocaleString()}) ولا يمكن حفظ (${enteredAmt.toLocaleString()})!`, [
+                { text: "إلغاء", style: "cancel" },
+                { text: "تصحيح المبلغ إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => setAmount(String(detectedPhotoAmount)) },
+              ]);
+              return;
+            }
+            if (detectedPhotoAmount > 0 && enteredAmt > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
               Alert.alert(
-                "⛔ المبلغ لا يطابق الصور",
-                `مجموع العملات المصوَّرة هو (${detectedPhotoAmount.toLocaleString()}) ولا يمكن حفظ (${enteredAmt.toLocaleString()})!\nاضغط على "تصحيح المبلغ" لاعتماد القيمة الصحيحة.`,
+                "⚠️ تنبيه اختلاف المبلغ",
+                `المبلغ المدخل (${enteredAmt.toLocaleString()}) لا يطابق قيمة العملة المصورة (${detectedPhotoAmount.toLocaleString()}). هل تريد تعديل المبلغ أم متابعة الحفظ؟`,
                 [
-                  { text: "إلغاء", style: "cancel" },
-                  { text: "تصحيح المبلغ إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => setAmount(String(detectedPhotoAmount)) },
+                  { text: "تعديل المبلغ", style: "cancel" },
+                  { text: "متابعة الحفظ", onPress: proceedSave },
                 ]
               );
               return;
