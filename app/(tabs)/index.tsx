@@ -2892,6 +2892,19 @@ function TransactionModal({
                   style={styles.input}
                   textAlign="right"
                 />
+                  <Pressable
+                    onPress={() => {
+                      Alert.alert("تصوير عملة المرتجع", "اختر طريقة إدخال صورة المال المرتجع:", [
+                        { text: "إلغاء", style: "cancel" },
+                        { text: "🖼️ من المعرض", onPress: () => processBanknoteSource(true) },
+                        { text: "📷 الكاميرا", onPress: () => processBanknoteSource(false) },
+                      ]);
+                    }}
+                    style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#EEF6FF", borderWidth: 1, borderColor: "#93C5FD", borderRadius: 10, paddingVertical: 9, marginTop: 4 }}
+                  >
+                    <MaterialIcons name="photo-camera" size={18} color="#1D4ED8" />
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: "#1D4ED8" }}>💵 تصوير عملة المرتجع واستخراج التسلسلي</Text>
+                  </Pressable>
               </View>
             )}
             <Text style={styles.inputLabel}>البيان</Text>

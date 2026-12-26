@@ -125,7 +125,8 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
     const query = search.trim().toLocaleLowerCase();
     return transactions.filter((item) => {
       const accountText = `${accountName(item.accountId)} ${accountName(item.toAccountId)}`;
-      const searchable = `${item.title} ${item.details ?? ""} ${item.category ?? ""} ${item.location ?? ""} ${accountText}`.toLocaleLowerCase();
+      const rawSearchable = `${item.title} ${item.details ?? ""} ${item.category ?? ""} ${item.location ?? ""} ${item.date ?? ""} ${item.amount ?? ""} ${item.currency ?? ""} ${accountText}`.toLocaleLowerCase();
+      const searchable = rawSearchable + " " + rawSearchable.replace(/\s+/g, "");
       return (typeFilter === "all" || item.type === typeFilter)
         && (accountFilter === "all" || item.accountId === accountFilter || item.toAccountId === accountFilter)
         && (categoryFilter === "all" || canonicalCategoryLabel(item.category) === categoryFilter || getParentCategory(item.category) === categoryFilter)
@@ -211,7 +212,7 @@ const transfers = useMemo(() => filteredTransactions.filter((item) => item.type 
     <View style={styles.subtitleRow}><Text style={styles.subtitle}>{monthName} · ملخص مالي واضح</Text><View style={styles.exportActions}><Pressable onPress={printReport} style={styles.printButton}><MaterialIcons name="picture-as-pdf" size={16} color="#287B5B" /><Text style={styles.printText}>PDF</Text></Pressable><Pressable onPress={exportExcelCsv} style={styles.excelButton}><MaterialIcons name="table-view" size={16} color="#4D6FAE" /><Text style={styles.excelText}>Excel</Text></Pressable></View></View>
     <View style={styles.filterCard}>
       <View style={styles.filterHeader}><Text style={styles.filterTitle}>فلترة الكشف</Text><Pressable onPress={clearFilters}><Text style={styles.clearText}>مسح الكل</Text></Pressable></View>
-      <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} textAlign="right" placeholder="بحث بالوصف أو التفاصيل أو الموقع..." placeholderTextColor="#9AA59E" />
+      <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} textAlign="right" placeholder="بحث شامل: رقم تسلسلي، دافع، قابض، محوّل إليه، تاريخ، مبلغ..." placeholderTextColor="#9AA59E" />
       <Text style={styles.filterLabel}>نوع العملية</Text><View style={styles.chipRow}><FilterChip label="الكل" active={typeFilter === "all"} onPress={() => setTypeFilter("all")} /><FilterChip label="مقبوضات" active={typeFilter === "income"} onPress={() => setTypeFilter("income")} /><FilterChip label="مدفوعات" active={typeFilter === "expense"} onPress={() => setTypeFilter("expense")} /><FilterChip label="تحويلات" active={typeFilter === "transfer"} onPress={() => setTypeFilter("transfer")} /></View>
       <Text style={styles.filterLabel}>الحساب أو الصندوق</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}><FilterChip label="الكل" active={accountFilter === "all"} onPress={() => setAccountFilter("all")} />{accounts.map((account) => <FilterChip key={account.id} label={account.name} active={accountFilter === account.id} onPress={() => setAccountFilter(account.id)} />)}</ScrollView>
       <Text style={styles.filterLabel}>التصنيف</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}><FilterChip label="الكل" active={categoryFilter === "all"} onPress={() => setCategoryFilter("all")} />{categoriesAvailable.map((item) => <FilterChip key={item} label={item} active={categoryFilter === item} onPress={() => setCategoryFilter(item)} />)}</ScrollView>
