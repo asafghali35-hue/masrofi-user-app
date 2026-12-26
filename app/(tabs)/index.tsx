@@ -2571,8 +2571,7 @@ function TransactionModal({
           savedUri = dest;
         }
       } catch {}
-      setCurrencyPhotos((prev) => [...prev, savedUri]);
-      setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
+      let photoAccepted = false;
       if (!asset.base64) return;
       setScanningSerials(true);
       try {
@@ -2609,6 +2608,30 @@ function TransactionModal({
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
+        const currentSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
+        const pastSerials = transactions.flatMap((t) => String(t.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x) => x.replace(/\s+/g, " ").trim());
+        const duplicates = combined.filter((sn) => currentSerials.includes(sn) || pastSerials.includes(sn));
+        const uniqueNewSerials = combined.filter((sn) => !currentSerials.includes(sn) && !pastSerials.includes(sn));
+
+        if (duplicates.length > 0 && uniqueNewSerials.length === 0) {
+          Alert.alert(
+            "⛔ ممنوع تكرار الرقم التسلسلي",
+            "الرقم التسلسلي (" + duplicates.join(", ") + ") مضاف مسبقاً! تم رفض الصورة المكررة ولن يُحسب مبلغها."
+          );
+          return;
+        }
+        if (duplicates.length > 0) {
+          Alert.alert(
+            "⚠️ تم استبعاد أرقام مكررة",
+            "تم تجاهل الأرقام المكررة (" + duplicates.join(", ") + ") واعتماد الجديدة فقط."
+          );
+        }
+        combined.length = 0;
+        combined.push(...uniqueNewSerials);
+
+        setCurrencyPhotos((prev) => [...prev, savedUri]);
+        setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
+        photoAccepted = true;
         let unitVal = 0;
         if (detectedImgCurr === "LBP") {
           if (/100[,.\s]?000|CENT\s*MILLE/.test(upperRaw)) unitVal = 100000;
@@ -2663,6 +2686,11 @@ function TransactionModal({
               (previewRaw ? "\nالنص المقروء: " + previewRaw : "") +
               mismatchWarn
           );
+        }
+      if (!photoAccepted) {
+          setCurrencyPhotos((prev) => [...prev, savedUri]);
+          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
+          photoAccepted = true;
         }
       } catch (ocrErr: any) {
         Alert.alert("تنبيه", "تم إرفاق الصورة بنجاح. تعذرت القراءة التلقائية (" + (ocrErr?.message || "مهلة") + ")، يمكنك كتابة الرقم يدوياً.");
