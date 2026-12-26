@@ -2609,7 +2609,8 @@ function TransactionModal({
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
         const currentSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
-        const pastSerials = transactions.flatMap((t) => String(t.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x) => x.replace(/\s+/g, " ").trim());
+        const pastList = typeof existingTransactions !== "undefined" && Array.isArray(existingTransactions) ? existingTransactions : [];
+        const pastSerials = pastList.flatMap((t: any) => String(t?.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x: string) => x.replace(/\s+/g, " ").trim());
         const duplicates = combined.filter((sn) => currentSerials.includes(sn) || pastSerials.includes(sn));
         const uniqueNewSerials = combined.filter((sn) => !currentSerials.includes(sn) && !pastSerials.includes(sn));
 
