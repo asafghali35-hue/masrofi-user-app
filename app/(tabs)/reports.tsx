@@ -129,7 +129,11 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
   };
   const accountName = (id?: string) => accounts.find((account) => account.id === id)?.name ?? "غير محدد";
   const categoriesAvailable = useMemo(() => Array.from(new Set([...Object.keys(CATEGORY_GROUPS), ...transactions.map((item) => canonicalCategoryLabel(item.category))])).sort(), [transactions]);
-  const currenciesAvailable = useMemo(() => Array.from(new Set(["USD", ...transactions.map((item) => item.currency || "USD")])).sort(), [transactions]);
+  const currenciesAvailable = useMemo(() => {
+    const fromAccs = accounts.map((a) => getReportAccountCurr(a));
+    const fromTxs = transactions.map((item) => resolveTxCurrency(item));
+    return Array.from(new Set(["USD", "LBP", "EUR", ...fromAccs, ...fromTxs].filter(Boolean))).sort();
+  }, [accounts, transactions]);
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return transactions.filter((item) => {
@@ -139,7 +143,7 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
       return (typeFilter === "all" || item.type === typeFilter)
         && (accountFilter === "all" || item.accountId === accountFilter || item.toAccountId === accountFilter)
         && (categoryFilter === "all" || canonicalCategoryLabel(item.category) === categoryFilter || getParentCategory(item.category) === categoryFilter)
-        && (currencyFilter === "all" || (item.currency || "USD") === currencyFilter)
+        && (currencyFilter === "all" || resolveTxCurrency(item) === currencyFilter)
         && (!query || searchable.includes(query))
         && (!fromDate || item.date >= fromDate)
         && (!toDate || item.date <= toDate)

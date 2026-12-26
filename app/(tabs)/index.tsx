@@ -1136,21 +1136,14 @@ export default function HomeScreen() {
 
   function isLockedTransferTransaction(tx: Transaction | null | undefined) {
   if (!tx) return false;
-  const cat = String(tx.category || "").trim();
   const det = String(tx.details || "").trim();
-  const title = String(tx.title || "").trim();
   const id = String(tx.id || "").trim();
   return (
-    cat === "حوالات واردة" ||
-    cat === "حوالات مستلمة" ||
-    cat === "تحويل لمستخدم" ||
-    cat === "حوالات صادرة" ||
-    det.includes("رقم الحوالة:") ||
-    det.includes("حوالة واردة") ||
-    title.startsWith("حوالة من ") ||
-    title.startsWith("حوالة إلى ") ||
-    id.startsWith("in-") ||
-    id.endsWith("-IN")
+    id.startsWith("p2p-") ||
+    id.startsWith("srv-") ||
+    det.includes("حوالة واردة من @") ||
+    det.includes("حوالة صادرة إلى @") ||
+    det.includes("معرّف الحوالة:")
   );
 }
 
