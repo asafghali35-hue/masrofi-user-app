@@ -329,12 +329,7 @@ function ActiveUserCornerBadge() {
       .catch(() => {});
     return () => { alive = false; };
   }, []);
-  if (!uname) return null;
-  return (
-    <View style={{ position: "absolute", bottom: 10, left: 14, backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" }}>
-      <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>@{uname}</Text>
-    </View>
-  );
+  if (!uname) return null; return (<View style={{ backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" }}><Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>@{uname}</Text></View>);
 }
 
 function DescriptionPresetsDropdown({ value, options, onSelect }: { value: string; options: string[]; onSelect: (val: string) => void }) {
@@ -410,7 +405,7 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 }
 
 export default function HomeScreen() {
-  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("");
+  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("⏳ صلاحية البرنامج: جاري التحقق...");
   const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
   const [vaultLedgerOpen, setVaultLedgerOpen] = useState<boolean>(false);
   const [ledgerEntityFilter, setLedgerEntityFilter] = useState<string>("");
@@ -1764,20 +1759,20 @@ function editSelectedTransaction() {
           const countTimes = filteredRows.length;
           const totalIn = filteredRows.filter((t) => t.type === "income").reduce((acc, t) => acc + Number(t.amount || 0), 0);
           const totalOut = filteredRows.filter((t) => t.type === "expense").reduce((acc, t) => acc + Number(t.amount || 0), 0);
-          const exportLedgerFile = async (isPdfHtml: boolean) => {
-            try {
-              const esc = (v: any) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-              const trs = filteredRows.map((t, i) => {
-                const imgs = Array.isArray(t.attachments) ? t.attachments.filter((a: any) => a && a.type === "image" && a.uri) : [];
-                const tLbl = t.type === "income" ? "مقبوضات" : t.type === "expense" ? "مدفوعات" : "تحويل";
-                return `<tr style="background:${i % 2 === 0 ? "#FFF" : "#F6FAF8"};"><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${i + 1}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${esc(t.date)}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:right;font-weight:bold;">${esc(t.title)}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;font-weight:bold;">${tLbl}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:right;">${esc(accNameMap.get(String(t.accountId)) || "—")}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;font-weight:bold;">${Number(t.amount || 0).toLocaleString()}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:right;font-size:12px;">${esc(t.details || "—")}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${imgs.length > 0 ? "📷 " + imgs.length + " صورة" : "—"}</td></tr>`;
-              }).join("");
-              const html = `<html dir="rtl"><head><meta charset="utf-8" /></head><body style="font-family:Tahoma,Arial,sans-serif;"><table style="border-collapse:collapse;width:100%;"><tr><td colspan="8" style="background:#0D7A5F;color:#FFF;font-size:17px;font-weight:bold;padding:14px;text-align:center;">سجل الأوراق النقدية والجهات — تطبيق مصروفي (تصميم وتطوير: أبو محمد دهيني)</td></tr><tr><td colspan="8" style="background:#E8F5F0;color:#0D7A5F;font-weight:bold;padding:8px;text-align:center;">الجهة: ${esc(ledgerEntityFilter || "الكل")} | عدد المرات: ${countTimes} | المقبوض: ${totalIn.toLocaleString()} | المدفوع: ${totalOut.toLocaleString()}</td></tr><tr style="background:#143D32;color:#FFF;"><th style="padding:8px;border:1px solid #0F2E26;">#</th><th style="padding:8px;border:1px solid #0F2E26;">التاريخ</th><th style="padding:8px;border:1px solid #0F2E26;">الجهة</th><th style="padding:8px;border:1px solid #0F2E26;">النوع</th><th style="padding:8px;border:1px solid #0F2E26;">الصندوق</th><th style="padding:8px;border:1px solid #0F2E26;">المبلغ</th><th style="padding:8px;border:1px solid #0F2E26;">التسلسلي والتفاصيل</th><th style="padding:8px;border:1px solid #0F2E26;">الصور</th></tr>${trs}</table></body></html>`;
-              const uri = `${FileSystem.cacheDirectory}masrofi-ledger-${Date.now()}.${isPdfHtml ? "html" : "xls"}`;
-              await FileSystem.writeAsStringAsync(uri, html, { encoding: FileSystem.EncodingType.UTF8 });
-              await Sharing.shareAsync(uri, { mimeType: isPdfHtml ? "text/html" : "application/vnd.ms-excel" });
-            } catch { Alert.alert("خطأ", "تعذر تصدير الجدول."); }
-          };
+          const exportLedgerFile = async (isPdf: boolean) => { try {
+  if (isPdf) {
+    const trs = filteredRows.map((t, i) => "<tr><td>" + (i+1) + "</td><td>" + (t.date||"") + "</td><td>" + (t.title||"") + "</td><td>" + Number(t.amount||0).toLocaleString() + "</td><td>" + (t.details||"-") + "</td></tr>").join("");
+    const h = "<html dir=rtl><body style=font-family:sans-serif><h3 style=color:#0D7A5F>سجل الأوراق النقدية والجهات - مصروفي (أبو محمد دهيني)</h3><table border=1 cellspacing=0 cellpadding=6 width=100%><tr style=background:#143D32;color:#fff><th>#</th><th>التاريخ</th><th>الجهة</th><th>المبلغ</th><th>التفاصيل</th></tr>" + trs + "</table></body></html>";
+    const pdf = await Print.printToFileAsync({ html: h });
+    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h });
+    return;
+  }
+  const rows = [["#","التاريخ","الجهة","المبلغ","التفاصيل"], ...filteredRows.map((t, i) => [i+1, t.date||"", t.title||"", Number(t.amount||0), String(t.details||"-").replace(/\n/g," ")])];
+  const csv = "\uFEFF" + rows.map(r => r.map(v => "\"" + String(v).replace(/"/g,"\"\"") + "\"").join(",")).join("\n");
+  const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+  if (dir) { const u = dir + "masrofi-ledger-" + Date.now() + ".csv"; await FileSystem.writeAsStringAsync(u, csv, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "text/csv" }); return; } }
+  await Share.share({ message: csv });
+} catch (e: any) { Alert.alert("خطأ", String(e?.message || "تعذر التصدير")); } };
           return (
             <Modal visible transparent animationType="slide" onRequestClose={() => setVaultLedgerOpen(false)}>
               <View style={styles.modalBackdrop}>
@@ -2195,10 +2190,7 @@ function editSelectedTransaction() {
                         }}
                         style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E8ECEA" }}
                       >
-                        <View style={{ alignItems: "flex-end", flex: 1 }}>
-                          <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text>
-                          <Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>
-                        </View>
+                        <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{(Array.isArray(tx.attachments) && tx.attachments.some((a: any) => a?.type === "image" && a?.uri)) || /[A-Z\u0621-\u064A]{0,2}\d{7,10}/.test(String(tx.details || "")) ? <Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F", marginTop: 2 }}>📎 مرفق صورة/تسلسلي</Text> : null}</View>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
                           {isInc ? "+" : "-"}{displayMoney(tx.amount)}
                         </Text>
@@ -2736,7 +2728,7 @@ function TransactionModal({
         const dups = combined.filter((sn) => curSn.includes(sn) || (!isReturnNote && pastSn.includes(sn)));
         const uniq = combined.filter((sn) => !curSn.includes(sn) && (isReturnNote || !pastSn.includes(sn)));
         if (dups.length > 0 && uniq.length === 0) { Alert.alert("⛔ ممنوع تكرار الرقم التسلسلي", "الرقم التسلسلي (" + dups.join(", ") + ") مضاف مسبقاً!"); return; }
-        combined.length = 0; combined.push(...uniq);
+        const bestOne = uniq.find(s => /^[A-Z\u0621-\u064A]/.test(s)) || uniq[0]; combined.length = 0; if (bestOne) combined.push(bestOne);
         let estTotal = 0, singleDenom = 0;
         if (curr === "LBP") {
           const dArr: number[] = [];

@@ -166,15 +166,41 @@ export default function SettingsScreen() {
       try {
         const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
         const ws = await getSyncWorkspace().catch(() => null);
-        const u = String(lastU || ws?.username || "").trim();
-        const r = u ? await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null) : null;
+        const rawU = String(lastU || ws?.username || "").trim().replace(/^@+/, "");
+        const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
+        let r: any = null;
+        if (u) {
+          const resp = await fetch("https://onrender.com" + encodeURIComponent(u.toLowerCase()))
+            .then((x) => x.json())
+            .catch(() => null);
+          r = resp?.user || resp?.data || resp || null;
+        }
+        const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
+        const isLife = Boolean(r?.lifetime || r?.isLifetime || r?.is_lifetime);
+        const expRaw = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.validUntil || cachedExp || null;
+        if (expRaw && u) {
+          await AsyncStorage.setItem("masrofi_sub_exp_" + u.toLowerCase(), String(expRaw)).catch(() => {});
+        }
         let expTxt = "غير محدد";
-        if (r?.lifetime) expTxt = "صلاحية مفتوحة مدى الحياة";
-        else if (r?.expiresAt) { const d = new Date(r.expiresAt); expTxt = `${d.toISOString().slice(0, 10)} (متبقي ${Math.max(0, Math.ceil((d.getTime() - Date.now()) / 86400000))} يوم)`; }
-        setAccountInfo({ fullName: String(r?.fullName || ws?.fullName || name || "").trim(), username: u || "—", phone: String(r?.phone || ws?.phone || "غير مسجل").trim(), email: String(r?.email || email || "غير مسجل").trim(), expiresText: expTxt });
+        if (isLife) {
+          expTxt = "مدى الحياة (مفتوحة)";
+        } else if (expRaw) {
+          const d = new Date(expRaw);
+          if (!isNaN(d.getTime())) {
+            const daysLeft = Math.max(0, Math.ceil((d.getTime() - Date.now()) / 86400000));
+            expTxt = d.toISOString().slice(0, 10) + " (متبقي " + daysLeft + " يوم)";
+          }
+        }
+        setAccountInfo({
+          fullName: String(r?.fullName || r?.full_name || r?.name || ws?.fullName || name || "-").trim(),
+          username: String(r?.username || u || "-").trim().replace(/^@+/, ""),
+          phone: String(r?.phone || r?.phoneNumber || r?.mobile || ws?.phone || "غير مسجل").trim(),
+          email: String(r?.email || ws?.email || email || "غير مسجل").trim(),
+          expiresText: expTxt,
+        });
       } catch {}
     })();
-  }, [name, email]);
+  }, [name, email, syncWorkspace]);
   async function handleChangePassword() {
     if (!oldPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) return Alert.alert("تنبيه", "يرجى تعبئة جميع الحقول.");
     if (newPassword.trim().length < 4) return Alert.alert("تنبيه", "كلمة المرور الجديدة قصيرة جداً.");
