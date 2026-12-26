@@ -1786,15 +1786,7 @@ function editSelectedTransaction() {
         onRequestClose={() => setModal(null)}
       >
         <View style={styles.modalBackdrop}>
-                {previewPhotoUri && (
-                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(10,18,14,0.96)", zIndex: 999, padding: 16, justifyContent: "center", alignItems: "center" }}>
-                    <Pressable onPress={() => setPreviewPhotoUri(null)} style={{ position: "absolute", top: 44, right: 20, zIndex: 1000, backgroundColor: "#C62828", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 }}>
-                      <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 13 }}>✕ إغلاق الصورة</Text>
-                    </Pressable>
-                    <Image source={{ uri: previewPhotoUri }} style={{ width: "100%", height: "80%" }} resizeMode="contain" />
-                  </View>
-                )}
-                <View style={styles.receiptSheet}>
+          <View style={styles.receiptSheet}>
             <View style={styles.sheetHandle} />
             <View style={styles.receiptHeader}>
               <Text style={styles.sheetTitle}>إيصال العملية</Text>
@@ -2608,29 +2600,6 @@ function TransactionModal({
         const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
-        let unitVal = 0;
-        if (detectedImgCurr === "LBP") {
-          if (/100[,.\s]?000|CENT\s*MILLE/.test(upperRaw)) unitVal = 100000;
-          else if (/50[,.\s]?000|CINQUANTE\s*MILLE/.test(upperRaw)) unitVal = 50000;
-          else if (/20[,.\s]?000|VINGT\s*MILLE/.test(upperRaw)) unitVal = 20000;
-          else if (/10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/.test(upperRaw)) unitVal = 10000;
-          else if (/5[,.\s]?000|CINQ\s*MILLE/.test(upperRaw)) unitVal = 5000;
-          else if (/1[,.\s]?000|MILLE\s*LIVRES/.test(upperRaw)) unitVal = 1000;
-        } else if (detectedImgCurr === "USD") {
-          if (/\b100\b/.test(upperRaw)) unitVal = 100;
-          else if (/\b50\b/.test(upperRaw)) unitVal = 50;
-          else if (/\b20\b/.test(upperRaw)) unitVal = 20;
-          else if (/\b10\b/.test(upperRaw)) unitVal = 10;
-          else if (/\b5\b/.test(upperRaw)) unitVal = 5;
-          else if (/\b1\b/.test(upperRaw)) unitVal = 1;
-        }
-        const notesCount = Math.max(1, combined.length);
-        const estTotal = unitVal > 0 ? unitVal * notesCount : 0;
-        if (estTotal > 0) {
-          const updatedTotal = detectedPhotoAmount + estTotal;
-          setDetectedPhotoAmount(updatedTotal);
-          setAmount(String(updatedTotal));
-        }
         const selectedAccObj = accounts.find((a) => a.id === accountId);
         const boxCurr = selectedAccObj ? detectAccountCurrency(selectedAccObj).toUpperCase() : "";
         const mismatchWarn =
@@ -3145,13 +3114,6 @@ function TransactionModal({
               return;
             }
             const enteredAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-            if (detectedPhotoAmount > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
-              Alert.alert("⛔ المبلغ لا يطابق الصور", `مجموع العملات المصوَّرة هو (${detectedPhotoAmount.toLocaleString()}) ولا يمكن حفظ (${enteredAmt.toLocaleString()})!`, [
-                { text: "إلغاء", style: "cancel" },
-                { text: "تصحيح المبلغ إلى " + detectedPhotoAmount.toLocaleString(), onPress: () => setAmount(String(detectedPhotoAmount)) },
-              ]);
-              return;
-            }
             if (detectedPhotoAmount > 0 && enteredAmt > 0 && Math.abs(enteredAmt - detectedPhotoAmount) > 0.01) {
               Alert.alert(
                 "⚠️ تنبيه اختلاف المبلغ",
