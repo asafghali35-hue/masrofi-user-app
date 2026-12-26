@@ -177,39 +177,8 @@ const transfers = useMemo(() => filteredTransactions.filter((item) => item.type 
     return accounts.reduce((sum, account) => sum + toUsdAmount(Number(account.balance || 0), getReportAccountCurr(account), exchangeRates), 0);
   }, [accounts, currencyFilter, exchangeRates]);
   const clearFilters = () => { setTypeFilter("all"); setAccountFilter("all"); setCategoryFilter("all"); setCurrencyFilter("all"); setSearch(""); setFromDate(""); setToDate(""); setWithLocation(false); setWithAttachment(false); };
-  async function printReport() {
-    const reportRate = exchangeRates[currency] ?? exchangeRate;
-    const reportTransactions = filteredTransactions.map((item) => ({ ...item, categoryParent: getParentCategory(item.category), amount: currency === "USD" ? item.amount : item.amount / reportRate }));
-    const reportAccounts = accounts.map((account) => ({ ...account, balance: currency === "USD" ? account.balance : account.balance / reportRate }));
-    const rows = filteredTransactions.map((item) => `<tr><td>${item.date}</td><td>${item.type === "income" ? "مقبوضات" : item.type === "expense" ? "مدفوعات" : "تحويل"}</td><td>${item.title}</td><td>${getParentCategory(item.category)} · ${item.category || "عام"}</td><td>${item.currency || "USD"}</td><td>${formatNativeAmount(item.amount, (item.currency && item.currency !== "USD") ? item.currency : ((accounts.find((a: any) => String(a.id) === String(item.accountId))?.currency) || (String(accounts.find((a: any) => String(a.id) === String(item.accountId))?.name || item.accountId || "").match(/lbp|لبنان|ليرة/i) ? "LBP" : (item.currency || "USD"))))}</td></tr>`).join("");
-    const html = `<html dir="rtl"><head><meta charset="utf-8"><title>كشف حساباتي</title><style>body{font-family:Arial;padding:24px;color:#14221f}table{border-collapse:collapse;width:100%;margin-top:18px}th,td{border:1px solid #b8c5bc;padding:8px;text-align:right}th{background:#e4f4ea}</style></head><body><h1>حساباتي | powersol</h1><h2>كشف الحساب</h2><p>عدد الحركات: ${filteredTransactions.length} · العملة المعروضة: ${currency}</p><table><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>التصنيف</th><th>عملة العملية</th><th>المبلغ (${currency})</th></tr>${rows}</table><p>إجمالي المقبوضات: ${formatAmount(incomes, currency, exchangeRates[currency] ?? exchangeRate)}</p><p>إجمالي المدفوعات: ${formatAmount(expenses, currency, exchangeRates[currency] ?? exchangeRate)}</p></body></html>`;
-    try {
-      const apiBase = getApiBaseUrl();
-      const response = await fetch(`${apiBase}/api/reports/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currency, accounts: reportAccounts, transactions: reportTransactions }) });
-      if (!response.ok) throw new Error("pdf_http");
-      if (Platform.OS === "web" && typeof window !== "undefined") {
-        const blob = await response.blob();
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = "كشف-حساباتي.pdf";
-        document.body.appendChild(link); link.click(); document.body.removeChild(link);
-        URL.revokeObjectURL(link.href);
-      } else {
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let binary = "";
-        for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index]);
-        const base64 = globalThis.btoa(binary);
-        const fileUri = `${FileSystem.cacheDirectory}masrofi-report.pdf`;
-        await FileSystem.writeAsStringAsync(fileUri, base64, { encoding: FileSystem.EncodingType.Base64 });
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(fileUri, { dialogTitle: "حفظ أو مشاركة كشف حساباتي PDF", mimeType: "application/pdf" });
-        } else {
-          Alert.alert("تم إنشاء ملف PDF", "افتح قائمة المشاركة من الهاتف لحفظ الملف.");
-        }
-      }
-    } catch { Alert.alert("تعذر إنشاء PDF", "حاول مرة أخرى أو استخدم خيار Excel CSV."); }
-  }
-  async function exportExcelCsv() {
+  async function printReport() { try { await exportExcelCsv(true); } catch { Alert.alert("خطأ", "تعذر إنشاء التقرير."); } }
+  async function exportExcelCsv(asPrintableHtml = false) {
     const esc = (v: any) =>
       String(v ?? "")
         .replace(/&/g, "&amp;")
@@ -312,12 +281,12 @@ const transfers = useMemo(() => filteredTransactions.filter((item) => item.type 
         URL.revokeObjectURL(link.href);
         return;
       }
-      const fileUri = `${FileSystem.cacheDirectory}masrofi-report-${Date.now()}.xls`;
+      const fileUri = `${FileSystem.cacheDirectory}masrofi-report-${Date.now()}.${asPrintableHtml ? "html" : "xls"}`;
       await FileSystem.writeAsStringAsync(fileUri, htmlExcel, { encoding: FileSystem.EncodingType.UTF8 });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           dialogTitle: "فتح أو مشاركة كشف الحساب الملون (Excel)",
-          mimeType: "application/vnd.ms-excel",
+          mimeType: asPrintableHtml ? "text/html" : "application/vnd.ms-excel",
         });
       } else {
         Alert.alert("تم إنشاء الكشف", "تم حفظ الكشف المنسق داخل مجلد التطبيق.");

@@ -164,8 +164,9 @@ export default function SettingsScreen() {
   useEffect(() => {
     (async () => {
       try {
+        const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
         const ws = await getSyncWorkspace().catch(() => null);
-        const u = String(ws?.username || "").trim();
+        const u = String(lastU || ws?.username || "").trim();
         const r = u ? await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null) : null;
         let expTxt = "غير محدد";
         if (r?.lifetime) expTxt = "صلاحية مفتوحة مدى الحياة";

@@ -411,24 +411,32 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 
 export default function HomeScreen() {
   const [subRemainingLabel, setSubRemainingLabel] = useState<string>("");
+  const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
+  const [vaultLedgerOpen, setVaultLedgerOpen] = useState<boolean>(false);
+  const [ledgerEntityFilter, setLedgerEntityFilter] = useState<string>("");
   useEffect(() => {
     let m = true;
     (async () => {
       try {
+        const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
         const ws = await getSyncWorkspace().catch(() => null);
-        const u = String(ws?.username || "").trim().toLowerCase();
+        const u = String(lastU || ws?.username || "").trim().toLowerCase();
         if (!u || u === "default") return;
         const r = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u)).then((x) => x.json()).catch(() => null);
         let exp = r?.expiresAt || (await AsyncStorage.getItem("masrofi_sub_exp_" + u).catch(() => null));
-        if (r?.lifetime) { if (m) setSubRemainingLabel("صلاحية مفتوحة"); return; }
+        if (r?.lifetime) { if (m) { setSubRemainingLabel("صلاحية مفتوحة"); setSubIsUrgent(false); } return; }
         if (exp) {
           await AsyncStorage.setItem("masrofi_sub_exp_" + u, String(exp)).catch(() => {});
           const diff = new Date(exp).getTime() - Date.now();
           if (diff > 0) {
-            const d = Math.floor(diff / 86400000), h = Math.floor((diff % 86400000) / 3600000);
-            const lbl = d >= 1 ? `متبقي ${d} يوم` : `متبقي ${Math.max(1, h)} ساعة`;
-            if (m) { setSubRemainingLabel(lbl); Alert.alert("⏳ صلاحية استخدام البرنامج", d >= 1 ? `متبقي في صلاحيتك: ${d} يوم و ${h} ساعة.` : `متبقي أقل من يوم (${Math.max(1, h)} ساعة).`); }
-          } else if (m) setSubRemainingLabel("منتهية الصلاحية");
+            const daysCeil = Math.ceil(diff / 86400000);
+            const urgent = daysCeil <= 5;
+            const lbl = urgent ? `⚠️ متبقي ${daysCeil} يوم — تواصل مع الإدارة` : `متبقي ${daysCeil} يوم`;
+            if (m) {
+              setSubIsUrgent(urgent); setSubRemainingLabel(lbl);
+              Alert.alert(urgent ? "⚠️ تنبيه هام: قرب انتهاء صلاحية البرنامج" : "⏳ مدة صلاحية استخدام البرنامج", urgent ? `انتبه! متبقي في صلاحية استخدامك للبرنامج (${daysCeil}) أيام فقط. يرجى التواصل مع الإدارة لتجديد الاشتراك.` : `مرحباً بك (@${u})! متبقي في صلاحية استخدامك للبرنامج: ${daysCeil} يوم.`);
+            }
+          } else if (m) { setSubIsUrgent(true); setSubRemainingLabel("⛔ منتهية الصلاحية — تواصل مع الإدارة"); }
         }
       } catch {}
     })();
@@ -1566,7 +1574,7 @@ function editSelectedTransaction() {
               <Text style={styles.metaValue}>{displayMoney(remaining)}</Text>
             </View>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}><ActiveUserCornerBadge />{subRemainingLabel ? <View style={{ backgroundColor: "rgba(255,215,0,0.25)", borderColor: "#FBBF24", borderWidth: 1.2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}><Text style={{ color: "#FDE68A", fontSize: 12, fontWeight: "900" }}>⏳ {subRemainingLabel}</Text></View> : null}</View>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}><ActiveUserCornerBadge />{subRemainingLabel ? <View style={{ backgroundColor: subIsUrgent ? "rgba(220,38,38,0.88)" : "rgba(255,215,0,0.25)", borderColor: subIsUrgent ? "#FCA5A5" : "#FBBF24", borderWidth: 1.2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}><Text style={{ color: "#FDE68A", fontSize: 12, fontWeight: "900" }}>⏳ {subRemainingLabel}</Text></View> : null}</View>
         </View>
         <InAppCodeUpdater serverBase="https://masrofi-admin-new.onrender.com" />
 
@@ -1760,7 +1768,83 @@ function editSelectedTransaction() {
           <MaterialIcons name="assessment" size={17} color="#287B5B" />
           <Text style={styles.reportsLinkText}>فتح الكشوفات والتقارير</Text>
         </Pressable>
-      </ScrollView>
+      <Pressable style={[styles.reportsLink, { marginTop: 10, backgroundColor: "#E6F4EF", borderWidth: 1.5, borderColor: "#0D7A5F" }]} onPress={() => { setLedgerEntityFilter(""); setVaultLedgerOpen(true); }}><MaterialIcons name="table-chart" size={18} color="#0D7A5F" /><Text style={[styles.reportsLinkText, { color: "#0D7A5F", fontWeight: "900" }]}>📊 سجل الأوراق النقدية والجهات (جدول الصور والتسلسلي)</Text></Pressable>
+        {vaultLedgerOpen && (() => {
+          const accNameMap = new Map(accounts.map((a) => [String(a.id), a.name || String(a.id)]));
+          const allEntities = Array.from(new Set(transactions.map((t) => String(t.title || "").trim()).filter(Boolean)));
+          const q = ledgerEntityFilter.trim().toLowerCase();
+          const filteredRows = transactions.filter((t) => !q || `${t.title || ""} ${t.details || ""} ${t.date || ""} ${accNameMap.get(String(t.accountId)) || ""}`.toLowerCase().includes(q));
+          const countTimes = filteredRows.length;
+          const totalIn = filteredRows.filter((t) => t.type === "income").reduce((acc, t) => acc + Number(t.amount || 0), 0);
+          const totalOut = filteredRows.filter((t) => t.type === "expense").reduce((acc, t) => acc + Number(t.amount || 0), 0);
+          const exportLedgerFile = async (isPdfHtml: boolean) => {
+            try {
+              const esc = (v: any) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+              const trs = filteredRows.map((t, i) => {
+                const imgs = Array.isArray(t.attachments) ? t.attachments.filter((a: any) => a && a.type === "image" && a.uri) : [];
+                const tLbl = t.type === "income" ? "مقبوضات" : t.type === "expense" ? "مدفوعات" : "تحويل";
+                return `<tr style="background:${i % 2 === 0 ? "#FFF" : "#F6FAF8"};"><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${i + 1}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${esc(t.date)}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:right;font-weight:bold;">${esc(t.title)}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;font-weight:bold;">${tLbl}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:right;">${esc(accNameMap.get(String(t.accountId)) || "—")}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;font-weight:bold;">${Number(t.amount || 0).toLocaleString()}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:right;font-size:12px;">${esc(t.details || "—")}</td><td style="border:1px solid #CFD8DC;padding:8px;text-align:center;">${imgs.length > 0 ? "📷 " + imgs.length + " صورة" : "—"}</td></tr>`;
+              }).join("");
+              const html = `<html dir="rtl"><head><meta charset="utf-8" /></head><body style="font-family:Tahoma,Arial,sans-serif;"><table style="border-collapse:collapse;width:100%;"><tr><td colspan="8" style="background:#0D7A5F;color:#FFF;font-size:17px;font-weight:bold;padding:14px;text-align:center;">سجل الأوراق النقدية والجهات — تطبيق مصروفي (تصميم وتطوير: أبو محمد دهيني)</td></tr><tr><td colspan="8" style="background:#E8F5F0;color:#0D7A5F;font-weight:bold;padding:8px;text-align:center;">الجهة: ${esc(ledgerEntityFilter || "الكل")} | عدد المرات: ${countTimes} | المقبوض: ${totalIn.toLocaleString()} | المدفوع: ${totalOut.toLocaleString()}</td></tr><tr style="background:#143D32;color:#FFF;"><th style="padding:8px;border:1px solid #0F2E26;">#</th><th style="padding:8px;border:1px solid #0F2E26;">التاريخ</th><th style="padding:8px;border:1px solid #0F2E26;">الجهة</th><th style="padding:8px;border:1px solid #0F2E26;">النوع</th><th style="padding:8px;border:1px solid #0F2E26;">الصندوق</th><th style="padding:8px;border:1px solid #0F2E26;">المبلغ</th><th style="padding:8px;border:1px solid #0F2E26;">التسلسلي والتفاصيل</th><th style="padding:8px;border:1px solid #0F2E26;">الصور</th></tr>${trs}</table></body></html>`;
+              const uri = `${FileSystem.cacheDirectory}masrofi-ledger-${Date.now()}.${isPdfHtml ? "html" : "xls"}`;
+              await FileSystem.writeAsStringAsync(uri, html, { encoding: FileSystem.EncodingType.UTF8 });
+              await Sharing.shareAsync(uri, { mimeType: isPdfHtml ? "text/html" : "application/vnd.ms-excel" });
+            } catch { Alert.alert("خطأ", "تعذر تصدير الجدول."); }
+          };
+          return (
+            <Modal visible transparent animationType="slide" onRequestClose={() => setVaultLedgerOpen(false)}>
+              <View style={styles.modalBackdrop}>
+                <View style={[styles.formSheet, { maxHeight: "92%" }]}>
+                  <View style={styles.sheetHandle} />
+                  <View style={styles.receiptHeader}>
+                    <Text style={styles.sheetTitle}>📊 سجل الأوراق والجهات</Text>
+                    <Pressable onPress={() => setVaultLedgerOpen(false)}><MaterialIcons name="close" size={23} color="#6A7770" /></Pressable>
+                  </View>
+                  <View style={{ flexDirection: "row-reverse", gap: 8, marginBottom: 10 }}>
+                    <Pressable onPress={() => exportLedgerFile(false)} style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#E6F4EA", borderWidth: 1, borderColor: "#81C995", paddingVertical: 8, borderRadius: 10 }}><MaterialIcons name="grid-on" size={17} color="#137333" /><Text style={{ color: "#137333", fontWeight: "900", fontSize: 13 }}>Excel</Text></Pressable>
+                    <Pressable onPress={() => exportLedgerFile(true)} style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FCE8E6", borderWidth: 1, borderColor: "#F28B82", paddingVertical: 8, borderRadius: 10 }}><MaterialIcons name="picture-as-pdf" size={17} color="#C5221F" /><Text style={{ color: "#C5221F", fontWeight: "900", fontSize: 13 }}>PDF</Text></Pressable>
+                  </View>
+                  <TextInput value={ledgerEntityFilter} onChangeText={setLedgerEntityFilter} placeholder="🔍 فلترة حسب الجهة، المدفوع له، القابض، أو الرقم التسلسلي..." placeholderTextColor="#7B8A84" style={[styles.input, { marginBottom: 8 }]} textAlign="right" />
+                  {allEntities.length > 0 && (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 36, marginBottom: 8 }} contentContainerStyle={{ flexDirection: "row-reverse", gap: 6 }}>
+                      <Pressable onPress={() => setLedgerEntityFilter("")} style={{ backgroundColor: !ledgerEntityFilter ? "#0D7A5F" : "#E8EFEA", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14 }}><Text style={{ color: !ledgerEntityFilter ? "#FFF" : "#1F2E28", fontSize: 11, fontWeight: "800" }}>الكل ({transactions.length})</Text></Pressable>
+                      {allEntities.slice(0, 12).map((ent) => (<Pressable key={ent} onPress={() => setLedgerEntityFilter(ent)} style={{ backgroundColor: ledgerEntityFilter === ent ? "#0D7A5F" : "#E8EFEA", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14 }}><Text style={{ color: ledgerEntityFilter === ent ? "#FFF" : "#1F2E28", fontSize: 11, fontWeight: "800" }}>{ent}</Text></Pressable>))}
+                    </ScrollView>
+                  )}
+                  <View style={{ flexDirection: "row-reverse", justifyContent: "space-around", backgroundColor: "#F2F8F5", borderRadius: 12, padding: 8, marginBottom: 10, borderWidth: 1, borderColor: "#CBE3DA" }}>
+                    <View style={{ alignItems: "center" }}><Text style={{ fontSize: 11, color: "#556962" }}>عدد المرات</Text><Text style={{ fontSize: 14, fontWeight: "900", color: "#0D7A5F" }}>{countTimes} مرة</Text></View>
+                    <View style={{ alignItems: "center" }}><Text style={{ fontSize: 11, color: "#556962" }}>إجمالي المقبوض</Text><Text style={{ fontSize: 14, fontWeight: "900", color: "#137333" }}>+{totalIn.toLocaleString()}</Text></View>
+                    <View style={{ alignItems: "center" }}><Text style={{ fontSize: 11, color: "#556962" }}>إجمالي المدفوع</Text><Text style={{ fontSize: 14, fontWeight: "900", color: "#C5221F" }}>-{totalOut.toLocaleString()}</Text></View>
+                  </View>
+                  <ScrollView style={{ maxHeight: 380 }}>
+                    {filteredRows.length === 0 ? (<Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 20 }}>لا توجد سجلات مطابقة لهذا الفلتر.</Text>) : (
+                      filteredRows.map((row, idx) => {
+                        const imgs = Array.isArray(row.attachments) ? row.attachments.filter((a: any) => a && a.type === "image" && a.uri) : [];
+                        const isInc = row.type === "income";
+                        return (
+                          <View key={String(row.id) + "-" + idx} style={{ backgroundColor: idx % 2 === 0 ? "#FFFFFF" : "#F8FBFA", borderRadius: 12, padding: 10, marginBottom: 8, borderWidth: 1, borderColor: "#DCE7E2" }}>
+                            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                              <Text style={{ fontSize: 14, fontWeight: "900", color: "#1F2E28" }}>{row.title || "بدون بيان"}</Text>
+                              <View style={{ backgroundColor: isInc ? "#E6F4EA" : "#FCE8E6", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}><Text style={{ fontSize: 12, fontWeight: "900", color: isInc ? "#137333" : "#C5221F" }}>{isInc ? "+" : "-"}{Number(row.amount || 0).toLocaleString()}</Text></View>
+                            </View>
+                            <Text style={{ fontSize: 11, color: "#556962", textAlign: "right", marginBottom: 4 }}>📅 {row.date} · 🏦 {accNameMap.get(String(row.accountId)) || "صندوق"} · {isInc ? "مقبوضات" : "مدفوعات"}</Text>
+                            {row.details ? <Text style={{ fontSize: 11, color: "#263238", textAlign: "right", backgroundColor: "#F1F6F4", padding: 6, borderRadius: 8, marginBottom: 6 }}>{row.details}</Text> : null}
+                            {imgs.length > 0 && (
+                              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
+                                {imgs.map((img: any, i2: number) => (<Pressable key={"limg-" + i2} onPress={() => { setVaultLedgerOpen(false); setSelectedTransaction(row); setPreviewPhotoUri(img.uri); }}><Image source={{ uri: img.uri }} style={{ width: 78, height: 60, borderRadius: 8, borderWidth: 1, borderColor: "#0D7A5F" }} resizeMode="cover" /></Pressable>))}
+                              </ScrollView>
+                            )}
+                          </View>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+              </View>
+            </Modal>
+          );
+        })()}
+        </ScrollView>
 
       <TransactionModal
         visible={
@@ -2180,6 +2264,59 @@ function editSelectedTransaction() {
                   </View>
                 </View>
                 <ScrollView style={{ maxHeight: 340 }}>
+                        {(() => {
+                        const accTxs = transactions.filter((tx) => String(tx.accountId) === String(selectedAccountDetail.id));
+                        type VaultNote = { id: string; serial: string; denom: number; currency: string; uri: string; date: string };
+                        const vaultMap = new Map<string, VaultNote>();
+                        for (const tx of [...accTxs].reverse()) {
+                          const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
+                          for (const att of atts) {
+                            if (!att || att.type !== "image" || !att.uri) continue;
+                            const m = String(att.name || "").match(/\[VAULT\|(MAIN|RET)\|([A-Z]+)\|([0-9.]+)\|([^\]]*)\]/);
+                            if (!m) continue;
+                            const role = m[1], curr = m[2], denom = Number(m[3]) || 0;
+                            const serials = m[4] ? m[4].split(",").map((x) => x.trim()).filter(Boolean) : [];
+                            const isAdd = (tx.type === "income" && role === "MAIN") || (tx.type === "expense" && role === "RET");
+                            const isRem = (tx.type === "expense" && role === "MAIN") || (tx.type === "income" && role === "RET");
+                            for (const k of (serials.length > 0 ? serials : [att.uri])) {
+                              if (isAdd) vaultMap.set(k, { id: k, serial: serials.length > 0 ? k : "بدون رقم مقروء", denom, currency: curr, uri: att.uri, date: tx.date || "" });
+                              else if (isRem) vaultMap.delete(k);
+                            }
+                          }
+                        }
+                        const notesInBox = Array.from(vaultMap.values());
+                        const denomCounts: Record<string, number> = {};
+                        for (const n of notesInBox) { if (n.denom > 0) { const k = `${n.denom.toLocaleString()} ${n.currency}`; denomCounts[k] = (denomCounts[k] || 0) + 1; } }
+                        return (
+                          <View style={{ marginTop: 14, padding: 12, backgroundColor: "#F2F9F6", borderRadius: 14, borderWidth: 1.2, borderColor: "#B7DFD2" }}>
+                            <Text style={{ fontSize: 14, fontWeight: "900", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🏦 محتويات خزنة الصندوق (الأوراق النقدية المصوَّرة)</Text>
+                            <Text style={{ fontSize: 11, color: "#4A635B", textAlign: "right", marginBottom: 8 }}>تُضاف الأوراق المصوَّرة عند القبض/المرتجع وتُخصم تلقائياً عند الدفع ({notesInBox.length} ورقة)</Text>
+                            {Object.keys(denomCounts).length > 0 && (
+                              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                                {Object.entries(denomCounts).map(([lbl, cnt]) => (
+                                  <View key={lbl} style={{ backgroundColor: "#0D7A5F", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+                                    <Text style={{ color: "#FFF", fontSize: 12, fontWeight: "800" }}>{cnt} × {lbl}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
+                            {notesInBox.length === 0 ? (
+                              <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "center", paddingVertical: 8 }}>لا توجد أوراق نقدية مصوَّرة داخل خزنة هذا الصندوق حالياً.</Text>
+                            ) : (
+                              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
+                                {notesInBox.map((note, idx) => (
+                                  <Pressable key={"vnote-" + idx} onPress={() => { setSelectedAccountDetail(null); setPreviewPhotoUri(note.uri); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
+                                    <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" />
+                                    <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
+                                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>🔢 {note.serial}</Text>
+                                  </Pressable>
+                                ))}
+                              </ScrollView>
+                            )}
+                          </View>
+                        );
+                      })()}
+                        
                   {accTxs.length === 0 ? (
                     <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>لا توجد حركات مسجلة في هذا الصندوق بعد.</Text>
                   ) : (
@@ -2603,7 +2740,7 @@ function TransactionModal({
         const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(up) || lbpM.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
         const isUsd = /DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(up) || usdM.length > 0;
         if (isLbp && isUsd) { Alert.alert("⛔ تنبيه خلط عملات", "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً! يرجى تصوير كل عملة لوحدها."); return; }
-        const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x))));
+        const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
         const curr = isLbp ? "LBP" : isUsd ? "USD" : "";
         if (curr && !isReturnNote) setDetectedPhotoCurrency(curr);
         const curSn = serialNumbersText.split("\n").map((x) => x.replace(/^↩️ مرتجع:\s*/, "").trim()).filter(Boolean);
@@ -2821,58 +2958,7 @@ function TransactionModal({
                               <Text style={{ textAlign: "right", fontSize: 13, fontWeight: "600", color: "#0F172A" }}>{item}</Text>
                             </Pressable>
                           ))}
-                        {(() => {
-                        const accTxs = transactions.filter((tx) => String(tx.accountId) === String(selectedAccountDetail.id));
-                        type VaultNote = { id: string; serial: string; denom: number; currency: string; uri: string; date: string };
-                        const vaultMap = new Map<string, VaultNote>();
-                        for (const tx of [...accTxs].reverse()) {
-                          const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
-                          for (const att of atts) {
-                            if (!att || att.type !== "image" || !att.uri) continue;
-                            const m = String(att.name || "").match(/\[VAULT\|(MAIN|RET)\|([A-Z]+)\|([0-9.]+)\|([^\]]*)\]/);
-                            if (!m) continue;
-                            const role = m[1], curr = m[2], denom = Number(m[3]) || 0;
-                            const serials = m[4] ? m[4].split(",").map((x) => x.trim()).filter(Boolean) : [];
-                            const isAdd = (tx.type === "income" && role === "MAIN") || (tx.type === "expense" && role === "RET");
-                            const isRem = (tx.type === "expense" && role === "MAIN") || (tx.type === "income" && role === "RET");
-                            for (const k of (serials.length > 0 ? serials : [att.uri])) {
-                              if (isAdd) vaultMap.set(k, { id: k, serial: serials.length > 0 ? k : "بدون رقم مقروء", denom, currency: curr, uri: att.uri, date: tx.date || "" });
-                              else if (isRem) vaultMap.delete(k);
-                            }
-                          }
-                        }
-                        const notesInBox = Array.from(vaultMap.values());
-                        const denomCounts: Record<string, number> = {};
-                        for (const n of notesInBox) { if (n.denom > 0) { const k = `${n.denom.toLocaleString()} ${n.currency}`; denomCounts[k] = (denomCounts[k] || 0) + 1; } }
-                        return (
-                          <View style={{ marginTop: 14, padding: 12, backgroundColor: "#F2F9F6", borderRadius: 14, borderWidth: 1.2, borderColor: "#B7DFD2" }}>
-                            <Text style={{ fontSize: 14, fontWeight: "900", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🏦 محتويات خزنة الصندوق (الأوراق النقدية المصوَّرة)</Text>
-                            <Text style={{ fontSize: 11, color: "#4A635B", textAlign: "right", marginBottom: 8 }}>تُضاف الأوراق المصوَّرة عند القبض/المرتجع وتُخصم تلقائياً عند الدفع ({notesInBox.length} ورقة)</Text>
-                            {Object.keys(denomCounts).length > 0 && (
-                              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-                                {Object.entries(denomCounts).map(([lbl, cnt]) => (
-                                  <View key={lbl} style={{ backgroundColor: "#0D7A5F", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
-                                    <Text style={{ color: "#FFF", fontSize: 12, fontWeight: "800" }}>{cnt} × {lbl}</Text>
-                                  </View>
-                                ))}
-                              </View>
-                            )}
-                            {notesInBox.length === 0 ? (
-                              <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "center", paddingVertical: 8 }}>لا توجد أوراق نقدية مصوَّرة داخل خزنة هذا الصندوق حالياً.</Text>
-                            ) : (
-                              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
-                                {notesInBox.map((note, idx) => (
-                                  <Pressable key={"vnote-" + idx} onPress={() => { setSelectedAccountDetail(null); setPreviewPhotoUri(note.uri); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
-                                    <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" />
-                                    <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
-                                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>🔢 {note.serial}</Text>
-                                  </Pressable>
-                                ))}
-                              </ScrollView>
-                            )}
-                          </View>
-                        );
-                      })()}
+                        
                       </ScrollView>
                       </View>
                     )}
