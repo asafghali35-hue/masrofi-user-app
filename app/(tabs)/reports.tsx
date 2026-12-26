@@ -168,7 +168,14 @@ const transfers = useMemo(() => filteredTransactions.filter((item) => item.type 
     });
     return Array.from(grouped.entries()).sort((a, b) => b[1] - a[1]);
   }, [filteredTransactions, getTxUsd]);
-  const totalBalance = accounts.reduce((sum, account) => sum + toUsdAmount(Number(account.balance || 0), getReportAccountCurr(account), exchangeRates), 0);
+  const totalBalance = useMemo(() => {
+    if (currencyFilter !== "all") {
+      return accounts
+        .filter((account) => getReportAccountCurr(account) === currencyFilter)
+        .reduce((sum, account) => sum + Number(account.balance || 0), 0);
+    }
+    return accounts.reduce((sum, account) => sum + toUsdAmount(Number(account.balance || 0), getReportAccountCurr(account), exchangeRates), 0);
+  }, [accounts, currencyFilter, exchangeRates]);
   const clearFilters = () => { setTypeFilter("all"); setAccountFilter("all"); setCategoryFilter("all"); setCurrencyFilter("all"); setSearch(""); setFromDate(""); setToDate(""); setWithLocation(false); setWithAttachment(false); };
   async function printReport() {
     const reportRate = exchangeRates[currency] ?? exchangeRate;
@@ -334,7 +341,7 @@ const transfers = useMemo(() => filteredTransactions.filter((item) => item.type 
       <View style={styles.chipRow}><FilterChip label="بها موقع" active={withLocation} onPress={() => setWithLocation((value) => !value)} /><FilterChip label="بها مرفق" active={withAttachment} onPress={() => setWithAttachment((value) => !value)} /></View>
       <Text style={styles.resultCount}>عرض {filteredTransactions.length} من أصل {transactions.length} حركة</Text>
     </View>
-    <View style={styles.balanceCard}><Text style={styles.cardLabel}>إجمالي الأرصدة الحالية</Text><Text style={styles.balance}>{formatAmount(totalBalance, currency, exchangeRates[currency] ?? exchangeRate)}</Text><Text style={styles.balanceHint}>مجموع كل الصناديق والحسابات · {currency}</Text></View>
+    <View style={styles.balanceCard}><Text style={styles.cardLabel}>إجمالي الأرصدة الحالية</Text><Text style={styles.balance}>{(currencyFilter !== "all" ? formatNativeAmount(totalBalance, currencyFilter) : formatAmount(totalBalance, currency, exchangeRates[currency] ?? exchangeRate))}</Text><Text style={styles.balanceHint}>{currencyFilter !== "all" ? `مجموع صناديق وحسابات ${currencyFilter} فقط` : `مجموع كل الصناديق والحسابات · ${currency}`}</Text></View>
     <View style={styles.grid}><Summary label="المقبوضات" value={incomes} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#287B5B" icon="arrow-downward" /><Summary label="المدفوعات" value={expenses} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#C95F52" icon="arrow-upward" /><Summary label="تحويلات واردة" value={incomingTransfersTotal} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#0D7A5F" icon="call-received" /><Summary label="تحويلات صادرة" value={outgoingTransfersTotal} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#7D65A8" icon="call-made" /><Summary label="الصافي" value={incomes - expenses} currency={currency} exchangeRate={exchangeRates[currency] ?? exchangeRate} color="#4D6FAE" icon="account-balance" /></View>
     <Text style={styles.sectionTitle}>توزيع جميع الحركات حسب التصنيف</Text>
     <View style={styles.card}>{categories.length === 0 ? <Text style={styles.empty}>لا توجد حركات مصنفة بعد</Text> : categories.map(([category, value]) => <View key={category} style={styles.categoryRow}><View style={styles.categoryTop}><Text style={styles.categoryName}>{category}</Text><Text style={styles.categoryValue}>{formatAmount(value, currency, exchangeRates[currency] ?? exchangeRate)}</Text></View><View style={styles.track}><View style={[styles.fill, { width: `${Math.max(8, Math.round((value / Math.max(incomes + expenses + transfers, 1)) * 100))}%` }]} /></View></View>)}</View>
