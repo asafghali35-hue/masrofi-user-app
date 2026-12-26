@@ -2559,8 +2559,8 @@ function TransactionModal({
         }
       }
       const result = useGallery
-        ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.55, base64: true })
-        : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.55, base64: true });
+        ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true })
+        : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.38, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       let savedUri = asset.uri;
@@ -2575,39 +2575,63 @@ function TransactionModal({
       if (!asset.base64) return;
       setScanningSerials(true);
       try {
-        const fd = new FormData();
-        fd.append("base64Image", "data:image/jpeg;base64," + asset.base64);
-        fd.append("language", "eng");
-        fd.append("isOverlayRequired", "false");
-        fd.append("OCREngine", "2");
-        fd.append("scale", "true");
-        fd.append("detectOrientation", "true");
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 14000);
-        const ocrRes = await fetch("https://api.ocr.space/parse/image", {
-          method: "POST",
-          headers: { apikey: "helloworld" },
-          body: fd,
-          signal: ctrl.signal,
-        });
-        clearTimeout(timer);
-        const ocrJson = await ocrRes.json();
-        const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "");
+        const runOcrAttempt = async (engineNum: string, timeoutMs: number) => {
+          const fd = new FormData();
+          fd.append("base64Image", "data:image/jpeg;base64," + asset.base64);
+          fd.append("language", "eng");
+          fd.append("isOverlayRequired", "false");
+          fd.append("OCREngine", engineNum);
+          fd.append("scale", "true");
+          fd.append("detectOrientation", "true");
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+          try {
+            const res = await fetch("https://" + "api." + "ocr.space/parse/image", {
+              method: "POST",
+              headers: { apikey: "helloworld" },
+              body: fd,
+              signal: ctrl.signal,
+            });
+            return await res.json();
+          } finally {
+            clearTimeout(timer);
+          }
+        };
+
+        let ocrJson = await runOcrAttempt("2", 28000).catch(() => null);
+        if (!ocrJson?.ParsedResults?.[0]?.ParsedText) {
+          ocrJson = await runOcrAttempt("1", 20000);
+        }
+
+        const rawOriginal = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "");
+        const arabicDigitsMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
+        const rawText = rawOriginal.replace(/[٠-٩]/g, (d) => arabicDigitsMap[d] || d);
+
         const usdMatches = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
         const lbpMatches = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
+        const upperRaw = rawText.toUpperCase();
+        const hasLbpSerialPattern = lbpMatches.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
+        const isLbpImg = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(upperRaw) || hasLbpSerialPattern;
+        const isUsdImg = /DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0;
+
+        if (isLbpImg && isUsdImg) {
+          Alert.alert(
+            "⛔ تنبيه خلط عملات",
+            "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً!\nيرجى تصوير كل عملة لوحدها في سند منفصل حسب صندوقها."
+          );
+          return;
+        }
+
         const combined = Array.from(
           new Set(
             [...usdMatches, ...lbpMatches]
               .map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1"))
-              .filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x))
+              .filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x))
           )
         );
-        const upperRaw = rawText.toUpperCase();
-        const hasLbpSerialPattern = lbpMatches.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
-        const isLbpImg = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|10000|50000|100000/.test(upperRaw) || hasLbpSerialPattern;
-        const isUsdImg = !isLbpImg && (/DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(upperRaw) || usdMatches.length > 0);
         const detectedImgCurr = isLbpImg ? "LBP" : isUsdImg ? "USD" : "";
         if (detectedImgCurr) setDetectedPhotoCurrency(detectedImgCurr);
+
         const currentSerials = serialNumbersText.split("\n").map((x) => x.trim()).filter(Boolean);
         const pastList = typeof existingTransactions !== "undefined" && Array.isArray(existingTransactions) ? existingTransactions : [];
         const pastSerials = pastList.flatMap((t: any) => String(t?.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x: string) => x.replace(/\s+/g, " ").trim());
@@ -2633,24 +2657,37 @@ function TransactionModal({
         setCurrencyPhotos((prev) => [...prev, savedUri]);
         setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية" }]);
         photoAccepted = true;
-        let unitVal = 0;
+
+        let estTotal = 0;
         if (detectedImgCurr === "LBP") {
-          if (/100[,.\s]?000|CENT\s*MILLE/.test(upperRaw)) unitVal = 100000;
-          else if (/50[,.\s]?000|CINQUANTE\s*MILLE/.test(upperRaw)) unitVal = 50000;
-          else if (/20[,.\s]?000|VINGT\s*MILLE/.test(upperRaw)) unitVal = 20000;
-          else if (/10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/.test(upperRaw)) unitVal = 10000;
-          else if (/5[,.\s]?000|CINQ\s*MILLE/.test(upperRaw)) unitVal = 5000;
-          else if (/1[,.\s]?000|MILLE\s*LIVRES/.test(upperRaw)) unitVal = 1000;
+          const m100 = (upperRaw.match(/100[,.\s]?000|CENT\s*MILLE/g) || []).length;
+          const m50 = (upperRaw.match(/(?<!1)50[,.\s]?000|CINQUANTE\s*MILLE/g) || []).length;
+          const m20 = (upperRaw.match(/20[,.\s]?000|VINGT\s*MILLE/g) || []).length;
+          const m10 = (upperRaw.match(/(?<!1)10[,.\s]?000|DIX\s*MILLE|IX\s*MILLE/g) || []).length;
+          const m5 = (upperRaw.match(/(?<!5)5[,.\s]?000|CINQ\s*MILLE/g) || []).length;
+          const foundDenoms: number[] = [];
+          if (m100 > 0) foundDenoms.push(100000);
+          if (m50 > 0) foundDenoms.push(50000);
+          if (m20 > 0) foundDenoms.push(20000);
+          if (m10 > 0) foundDenoms.push(10000);
+          if (m5 > 0) foundDenoms.push(5000);
+          if (foundDenoms.length > 1) {
+            estTotal = foundDenoms.reduce((a, b) => a + b, 0);
+          } else if (foundDenoms.length === 1) {
+            estTotal = foundDenoms[0] * Math.max(1, combined.length);
+          } else if (/1[,.\s]?000|MILLE\s*LIVRES/.test(upperRaw)) {
+            estTotal = 1000 * Math.max(1, combined.length);
+          }
         } else if (detectedImgCurr === "USD") {
-          if (/\b100\b/.test(upperRaw)) unitVal = 100;
-          else if (/\b50\b/.test(upperRaw)) unitVal = 50;
-          else if (/\b20\b/.test(upperRaw)) unitVal = 20;
-          else if (/\b10\b/.test(upperRaw)) unitVal = 10;
-          else if (/\b5\b/.test(upperRaw)) unitVal = 5;
-          else if (/\b1\b/.test(upperRaw)) unitVal = 1;
+          const u100 = /\b100\b/.test(upperRaw) ? 100 : 0;
+          const u50 = /\b50\b/.test(upperRaw) ? 50 : 0;
+          const u20 = /\b20\b/.test(upperRaw) ? 20 : 0;
+          const u10 = /\b10\b/.test(upperRaw) ? 10 : 0;
+          const u5 = /\b5\b/.test(upperRaw) ? 5 : 0;
+          const u1 = /\b1\b/.test(upperRaw) ? 1 : 0;
+          const usdList = [u100, u50, u20, u10, u5, u1].filter((x) => x > 0);
+          estTotal = usdList.length > 1 ? usdList.reduce((a, b) => a + b, 0) : (usdList[0] || 0) * Math.max(1, combined.length);
         }
-        const notesCount = Math.max(1, combined.length);
-        const estTotal = unitVal > 0 ? unitVal * notesCount : 0;
         if (estTotal > 0) {
           const nextTotal = detectedPhotoAmount + estTotal;
           setDetectedPhotoAmount(nextTotal);
