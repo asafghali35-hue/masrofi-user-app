@@ -1,6 +1,7 @@
 import { getAccountStorageItem } from "@/lib/account-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import * as Print from "expo-print";
 import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { Alert,
@@ -73,7 +74,6 @@ function normalizeArabicPhrase(text: string): string {
     .toLowerCase();
 }
 
-function formatFullDateTime(raw?: string) { const s = String(raw || "").trim(); if (!s) return "-"; if (s.includes("T")) { const d = new Date(s); if (!isNaN(d.getTime())) return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0") + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") + ":" + String(d.getSeconds()).padStart(2,"0"); } return s; }
 function getReportAccountCurr(acc: any, tx?: any): string {
   const raw = String(tx?.currency || acc?.currency || "").trim().toUpperCase();
   if (raw && raw !== "USD") return raw;
@@ -153,13 +153,19 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
   const clearFilters = () => { setTypeFilter("all"); setAccountFilter("all"); setCategoryFilter("all"); setCurrencyFilter("all"); setSearch(""); setFromDate(""); setToDate(""); setWithLocation(false); setWithAttachment(false); };
   async function printReport() { await exportExcelCsv(true); }
   async function exportExcelCsv(asPdf = false) { try {
-    const trs = filteredTransactions.map((i, idx) => "<tr style=background:" + (idx%2===0?"#fff":"#f7fbf9") + "><td>" + (idx+1) + "</td><td>" + formatFullDateTime(i.timestamp || i.date) + "</td><td>" + (isIncomingTransferItem(i)?"حوالة واردة":isOutgoingTransferItem(i)?"حوالة صادرة":i.type==="income"?"مقبوضات":"مدفوعات") + "</td><td>" + accountName(i.accountId) + "</td><td>" + (i.title||"") + "</td><td>" + (i.category||"عام") + "</td><td>" + formatNativeAmount(i.amount, resolveTxCurrency(i)) + "</td><td>" + (i.details||"-") + "</td></tr>").join("");
-    const h = "<ht" + "ml dir=rtl><he" + "ad><me" + "ta charset=utf-8/></he" + "ad><bo" + "dy dir=rtl style=font-family:Tahoma,sans-serif><table border=1 cellspacing=0 cellpadding=7 width=100% style=border-collapse:collapse;font-size:12px><tr style=background:#0D7A5F;color:#fff><td colspan=8 align=center style=font-size:16px;padding:12px>كشف الحسابات التفصيلي - مصروفي (أبو محمد دهيني)</td></tr><tr style=background:#143D32;color:#fff><th>#</th><th>التاريخ والتوقيت</th><th>النوع</th><th>الصندوق</th><th>الجهة</th><th>التصنيف</th><th>المبلغ</th><th>التفاصيل</th></tr>" + trs + "</table></bo" + "dy></ht" + "ml>";
-    if (asPdf) { const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory; if (dir) { const u = dir + "masrofi-report-" + Date.now() + ".html"; await FileSystem.writeAsStringAsync(u, h, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "text/html" }); return; } } await Share.share({ message: filteredTransactions.map(i => formatFullDateTime(i.timestamp || i.date) + " | " + i.title + " | " + i.amount).join("\n") }); return; }
+    if (asPdf) {
+      const trs = filteredTransactions.map((i, idx) => "<tr><td>" + (idx+1) + "</td><td>" + (i.date||"") + "</td><td>" + accountName(i.accountId) + "</td><td>" + (i.title||"") + "</td><td>" + formatNativeAmount(i.amount, resolveTxCurrency(i)) + "</td><td>" + (i.details||"-") + "</td></tr>").join("");
+      const h = "<html dir=rtl><body style=font-family:sans-serif><h3 style=color:#0D7A5F>كشف الحسابات - مصروفي (أبو محمد دهيني)</h3><table border=1 cellspacing=0 cellpadding=6 width=100%><tr style=background:#143D32;color:#fff><th>#</th><th>التاريخ</th><th>الصندوق</th><th>البيان</th><th>المبلغ</th><th>التفاصيل</th></tr>" + trs + "</table></body></html>";
+      const pdf = await Print.printToFileAsync({ html: h });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h });
+      return;
+    }
+    const rows = [["#","التاريخ","الصندوق","البيان","المبلغ","العملة","التفاصيل"], ...filteredTransactions.map((i, idx) => [idx+1, i.date||"", accountName(i.accountId), i.title||"", Number(i.amount||0), resolveTxCurrency(i), String(i.details||"-").replace(/\n/g," ")])];
+    const csv = "\uFEFF" + rows.map(r => r.map(v => "\"" + String(v).replace(/"/g,"\"\"") + "\"").join(",")).join("\n");
     const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-    if (dir) { const u = dir + "masrofi-report-" + Date.now() + ".xls"; await FileSystem.writeAsStringAsync(u, "\uFEFF" + h, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "application/vnd.ms-excel" }); return; } }
-    await Share.share({ message: filteredTransactions.map(i => formatFullDateTime(i.timestamp || i.date) + " | " + i.title + " | " + i.amount).join("\n") });
-  } catch (err: any) { Alert.alert("خطأ", String(err?.message || "تعذر التصدير")); } }
+    if (dir) { const u = dir + "masrofi-" + Date.now() + ".csv"; await FileSystem.writeAsStringAsync(u, csv, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "text/csv" }); return; } }
+    await Share.share({ message: csv });
+  } catch (e: any) { Alert.alert("خطأ", String(e?.message || "تعذر التصدير")); } }
   return <ScreenContainer containerClassName="bg-[#F5F7F4]" safeAreaClassName="bg-[#F5F7F4]"><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Text style={styles.kicker}>حساباتي · powersol</Text>
     <Text style={styles.title}>الكشوفات والتقارير</Text>
