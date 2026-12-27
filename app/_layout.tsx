@@ -3,7 +3,7 @@ import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform, StyleSheet, Text, View } from "react-native";
@@ -28,6 +28,22 @@ const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
 export const unstable_settings = {
   anchor: "(tabs)",
 };
+
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: string | null }> {
+  constructor(props: any) { super(props); this.state = { err: null }; }
+  static getDerivedStateFromError(error: any) { return { err: String(error?.stack || error?.message || error || "Unknown Error") }; }
+  render() {
+    if (this.state.err) {
+      return (
+        <View style={{ flex: 1, backgroundColor: "#FFF5F5", padding: 20, justifyContent: "center" }}>
+          <Text style={{ fontSize: 18, fontWeight: "900", color: "#B71C1C", marginBottom: 10, textAlign: "right" }}>⚠️ خطأ برمجي تم التقاطه:</Text>
+          <Text selectable style={{ fontSize: 12, color: "#111", backgroundColor: "#FFEBEE", padding: 12, borderRadius: 8 }}>{this.state.err}</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function RootLayout() {
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
@@ -105,7 +121,7 @@ export default function RootLayout() {
 
   if (shouldOverrideSafeArea) {
     return (
-      <ThemeProvider>
+      <AppErrorBoundary><ThemeProvider>
         <SafeAreaProvider initialMetrics={providerInitialMetrics}>
           <SafeAreaFrameContext.Provider value={frame}>
             <SafeAreaInsetsContext.Provider value={insets}>
@@ -113,7 +129,7 @@ export default function RootLayout() {
             </SafeAreaInsetsContext.Provider>
           </SafeAreaFrameContext.Provider>
         </SafeAreaProvider>
-      </ThemeProvider>
+      </ThemeProvider></AppErrorBoundary>
     );
   }
 
