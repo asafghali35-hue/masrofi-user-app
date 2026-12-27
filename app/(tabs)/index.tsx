@@ -1960,7 +1960,7 @@ function editSelectedTransaction() {
                       <ReceiptLine
                         label="المرفقات"
                         value={selectedTransaction.attachments
-                          .map((item) => item.name)
+                          .map((item) => String(item.name || "").replace(/\s*\[VAULT\|[^\]]*\]/g, "").trim())
                           .join("، ")}
                       />
                     )}
