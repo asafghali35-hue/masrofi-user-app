@@ -1,11 +1,9 @@
 import { getAccountStorageItem } from "@/lib/account-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
-import * as Print from "expo-print";
 import { useCallback, useMemo, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Alert,
-  Share, Modal, Platform, Pressable, ScrollView, Image, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Modal, Platform, Pressable, ScrollView, Image, StyleSheet, Text, TextInput, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 import { ScreenContainer } from "@/components/screen-container";
@@ -137,25 +135,57 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
     const fromTxs = transactions.map((item) => resolveTxCurrency(item));
     return Array.from(new Set(["USD", "LBP", "EUR", ...fromAccs, ...fromTxs].filter(Boolean))).sort();
   }, [accounts, transactions]);
-  const activeReportCurrency = useMemo(() => currencyFilter !== "all" ? currencyFilter : accountFilter !== "all" ? getReportAccountCurr(accounts.find(a => String(a.id) === String(accountFilter)) || {}) : "USD", [currencyFilter, accountFilter, accounts]);
-  const filteredTransactions = useMemo(() => { const q = search.trim().toLocaleLowerCase(); return transactions.filter(item => { const acc = accounts.find(a => String(a.id) === String(item.accountId) || String(a.id) === String(item.toAccountId)); const itemCurr = String(item.currency || (acc ? getReportAccountCurr(acc) : resolveTxCurrency(item)) || "USD").toUpperCase(); const raw = [item.title, item.details, item.category, item.date, item.amount, itemCurr, accountName(item.accountId), accountName(item.toAccountId)].join(" ").toLocaleLowerCase(); const s = raw + " " + raw.replace(/\s+/g, ""); return (typeFilter === "all" || item.type === typeFilter) && (accountFilter === "all" || String(item.accountId) === String(accountFilter) || String(item.toAccountId) === String(accountFilter)) && (categoryFilter === "all" || canonicalCategoryLabel(item.category) === categoryFilter || getParentCategory(item.category) === categoryFilter) && (currencyFilter === "all" || itemCurr === String(currencyFilter).toUpperCase()) && (!q || s.includes(q)) && (!fromDate || item.date >= fromDate) && (!toDate || item.date <= toDate) && (!withLocation || Boolean(item.location)) && (!withAttachment || Boolean(item.attachments?.length)); }); }, [transactions, accounts, typeFilter, accountFilter, categoryFilter, currencyFilter, currency, search, fromDate, toDate, withLocation, withAttachment]);
-  const getTxDisplayVal = useCallback((item: any) => { const acc = accounts.find(a => String(a.id) === String(item.accountId)); const itemCurr = String(item.currency || (acc ? getReportAccountCurr(acc) : resolveTxCurrency(item)) || "USD").toUpperCase(); return ((currencyFilter !== "all" || accountFilter !== "all") && itemCurr === activeReportCurrency) ? Number(item.amount || 0) : toUsdAmount(Number(item.amount || 0), itemCurr, exchangeRates); }, [accounts, exchangeRates, currencyFilter, accountFilter, activeReportCurrency]);
-  const formatReportSummaryVal = useCallback((v: number) => (currencyFilter !== "all" || accountFilter !== "all") ? formatNativeAmount(v, activeReportCurrency) : "$" + Number(v || 0).toFixed(2), [currencyFilter, accountFilter, activeReportCurrency]);
-  const incomes = useMemo(() => filteredTransactions.filter(i => i.type === "income").reduce((s, i) => s + getTxDisplayVal(i), 0), [filteredTransactions, getTxDisplayVal]);
-  const expenses = useMemo(() => filteredTransactions.filter(i => i.type === "expense").reduce((s, i) => s + getTxDisplayVal(i), 0), [filteredTransactions, getTxDisplayVal]);
-  const isIncomingTransferItem = (i: Transaction) => { const x = String(i.category || ""), t = String(i.title || ""), d = String(i.details || ""), id = String(i.id || ""); return x === "حوالة واردة" || x === "حوالات مستلمة" || t.startsWith("حوالة من ") || d.includes("حوالة واردة") || id.startsWith("in-"); };
-  const isOutgoingTransferItem = (i: Transaction) => { const x = String(i.category || ""), t = String(i.title || ""); return i.type === "transfer" || x === "حوالة صادرة" || x === "حوالات مرسلة" || t.startsWith("حوالة إلى "); };
-  const incomingTransfersTotal = useMemo(() => filteredTransactions.filter(isIncomingTransferItem).reduce((s, i) => s + getTxDisplayVal(i), 0), [filteredTransactions, getTxDisplayVal]);
-  const outgoingTransfersTotal = useMemo(() => filteredTransactions.filter(isOutgoingTransferItem).reduce((s, i) => s + getTxDisplayVal(i), 0), [filteredTransactions, getTxDisplayVal]);
-  const allTransfersList = useMemo(() => filteredTransactions.filter(i => { const a = isIncomingTransferItem(i), b = isOutgoingTransferItem(i); return (a || b) && (transferDirFilter === "all" || (transferDirFilter === "incoming" ? a : b)); }), [filteredTransactions, transferDirFilter]);
-  const transfers = useMemo(() => filteredTransactions.filter(i => i.type === "transfer").reduce((s, i) => s + getTxDisplayVal(i), 0), [filteredTransactions, getTxDisplayVal]);
-  const categories = useMemo(() => { const g = new Map<string, number>(); filteredTransactions.forEach(i => { const p = getParentCategory(i.category); g.set(p, (g.get(p) ?? 0) + getTxDisplayVal(i)); }); return Array.from(g.entries()).sort((a, b) => b[1] - a[1]); }, [filteredTransactions, getTxDisplayVal]);
-  const totalBalance = useMemo(() => accountFilter !== "all" ? Number(accounts.find(a => String(a.id) === String(accountFilter))?.balance || 0) : currencyFilter !== "all" ? accounts.filter(a => getReportAccountCurr(a) === currencyFilter).reduce((s, a) => s + Number(a.balance || 0), 0) : accounts.reduce((s, a) => s + toUsdAmount(Number(a.balance || 0), getReportAccountCurr(a), exchangeRates), 0), [accounts, currencyFilter, accountFilter, exchangeRates]);
+  const filteredTransactions = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return transactions.filter((item) => {
+      const accountText = `${accountName(item.accountId)} ${accountName(item.toAccountId)}`;
+      const rawSearchable = `${item.title} ${item.details ?? ""} ${item.category ?? ""} ${item.location ?? ""} ${item.date ?? ""} ${item.amount ?? ""} ${item.currency ?? ""} ${accountText}`.toLocaleLowerCase();
+      const searchable = rawSearchable + " " + rawSearchable.replace(/\s+/g, "");
+      return (typeFilter === "all" || item.type === typeFilter)
+        && (accountFilter === "all" || item.accountId === accountFilter || item.toAccountId === accountFilter)
+        && (categoryFilter === "all" || canonicalCategoryLabel(item.category) === categoryFilter || getParentCategory(item.category) === categoryFilter)
+        && (currencyFilter === "all" || resolveTxCurrency(item) === currencyFilter)
+        && (!query || searchable.includes(query))
+        && (!fromDate || item.date >= fromDate)
+        && (!toDate || item.date <= toDate)
+        && (!withLocation || Boolean(item.location))
+        && (!withAttachment || Boolean(item.attachments?.length));
+    });
+  }, [transactions, accounts, typeFilter, accountFilter, categoryFilter, currencyFilter, currency, search, fromDate, toDate, withLocation, withAttachment]);
+  const getTxUsd = useCallback((item: any) => {
+    const acc = accounts.find((a) => String(a.id) === String(item.accountId));
+    return toUsdAmount(Number(item.amount || 0), getReportAccountCurr(acc, item), exchangeRates);
+  }, [accounts, exchangeRates]);
+
+  const incomes = useMemo(() => filteredTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + getTxUsd(item), 0), [filteredTransactions, getTxUsd]);
+  const expenses = useMemo(() => filteredTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + getTxUsd(item), 0), [filteredTransactions, getTxUsd]);
+  const isIncomingTransferItem=(i:Transaction)=>{const c=String(i.category||""),t=String(i.title||""),d=String(i.details||""),id=String(i.id||"");return c==="حوالات واردة"||c==="حوالات مستلمة"||t.startsWith("حوالة من ")||d.includes("حوالة واردة")||id.startsWith("in-");};
+const isOutgoingTransferItem=(i:Transaction)=>{const c=String(i.category||""),t=String(i.title||"");return i.type==="transfer"||c==="تحويل لمستخدم"||c==="حوالات صادرة"||t.startsWith("حوالة إلى ");};
+const incomingTransfersTotal=useMemo(()=>filteredTransactions.filter(isIncomingTransferItem).reduce((sum,i)=>sum+getTxUsd(i),0),[filteredTransactions,getTxUsd]);
+const outgoingTransfersTotal=useMemo(()=>filteredTransactions.filter(isOutgoingTransferItem).reduce((sum,i)=>sum+getTxUsd(i),0),[filteredTransactions,getTxUsd]);
+const allTransfersList=useMemo(()=>filteredTransactions.filter(i=>{const inc=isIncomingTransferItem(i),out=isOutgoingTransferItem(i);if(!inc&&!out)return false;if(transferDirFilter==="incoming")return inc;if(transferDirFilter==="outgoing")return out;return true;}),[filteredTransactions,transferDirFilter]);
+const transfers = useMemo(() => filteredTransactions.filter((item) => item.type === "transfer").reduce((sum, item) => sum + getTxUsd(item), 0), [filteredTransactions, getTxUsd]);
+  const categories = useMemo(() => {
+    const grouped = new Map<string, number>();
+    filteredTransactions.forEach((item) => {
+      const parent = getParentCategory(item.category);
+      grouped.set(parent, (grouped.get(parent) ?? 0) + getTxUsd(item));
+    });
+    return Array.from(grouped.entries()).sort((a, b) => b[1] - a[1]);
+  }, [filteredTransactions, getTxUsd]);
+  const totalBalance = useMemo(() => {
+    if (currencyFilter !== "all") {
+      return accounts
+        .filter((account) => getReportAccountCurr(account) === currencyFilter)
+        .reduce((sum, account) => sum + Number(account.balance || 0), 0);
+    }
+    return accounts.reduce((sum, account) => sum + toUsdAmount(Number(account.balance || 0), getReportAccountCurr(account), exchangeRates), 0);
+  }, [accounts, currencyFilter, exchangeRates]);
   const clearFilters = () => { setTypeFilter("all"); setAccountFilter("all"); setCategoryFilter("all"); setCurrencyFilter("all"); setSearch(""); setFromDate(""); setToDate(""); setWithLocation(false); setWithAttachment(false); };
   async function printReport() { await exportExcelCsv(true); }
   async function exportExcelCsv(asPdf = false) { try {
     const trs = filteredTransactions.map((i, idx) => { const cCode = resolveTxCurrency(i); const tLbl = isIncomingTransferItem(i) ? "حوالة واردة" : isOutgoingTransferItem(i) ? "حوالة صادرة" : i.type === "income" ? "مقبوضات" : "مدفوعات"; const imgs = Array.isArray(i.attachments) ? i.attachments.filter((a: any) => a?.type === "image") : []; return "<tr style=background:" + (idx%2===0?"#fff":"#f7fbf9") + "><td>" + (idx+1) + "</td><td>" + formatFullDateTime(i.timestamp || i.date) + "</td><td><b>" + tLbl + "</b></td><td>" + accountName(i.accountId) + "</td><td>" + (i.title||"") + "</td><td>" + (i.category||"عام") + "</td><td><b>" + formatNativeAmount(i.amount, cCode) + "</b></td><td>" + (i.details||"-") + "</td><td>" + (imgs.length ? "📷 " + imgs.length : "-") + "</td></tr>"; }).join("");
-    const h = "<html dir=rtl><head><meta charset=utf-8/></head><body dir=rtl style=font-family:Tahoma,sans-serif><table border=1 cellspacing=0 cellpadding=7 width=100% style=border-collapse:collapse;font-size:12px><tr style=background:#0D7A5F;color:#fff><td colspan=9 align=center style=font-size:16px;padding:12px><b>كشف الحسابات والحركات المالية التفصيلي - تطبيق مصروفي (تصميم وتطوير: أبو محمد دهيني)</b></td></tr><tr style=background:#E8F5F0;color:#0D7A5F><td colspan=9 align=center><b>عدد الحركات: " + filteredTransactions.length + " | المقبوضات: " + formatReportSummaryVal(incomes) + " | المدفوعات: " + formatReportSummaryVal(expenses) + " | الصافي: " + formatReportSummaryVal(incomes - expenses) + "</b></td></tr><tr style=background:#143D32;color:#fff><th>#</th><th>التاريخ والتوقيت</th><th>النوع</th><th>الصندوق</th><th>الجهة/البيان</th><th>التصنيف</th><th>المبلغ</th><th>التفاصيل والتسلسلي</th><th>المرفقات</th></tr>" + trs + "</table></body></html>";
+    const h = "<html dir=rtl><head><meta charset=utf-8/></head><body dir=rtl style=font-family:Tahoma,sans-serif><table border=1 cellspacing=0 cellpadding=7 width=100% style=border-collapse:collapse;font-size:12px><tr style=background:#0D7A5F;color:#fff><td colspan=9 align=center style=font-size:16px;padding:12px><b>كشف الحسابات والحركات المالية التفصيلي - تطبيق مصروفي (تصميم وتطوير: أبو محمد دهيني)</b></td></tr><tr style=background:#143D32;color:#fff><th>#</th><th>التاريخ والتوقيت</th><th>النوع</th><th>الصندوق</th><th>الجهة/البيان</th><th>التصنيف</th><th>المبلغ</th><th>التفاصيل والتسلسلي</th><th>المرفقات</th></tr>" + trs + "</table></body></html>";
     if (asPdf) { const pdf = await Print.printToFileAsync({ html: h }); if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h }); return; }
     const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
     if (dir) { const u = dir + "masrofi-report-" + Date.now() + ".xls"; await FileSystem.writeAsStringAsync(u, "\uFEFF" + h, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "application/vnd.ms-excel" }); return; } }
