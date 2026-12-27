@@ -77,6 +77,7 @@ function normalizeArabicPhrase(text: string): string {
 function formatFullDateTime(raw?: string) { const s = String(raw || "").trim(); if (!s) return "-"; if (s.includes("T")) { const d = new Date(s); if (!isNaN(d.getTime())) return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0") + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") + ":" + String(d.getSeconds()).padStart(2,"0"); } return s; }
 function getReportAccountCurr(acc: any, tx?: any): string {
   const raw = String(tx?.currency || acc?.currency || "").trim().toUpperCase();
+  if (raw && raw !== "USD") return raw;
   const label = `${acc?.name || ""} ${String(acc?.id || "")} ${String(tx?.accountId || "")}`.toLowerCase();
   if (label.includes("lbp") || label.includes("لبنان") || label.includes("ليرة") || label.includes("ل.ل")) return "LBP";
   if (label.includes("eur") || label.includes("يورو")) return "EUR";
