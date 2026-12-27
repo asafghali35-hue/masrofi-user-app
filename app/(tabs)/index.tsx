@@ -9,6 +9,7 @@ import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Location from "expo-location";
@@ -1646,7 +1647,6 @@ function editSelectedTransaction() {
               color="#4D6FAE"
               onPress={() => openTransaction("transfer")}
             />
-            <QuickAction icon="send" label="تحويل لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
           <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
         </View>
 
