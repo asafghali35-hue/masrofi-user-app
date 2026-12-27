@@ -121,7 +121,7 @@ export default function RootLayout() {
 
   if (shouldOverrideSafeArea) {
     return (
-      <AppErrorBoundary><ThemeProvider>
+      <ThemeProvider>
         <SafeAreaProvider initialMetrics={providerInitialMetrics}>
           <SafeAreaFrameContext.Provider value={frame}>
             <SafeAreaInsetsContext.Provider value={insets}>
@@ -129,7 +129,7 @@ export default function RootLayout() {
             </SafeAreaInsetsContext.Provider>
           </SafeAreaFrameContext.Provider>
         </SafeAreaProvider>
-      </ThemeProvider></AppErrorBoundary>
+      </ThemeProvider>
     );
   }
 
@@ -237,6 +237,8 @@ function AuthAwareStack() {
 
 function WelcomeScreen() {
   return (
+    <AppErrorBoundary>
+
     <View style={welcomeStyles.screen}>
       <View style={welcomeStyles.mark}><MaterialIcons name="account-balance-wallet" size={40} color="#287B5B" /></View>
       <Text style={welcomeStyles.title}>حساباتي</Text>
