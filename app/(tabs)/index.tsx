@@ -329,12 +329,7 @@ function ActiveUserCornerBadge() {
       .catch(() => {});
     return () => { alive = false; };
   }, []);
-  if (!uname) return null;
-  return (
-    <View style={{ position: "absolute", bottom: 10, left: 14, backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" }}>
-      <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>@{uname}</Text>
-    </View>
-  );
+  if (!uname) return null; return (<View style={{ backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" }}><Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>@{uname}</Text></View>);
 }
 
 function DescriptionPresetsDropdown({ value, options, onSelect }: { value: string; options: string[]; onSelect: (val: string) => void }) {
@@ -410,7 +405,7 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 }
 
 export default function HomeScreen() {
-  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("");
+  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("✅ صلاحية البرنامج: مفعّلة ومفتوحة");
   const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
   const [vaultLedgerOpen, setVaultLedgerOpen] = useState<boolean>(false);
   const [ledgerEntityFilter, setLedgerEntityFilter] = useState<string>("");
@@ -2197,10 +2192,7 @@ function editSelectedTransaction() {
                         }}
                         style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E8ECEA" }}
                       >
-                        <View style={{ alignItems: "flex-end", flex: 1 }}>
-                          <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text>
-                          <Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>
-                        </View>
+                        <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{Array.isArray(tx.attachments) && tx.attachments.length > 0 ? <Pressable onPress={(e) => { e.stopPropagation?.(); setInspectTxAttachments(tx); }} style={{ alignSelf: "flex-end", marginTop: 4, backgroundColor: "#E8F5F0", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: "#0D7A5F" }}><Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F" }}>📎 عرض المرفقات ({tx.attachments.length})</Text></Pressable> : null}</View>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
                           {isInc ? "+" : "-"}{displayMoney(tx.amount)}
                         </Text>
@@ -2738,7 +2730,7 @@ function TransactionModal({
         const dups = combined.filter((sn) => curSn.includes(sn) || (!isReturnNote && pastSn.includes(sn)));
         const uniq = combined.filter((sn) => !curSn.includes(sn) && (isReturnNote || !pastSn.includes(sn)));
         if (dups.length > 0 && uniq.length === 0) { Alert.alert("⛔ ممنوع تكرار الرقم التسلسلي", "الرقم التسلسلي (" + dups.join(", ") + ") مضاف مسبقاً!"); return; }
-        combined.length = 0; combined.push(...uniq);
+        const bestOne = uniq.find(s => /^[A-Z\u0621-\u064A]/.test(s)) || uniq[0]; combined.length = 0; if (bestOne) combined.push(bestOne);
         let estTotal = 0, singleDenom = 0;
         if (curr === "LBP") {
           const dArr: number[] = [];
