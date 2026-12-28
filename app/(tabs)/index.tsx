@@ -2724,15 +2724,41 @@ function TransactionModal({
         const arMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
         const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "").replace(/[٠-٩]/g, (d) => arMap[d] || d);
         if (!rawtext.trim()) { Alert.alert("تنبيه", "لم يتمكن الماسح من قراءة نص واضح من الصورة، قرّب الكاميرا على الرقم التسلسلي وأعد المحاولة."); return; }
-    const usdM = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
-        const lbpM = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
-        const up = rawText.toUpperCase();
-        const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(up) || lbpM.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
-        const eurM = (rawtext.match(/\b[A-Z]{1,2}\s*\d{9,11}\b/g) || []).map((s) => s.replace(/\s+/g, ""));
+    const fixDigits = (s: string) => s.replace(/[OQ]/gi, "0").replace(/[Il|]/g, "1").replace(/S/gi, "5").replace(/B/gi, "8");
+    const normLines = rawtext.split(/\r?\n/).map((ln) => ln.trim()).filter(Boolean);
+    const usdM: string[] = [];
+    const eurM: string[] = [];
+    const lbpM: string[] = [];
+    for (const ln of normLines) {
+      const uMatches = ln.match(/\b[A-Z]{1,2}\s*[0-9OQIlSB]{7,9}\s*[A-Z]?\b/gi) || [];
+      for (const x of uMatches) {
+        const clean = x.replace(/\s+/g, "").toUpperCase();
+        const pref = clean.match(/^[A-Z]{1,2}/)?.[0] || "";
+        const suf = clean.slice(pref.length).match(/[A-Z]$/)?.[0] || "";
+        const mid = fixDigits(clean.slice(pref.length, clean.length - suf.length));
+        if (/^\d{7,9}$/.test(mid)) usdM.push(pref + mid + suf);
+      }
+      const eMatches = ln.match(/\b[A-Z]{1,2}\s*[0-9OQIlSB]{9,11}\b/gi) || [];
+      for (const x of eMatches) {
+        const clean = x.replace(/\s+/g, "").toUpperCase();
+        const pref = clean.match(/^[A-Z]{1,2}/)?.[0] || "";
+        const mid = fixDigits(clean.slice(pref.length));
+        if (/^\d{9,11}$/.test(mid)) eurM.push(pref + mid);
+      }
+      const lMatches = ln.match(/\b[A-Z\u0621-\u064A]{0,2}\s*[0-9OQIlSB]{7,10}\b/gi) || [];
+      for (const x of lMatches) {
+        const clean = x.replace(/\s+/g, "");
+        const pref = clean.match(/^[A-Z\u0621-\u064A]{0,2}/i)?.[0] || "";
+        const mid = fixDigits(clean.slice(pref.length));
+        if (/^\d{7,10}$/.test(mid)) lbpM.push(pref + mid);
+      }
+    }
+    const up = rawtext.toUpperCase();
+    const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|ليرة|لبنان|مصرف/.test(up) || lbpM.some((x) => /^[A-Z\u0621-\u064A]\d{9}$/.test(x.trim()));
     const isEur = /EURO|BCE|ECB|EZB|EKT|EKP/.test(up) || eurM.length > 0;
-    const isUsd = (!isEur && (/DOLLAR|FEDERAL RESERVE|UNITED STATES|AMERICA/.test(up) || usdM.length > 0));
-        if (isLbp && isUsd) { Alert.alert("⛔ تنبيه خلط عملات", "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً! يرجى تصوير كل عملة لوحدها."); return; }
-        const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
+    const isUsd = !isEur && (/DOLLAR|FEDERAL RESERVE|UNITED STATES|AMERICA/.test(up) || usdM.length > 0);
+    if (isLbp && isUsd) { Alert.alert("تنبيه خلط العملات", "يرجى تصوير كل عملة في لقطة منفصلة."); return; }
+    const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
         const curr = isLbp ? "LBP" : isEur ? "EUR" : isUsd ? "USD" : "";
         if (curr && !isReturnNote) setDetectedPhotoCurrency(curr);
         const curSn = serialNumbersText.split("\n").map((x) => x.replace(/^↩️ مرتجع:\s*/, "").trim()).filter(Boolean);
