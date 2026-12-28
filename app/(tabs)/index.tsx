@@ -2730,27 +2730,32 @@ function TransactionModal({
     const eurM: string[] = [];
     const lbpM: string[] = [];
     for (const ln of normLines) {
-      const uMatches = ln.match(/\b[A-Z]{1,2}\s*[0-9OQIlSB]{7,9}\s*[A-Z]?\b/gi) || [];
-      for (const x of uMatches) {
-        const clean = x.replace(/\s+/g, "").toUpperCase();
+      // 1. الدولار الأمريكي (حرف أو حرفان + 7-9 أرقام + حرف اختياري)
+      const uMatches = ln.match(/(?:^|[^A-Z0-9])([A-Z]{1,2}[\s\-]*[0-9OQIlSB]{7,9}[\s\-]*[A-Z]?)(?=$|[^A-Z0-9])/gi) || [];
+      for (const rawM of uMatches) {
+        const clean = rawM.replace(/[^A-Z0-9]/gi, "").toUpperCase();
         const pref = clean.match(/^[A-Z]{1,2}/)?.[0] || "";
         const suf = clean.slice(pref.length).match(/[A-Z]$/)?.[0] || "";
         const mid = fixDigits(clean.slice(pref.length, clean.length - suf.length));
-        if (/^\d{7,9}$/.test(mid)) usdM.push(pref + mid + suf);
+        if (/^\d{7,9}$/.test(mid) && pref) usdM.push(pref + mid + suf);
       }
-      const eMatches = ln.match(/\b[A-Z]{1,2}\s*[0-9OQIlSB]{9,11}\b/gi) || [];
-      for (const x of eMatches) {
-        const clean = x.replace(/\s+/g, "").toUpperCase();
+      // 2. اليورو (حرف أو حرفان + 9-11 رقماً)
+      const eMatches = ln.match(/(?:^|[^A-Z0-9])([A-Z]{1,2}[\s\-]*[0-9OQIlSB]{9,11})(?=$|[^A-Z0-9])/gi) || [];
+      for (const rawM of eMatches) {
+        const clean = rawM.replace(/[^A-Z0-9]/gi, "").toUpperCase();
         const pref = clean.match(/^[A-Z]{1,2}/)?.[0] || "";
         const mid = fixDigits(clean.slice(pref.length));
-        if (/^\d{9,11}$/.test(mid)) eurM.push(pref + mid);
+        if (/^\d{9,11}$/.test(mid) && pref) eurM.push(pref + mid);
       }
-      const lMatches = ln.match(/\b[A-Z\u0621-\u064A]{0,2}\s*[0-9OQIlSB]{7,10}\b/gi) || [];
-      for (const x of lMatches) {
-        const clean = x.replace(/\s+/g, "");
-        const pref = clean.match(/^[A-Z\u0621-\u064A]{0,2}/i)?.[0] || "";
-        const mid = fixDigits(clean.slice(pref.length));
-        if (/^\d{7,10}$/.test(mid)) lbpM.push(pref + mid);
+      // 3. الليرة اللبنانية وبقية العملات (حرف عربي أو لاتيني قبل أو بعد 7-10 أرقام)
+      const lMatches = ln.match(/(?:^|[^A-Z0-9\u0621-\u064A])([A-Z\u0621-\u064A]{0,2}[\s\-]*[0-9OQIlSB]{7,10}[\s\-]*[A-Z\u0621-\u064A]?)(?=$|[^A-Z0-9\u0621-\u064A])/gi) || [];
+      for (const rawM of lMatches) {
+        const clean = rawM.replace(/[\s\-]+/g, "");
+        const pref = clean.match(/^[A-Z\u0621-\u064A]{1,2}/i)?.[0]?.toUpperCase() || "";
+        const suf = !pref ? (clean.match(/[A-Z\u0621-\u064A]$/i)?.[0]?.toUpperCase() || "") : "";
+        const numPart = clean.slice(pref.length, clean.length - suf.length);
+        const mid = fixDigits(numPart);
+        if (/^\d{7,10}$/.test(mid)) lbpM.push(pref + mid + suf);
       }
     }
     const up = rawText.toUpperCase();
