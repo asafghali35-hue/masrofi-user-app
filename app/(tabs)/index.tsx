@@ -1814,7 +1814,7 @@ function editSelectedTransaction() {
                             {row.details ? <Text style={{ fontSize: 11, color: "#263238", textAlign: "right", backgroundColor: "#F1F6F4", padding: 6, borderRadius: 8, marginBottom: 6 }}>{row.details}</Text> : null}
                             {imgs.length > 0 && (
                               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
-                                {imgs.map((img: any, i2: number) => (<Pressable key={"limg-" + i2} onPress={() => { setVaultLedgerOpen(false); setSelectedTransaction(row); setPreviewPhotoUri(img.uri); }}><Image source={{ uri: img.uri }} style={{ width: 78, height: 60, borderRadius: 8, borderWidth: 1, borderColor: "#0D7A5F" }} resizeMode="cover" /></Pressable>))}
+                                {imgs.map((img: any, i2: number) => (<Pressable key={"limg-" + i2} onPress={() => { setVaultLedgerOpen(false); setSelectedTransaction(row); setPreviewPhotoUri(img.uri); }}><Image source={{ uri: img.uri }} style={{ width: 78, height: 60, borderRadius: 8, borderWidth: 1, borderColor: "#0D7A5F" }} resizeMode="contain" /></Pressable>))}
                               </ScrollView>
                             )}
                           </View>
@@ -1983,7 +1983,7 @@ function editSelectedTransaction() {
                                 <Image
                                   source={{ uri: att.uri }}
                                   style={{ width: 115, height: 90, borderRadius: 10, borderWidth: 1.5, borderColor: "#0D7A5F" }}
-                                  resizeMode="cover"
+                                  resizeMode="contain"
                                 />
                               </Pressable>
                             ))}
@@ -2198,7 +2198,7 @@ function editSelectedTransaction() {
                       >
                         <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{(Array.isArray(tx.attachments) && tx.attachments.length > 0) || /[A-Z\u0621-\u064A]{0,2}\d{7,11}/.test(String(tx.details || "")) ? <Pressable onPress={(e) => { e.stopPropagation(); setSummaryListType(null); setInspectTxAttachments(tx); }} style={{ alignSelf: "flex-end", backgroundColor: "#E8F5F0", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginTop: 4 }}><Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F" }}>📎 عرض المرفقات والتسلسلي</Text></Pressable> : null}</View>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
-                          {isInc ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), (tx as any).currency || detectAccountCurrency((accounts || []).find((a) => String(a.id) === String(tx.accountId))))}
+                          {isInc ? "+" : "-"}{(() => { const acc = (accounts || []).find((a) => String(a.id) === String(tx.accountId)); const vaultCur = String(tx.details || "").match(/\[VAULT\|[^|]+\|(LBP|USD|EUR)\]/i)?.[1]?.toUpperCase(); const c = (tx as any).currency || vaultCur || (acc ? detectAccountCurrency(acc) : (Number(tx.amount || 0) >= 5000 ? "LBP" : "USD")); return formatNativeMoney(Number(tx.amount || 0), c as any); })()}
                         </Text>
                       </Pressable>
                     ))
@@ -2291,7 +2291,7 @@ function editSelectedTransaction() {
                               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
                                 {notesInBox.map((note, idx) => (
                                   <Pressable key={"vnote-" + idx} onPress={() => { setSelectedAccountDetail(null); setPreviewPhotoUri(note.uri); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
-                                    <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" />
+                                    <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="contain" />
                                     <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
                                     <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>🔢 {note.serial}</Text>
                                   </Pressable>
@@ -2701,7 +2701,7 @@ function TransactionModal({
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.45, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.45, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       let savedUri = asset.uri;
@@ -3185,7 +3185,7 @@ function TransactionModal({
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
                     {currencyPhotos.map((uri, idx) => (
                       <View key={"cphoto-" + idx} style={{ position: "relative" }}>
-                        <Image source={{ uri }} style={{ width: 96, height: 76, borderRadius: 10, borderWidth: 1, borderColor: "#CFE4DC" }} resizeMode="cover" />
+                        <Image source={{ uri }} style={{ width: 96, height: 76, borderRadius: 10, borderWidth: 1, borderColor: "#CFE4DC" }} resizeMode="contain" />
                         <Pressable
                           onPress={() => {
                             setCurrencyPhotos((prev) => prev.filter((_, i) => i !== idx));
