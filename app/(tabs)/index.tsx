@@ -1957,7 +1957,18 @@ function editSelectedTransaction() {
                   />
                   {selectedTransaction.attachments &&
                     selectedTransaction.attachments.length > 0 && (
-                      <Pressable onPress={() => setInspectTxAttachments(selectedTransaction)} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}><Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text></Pressable>
+                <>
+                  <Pressable onPress={() => setInspectTxAttachments(selectedTransaction)} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
+                    <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text>
+                  </Pressable>
+                  <ReceiptLine
+                    label="المرفقات"
+                    value={selectedTransaction.attachments
+                      .map((item) => String(item.name || "").replace(/\s*\[VAULT\|[^\]]*\]/g, "").trim())
+                      .join("، ")}
+                  />
+                </>
+              )} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}><Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text></Pressable>
                 <ReceiptLine
                   label="المرفقات"
                         value={selectedTransaction.attachments
