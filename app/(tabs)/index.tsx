@@ -1957,8 +1957,9 @@ function editSelectedTransaction() {
                   />
                   {selectedTransaction.attachments &&
                     selectedTransaction.attachments.length > 0 && (
-                      <ReceiptLine
-                        label="المرفقات"
+                      <Pressable onPress={() => setInspectTxAttachments(selectedTransaction)} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}><Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text></Pressable>
+                <ReceiptLine
+                  label="المرفقات"
                         value={selectedTransaction.attachments
                           .map((item) => String(item.name || "").replace(/\s*\[VAULT\|[^\]]*\]/g, "").trim())
                           .join("، ")}
@@ -2191,9 +2192,9 @@ function editSelectedTransaction() {
                         }}
                         style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E8ECEA" }}
                       >
-                        <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{(Array.isArray(tx.attachments) && tx.attachments.some((a: any) => a?.type === "image" && a?.uri)) || /[A-Z\u0621-\u064A]{0,2}\d{7,10}/.test(String(tx.details || "")) ? <Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F", marginTop: 2 }}>📎 مرفق صورة/تسلسلي</Text> : null}</View>
+                        <View style={{ alignItems: "flex-end", flex: 1 }}><Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || (isInc ? "قبض" : "دفع")}</Text><Text style={{ fontSize: 12, color: "#6A7770" }}>{tx.date || ""}</Text>{(Array.isArray(tx.attachments) && tx.attachments.length > 0) || /[A-Z\u0621-\u064A]{0,2}\d{7,11}/.test(String(tx.details || "")) ? <Pressable onPress={(e) => { e.stopPropagation(); setSummaryListType(null); setInspectTxAttachments(tx); }} style={{ alignSelf: "flex-end", backgroundColor: "#E8F5F0", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginTop: 4 }}><Text style={{ fontSize: 11, fontWeight: "800", color: "#0D7A5F" }}>📎 عرض المرفقات والتسلسلي</Text></Pressable> : null}</View>
                         <Text style={{ fontSize: 14, fontWeight: "800", color: isInc ? "#1F7A54" : "#C62828" }}>
-                          {isInc ? "+" : "-"}{displayMoney(tx.amount)}
+                          {isInc ? "+" : "-"}{formatNativeMoney(Number(tx.amount || 0), (tx as any).currency || detectAccountCurrency((accounts || []).find((a) => String(a.id) === String(tx.accountId))))}
                         </Text>
                       </Pressable>
                     ))
@@ -2718,11 +2719,13 @@ function TransactionModal({
         if (!ocrJson?.ParsedResults?.[0]?.ParsedText) ocrJson = await runOcr("1", 20000);
         const arMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
         const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "").replace(/[٠-٩]/g, (d) => arMap[d] || d);
-        const usdM = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
+        if (!rawtext.trim()) { Alert.alert("تنبيه", "لم يتمكن الماسح من قراءة نص واضح من الصورة، قرّب الكاميرا على الرقم التسلسلي وأعد المحاولة."); return; }
+    const usdM = rawText.match(/\b[A-Z]{1,2}\s?\d{8}\s?[A-Z*]?\b/g) || [];
         const lbpM = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
         const up = rawText.toUpperCase();
         const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(up) || lbpM.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
-        const isEur = /EURO|BCE|ECB|EZB|EKT|EKP/.test(up) || eurM.length > 0;
+        const eurM = (rawtext.match(/\b[A-Z]{1,2}\s*\d{9,11}\b/g) || []).map((s) => s.replace(/\s+/g, ""));
+    const isEur = /EURO|BCE|ECB|EZB|EKT|EKP/.test(up) || eurM.length > 0;
     const isUsd = (!isEur && (/DOLLAR|FEDERAL RESERVE|UNITED STATES|AMERICA/.test(up) || usdM.length > 0));
         if (isLbp && isUsd) { Alert.alert("⛔ تنبيه خلط عملات", "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً! يرجى تصوير كل عملة لوحدها."); return; }
         const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
