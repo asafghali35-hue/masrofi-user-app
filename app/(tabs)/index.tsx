@@ -2818,8 +2818,8 @@ function TransactionModal({
           });
           Alert.alert(warn ? "⛔ اختلاف العملة" : isReturnNote ? "تم رصد المرتجع وطرحه" : "تم استخراج الأرقام", `تم رصد ${combined.length} رقم تسلسلي${estTotal > 0 ? ` (القيمة: ${estTotal.toLocaleString()})` : ""}.${warn}`);
         } else Alert.alert("ملاحظة", "تم حفظ الصورة" + (estTotal > 0 ? ` بقيمة ${estTotal.toLocaleString()}` : "") + "." + warn);
-      } catch {
-        if (!photoAccepted) { if (isReturnNote) setReturnPhotos((prev) => [...prev, savedUri]); else setCurrencyPhotos((prev) => [...prev, savedUri]); setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: isReturnNote ? "صورة عملة مرتجعة" : "صورة عملة ورقية" }]); }
+      } catch (ocrErr: any) {
+      if (!photoAccepted) { if (isReturnNote) setReturnPhotos((prev) => [...prev, savedUri]); else setCurrencyPhotos((prev) => [...prev, savedUri]); setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: isReturnNote ? "صورة عملة مرتجعة" : "صورة عملة ورقية" }]); }
         Alert.alert("تنبيه الماسح", "تم إرفاق الصورة، لكن تعذّر استخراج التسلسلي: " + String(ocrErr?.message || "يرجى تقريب الكاميرا على الرقم التسلسلي"));
       } finally { setScanningSerials(false); }
     } catch (e: any) { Alert.alert("خطأ", e?.message || "تعذر فتح الكاميرا"); }
