@@ -1968,14 +1968,7 @@ function editSelectedTransaction() {
                       .join("، ")}
                   />
                 </>
-              )} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}><Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text></Pressable>
-                <ReceiptLine
-                  label="المرفقات"
-                        value={selectedTransaction.attachments
-                          .map((item) => String(item.name || "").replace(/\s*\[VAULT\|[^\]]*\]/g, "").trim())
-                          .join("، ")}
-                      />
-                    )}
+              )}
                   {Array.isArray(selectedTransaction.attachments) &&
                     selectedTransaction.attachments.filter((att) => att && att.type === "image" && att.uri).length > 0 && (
                       <View style={{ marginVertical: 10, padding: 10, backgroundColor: "#F6FAF8", borderRadius: 12, borderWidth: 1, borderColor: "#DCEAE3" }}>
