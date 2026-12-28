@@ -406,9 +406,8 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 }
 
 export default function HomeScreen() {
-  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("⏳ صلاحية البرنامج: جاري التحقق...");
+  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("صلاحية البرنامج: نشط");
   const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
-  const [vaultLedgerOpen, setVaultLedgerOpen] = useState<boolean>(false);
   const [ledgerEntityFilter, setLedgerEntityFilter] = useState<string>("");
   useEffect(() => {
     let m = true;
@@ -416,23 +415,36 @@ export default function HomeScreen() {
       try {
         const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
         const ws = await getSyncWorkspace().catch(() => null);
-        const u = String(lastU || ws?.username || "").trim().toLowerCase();
+        const u = String(lastU || ws?.username || "").trim().replace(/^@+/, "").toLowerCase();
         if (!u || u === "default") return;
-        const r = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u)).then((x) => x.json()).catch(() => null);
-        let exp = r?.expiresAt || (await AsyncStorage.getItem("masrofi_sub_exp_" + u).catch(() => null));
-        if (r?.lifetime) { if (m) { setSubRemainingLabel("صلاحية مفتوحة"); setSubIsUrgent(false); } return; }
+        const cachedExp = await AsyncStorage.getItem("masrofi_sub_exp_" + u).catch(() => null);
+        if (cachedExp && m) {
+          const d0 = new Date(cachedExp).getTime() - Date.now();
+          if (d0 > 0) setSubRemainingLabel("صلاحية البرنامج: متبقي " + Math.ceil(d0 / 86400000) + " يوم");
+        }
+        const hostM = "https://masrofi-admin-new.onrender.com";
+        const rawResp = await fetch(hostM + "/api/user-status/" + encodeURIComponent(u)).then((x) => x.json()).catch(() => null);
+        const r = rawResp?.user || rawResp?.data || rawResp || null;
+        const exp = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.expiry_date || r?.subscriptionEnd || r?.subscription_end || r?.endDate || r?.expires || r?.validUntil || cachedExp || null;
+        if (r?.lifetime || r?.isLifetime || r?.unlimited) {
+          if (m) { setSubRemainingLabel("صلاحية البرنامج: مدى الحياة (مفتوحة)"); setSubIsUrgent(false); }
+          return;
+        }
         if (exp) {
           await AsyncStorage.setItem("masrofi_sub_exp_" + u, String(exp)).catch(() => {});
           const diff = new Date(exp).getTime() - Date.now();
           if (diff > 0) {
             const daysCeil = Math.ceil(diff / 86400000);
             const urgent = daysCeil <= 5;
-            const lbl = urgent ? `⚠️ متبقي ${daysCeil} يوم — تواصل مع الإدارة` : `متبقي ${daysCeil} يوم`;
-            if (m) {
-              setSubIsUrgent(urgent); setSubRemainingLabel(lbl);
-              Alert.alert(urgent ? "⚠️ تنبيه هام: قرب انتهاء صلاحية البرنامج" : "⏳ مدة صلاحية استخدام البرنامج", urgent ? `انتبه! متبقي في صلاحية استخدامك للبرنامج (${daysCeil}) أيام فقط. يرجى التواصل مع الإدارة لتجديد الاشتراك.` : `مرحباً بك (@${u})! متبقي في صلاحية استخدامك للبرنامج: ${daysCeil} يوم.`);
-            }
-          } else if (m) { setSubIsUrgent(true); setSubRemainingLabel("⛔ منتهية الصلاحية — تواصل مع الإدارة"); }
+            const lbl = urgent ? `⚠️ صلاحية البرنامج: متبقي ${daysCeil} يوم — تواصل مع الإدارة` : `صلاحية البرنامج: متبقي ${daysCeil} يوم`;
+            if (m) { setSubIsUrgent(urgent); setSubRemainingLabel(lbl); }
+          } else if (m) {
+            setSubIsUrgent(true);
+            setSubRemainingLabel("⛔ صلاحية البرنامج: منتهية — تواصل مع الإدارة");
+          }
+        } else if (m) {
+          setSubIsUrgent(false);
+          setSubRemainingLabel("صلاحية البرنامج: نشط");
         }
       } catch {}
     })();
