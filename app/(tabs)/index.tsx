@@ -1768,15 +1768,11 @@ function editSelectedTransaction() {
     if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h });
     return;
   }
-  const esc = (v: any) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const bodyRows = filteredRows.map((t, i) => {
-        const bg = i % 2 === 0 ? "#FFFFFF" : "#F3F8F6";
-        return `<tr style="background:${bg}"><td style="border:1px solid #CBD5E1;padding:8px;text-align:center">${i + 1}</td><td style="border:1px solid #CBD5E1;padding:8px;text-align:center;mso-number-format:\@">${esc(t.date || "")}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(t.title || "")}</td><td style="border:1px solid #CBD5E1;padding:8px;font-weight:bold;color:#0D7A5F">${Number(t.amount || 0).toLocaleString()}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(String(t.details || "-").replace(/\n/g, " | "))}</td></tr>`;
-      }).join("");
-      const xlsHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="rtl"><head><meta charset="utf-8" /></head><body style="font-family:Tahoma,Arial,sans-serif"><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th colspan="5" style="background:#0D7A5F;color:#FFFFFF;font-size:15px;padding:12px">مصروفي (أبو محمد دهيني) - سجل الأوراق النقدية والجهات</th></tr><tr style="background:#143D32;color:#FFFFFF;font-weight:bold"><th style="width:45px">#</th><th style="width:130px">التاريخ</th><th style="width:180px">الجهة / البيان</th><th style="width:120px">المبلغ</th><th style="width:280px">الأرقام التسلسلية والتفاصيل</th></tr>${bodyRows}</table></body></html>`;
+  const rows = [["#", "التاريخ والوقت", "الجهة / البيان", "المبلغ", "الأرقام التسلسلية والتفاصيل"], ...filteredRows.map((t, i) => [i + 1, " " + String(t.date || ""), String(t.title || ""), Number(t.amount || 0), String(t.details || "-").replace(/\r?\n/g, " | ")])];
+      const csv = "\uFEFF" + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, `""`)}"`).join(",")).join("\r\n");
       const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-      if (dir) { const u = dir + "masrofi-ledger-" + Date.now() + ".xls"; await FileSystem.writeAsStringAsync(u, "\uFEFF" + xlsHtml, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "application/vnd.ms-excel" }); return; } }
-      await Share.share({ message: xlsHtml });
+      if (dir) { const u = dir + "masrofi-ledger-" + Date.now() + ".csv"; await FileSystem.writeAsStringAsync(u, csv, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "text/csv", UTI: "public.comma-separated-values-text" }); return; } }
+      await Share.share({ message: csv });
 } catch (e: any) { Alert.alert("خطأ", String(e?.message || "تعذر التصدير")); } };
           return (
             <Modal visible transparent animationType="slide" onRequestClose={() => setVaultLedgerOpen(false)}>
@@ -2706,11 +2702,15 @@ function TransactionModal({
       let savedUri = asset.uri;
       try { if (FileSystem.documentDirectory) { const dest = FileSystem.documentDirectory + (isReturnNote ? "return_" : "banknote_") + Date.now() + ".jpg"; await FileSystem.copyAsync({ from: asset.uri, to: dest }); savedUri = dest; } } catch {}
       let photoAccepted = false;
-      if (!asset.base64) return;
+      let imgBase64 = asset.base64;
+    if (!imgBase64 && savedUri) {
+      try { imgBase64 = await FileSystem.readAsStringAsync(savedUri, { encoding: "base64" }); } catch {}
+    }
+    if (!imgBase64) { Alert.alert("تنبيه", "تعذّر قراءة الصورة بعد القص، حاول مجدداً."); return; }
       setScanningSerials(true);
       try {
         const runOcr = async (eng: string, ms: number) => {
-          const fd = new FormData(); fd.append("base64Image", "data:image/jpeg;base64," + asset.base64); fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
+          const fd = new FormData(); fd.append("base64Image", "data:image/jpeg;base64," + imgBase64); fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
           const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
           try { const r = await fetch("https://" + "api." + "ocr.space/parse/image", { method: "POST", headers: { apikey: "helloworld" }, body: fd, signal: ctrl.signal }); return await r.json(); } finally { clearTimeout(t); }
         };
@@ -2745,7 +2745,11 @@ function TransactionModal({
           if (/(?<!5)5[,.\s]?000|CINQ\s*MILLE/.test(up)) dArr.push(5000);
           singleDenom = dArr[0] || 0;
           estTotal = dArr.length > 1 ? dArr.reduce((a, b) => a + b, 0) : dArr.length === 1 ? dArr[0] * Math.max(1, combined.length) : (/1[,.\s]?000|MILLE\s*LIVRES/.test(up) ? 1000 * Math.max(1, combined.length) : 0);
-        } else if (curr === "USD") {
+        } else if (curr === "EUR") {
+        const eArr = [/\b500\b/.test(up) ? 500 : 0, /\b200\b/.test(up) ? 200 : 0, /\b100\b/.test(up) ? 100 : 0, /\b50\b/.test(up) ? 50 : 0, /\b20\b/.test(up) ? 20 : 0, /\b10\b/.test(up) ? 10 : 0, /\b5\b/.test(up) ? 5 : 0].filter((x) => x > 0);
+        singleDenom = eArr[0] || 0;
+        estTotal = eArr.length > 1 ? eArr.reduce((a, b) => a + b, 0) : (eArr[0] || 0) * Math.max(1, combined.length);
+      } else if (curr === "USD") {
           const uArr = [/\b100\b/.test(up) ? 100 : 0, /\b50\b/.test(up) ? 50 : 0, /\b20\b/.test(up) ? 20 : 0, /\b10\b/.test(up) ? 10 : 0, /\b5\b/.test(up) ? 5 : 0, /\b1\b/.test(up) ? 1 : 0].filter((x) => x > 0);
           singleDenom = uArr[0] || 0;
           estTotal = uArr.length > 1 ? uArr.reduce((a, b) => a + b, 0) : (uArr[0] || 0) * Math.max(1, combined.length);

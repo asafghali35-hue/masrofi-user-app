@@ -177,7 +177,7 @@ export default function SettingsScreen() {
         }
         const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
         const isLife = Boolean(r?.lifetime || r?.isLifetime || r?.is_lifetime);
-        const expRaw = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.validUntil || cachedExp || null;
+        const expRaw = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.expiry_date || r?.subscriptionEnd || r?.subscription_end || r?.endDate || r?.end_date || r?.expires || r?.validUntil || r?.valid_until || (ws as any)?.expiresAt || (ws as any)?.expires_at || cachedExp || null;
         if (expRaw && u) {
           await AsyncStorage.setItem("masrofi_sub_exp_" + u.toLowerCase(), String(expRaw)).catch(() => {});
         }
