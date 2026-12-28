@@ -2760,7 +2760,7 @@ function TransactionModal({
     if (isLbp && isUsd) { Alert.alert("تنبيه خلط العملات", "يرجى تصوير كل عملة في لقطة منفصلة."); return; }
     const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
         const curr = isLbp ? "LBP" : isEur ? "EUR" : isUsd ? "USD" : "";
-        if (curr && !isReturnNote) setDetectedPhotoCurrency(curr);
+        if (curr && !isReturnNote && typeof setDetectedPhotoCurrency === "function") setDetectedPhotoCurrency(curr);
         const curSn = serialNumbersText.split("\n").map((x) => x.replace(/^↩️ مرتجع:\s*/, "").trim()).filter(Boolean);
         const pastList = typeof existingTransactions !== "undefined" && Array.isArray(existingTransactions) ? existingTransactions : [];
         const pastSn = pastList.flatMap((t: any) => String(t?.details || "").match(/[A-Z\u0621-\u064A]{1,2}\s?\d{7,10}/g) || []).map((x: string) => x.replace(/\s+/g, " ").trim());
@@ -2820,7 +2820,7 @@ function TransactionModal({
         } else Alert.alert("ملاحظة", "تم حفظ الصورة" + (estTotal > 0 ? ` بقيمة ${estTotal.toLocaleString()}` : "") + "." + warn);
       } catch {
         if (!photoAccepted) { if (isReturnNote) setReturnPhotos((prev) => [...prev, savedUri]); else setCurrencyPhotos((prev) => [...prev, savedUri]); setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: isReturnNote ? "صورة عملة مرتجعة" : "صورة عملة ورقية" }]); }
-        Alert.alert("تنبيه", "تم إرفاق الصورة بنجاح.");
+        Alert.alert("تنبيه الماسح", "تم إرفاق الصورة، لكن تعذّر استخراج التسلسلي: " + String(ocrErr?.message || "يرجى تقريب الكاميرا على الرقم التسلسلي"));
       } finally { setScanningSerials(false); }
     } catch (e: any) { Alert.alert("خطأ", e?.message || "تعذر فتح الكاميرا"); }
   }
