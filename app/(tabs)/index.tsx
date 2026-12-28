@@ -2701,7 +2701,7 @@ function TransactionModal({
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.45, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.32, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       let savedUri = asset.uri;
@@ -2715,7 +2715,7 @@ function TransactionModal({
       setScanningSerials(true);
       try {
         const runOcr = async (eng: string, ms: number) => {
-          const fd = new FormData(); fd.append("base64Image", "data:image/jpeg;base64," + imgBase64); fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
+          const fd = new FormData(); fd.append("base64Image", "data:" + (asset.mimeType || "image/jpeg") + ";base64," + imgBase64); fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
           const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
           try { const r = await fetch("https://" + "api." + "ocr.space/parse/image", { method: "POST", headers: { apikey: "helloworld" }, body: fd, signal: ctrl.signal }); return await r.json(); } finally { clearTimeout(t); }
         };
@@ -2723,7 +2723,7 @@ function TransactionModal({
         if (!ocrJson?.ParsedResults?.[0]?.ParsedText) ocrJson = await runOcr("1", 20000);
         const arMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
         const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "").replace(/[٠-٩]/g, (d) => arMap[d] || d);
-        if (!rawtext.trim()) { Alert.alert("تنبيه", "لم يتمكن الماسح من قراءة نص واضح من الصورة، قرّب الكاميرا على الرقم التسلسلي وأعد المحاولة."); return; }
+        if (!rawtext.trim()) { const errDetail = Array.isArray(ocrJson?.ErrorMessage) ? ocrJson.ErrorMessage.join(" ") : String(ocrJson?.ErrorMessage || ocrJson?.ErrorDetails || ""); Alert.alert("تنبيه الماسح", errDetail ? ("سبب فشل القراءة: " + errDetail) : "لم يتمكن الماسح من قراءة نص واضح، تأكد من وضوح الرقم التسلسلي والإنترنت."); return; }
     const fixDigits = (s: string) => s.replace(/[OQ]/gi, "0").replace(/[Il|]/g, "1").replace(/S/gi, "5").replace(/B/gi, "8");
     const normLines = rawtext.split(/\r?\n/).map((ln) => ln.trim()).filter(Boolean);
     const usdM: string[] = [];
