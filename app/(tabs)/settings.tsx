@@ -170,12 +170,9 @@ export default function SettingsScreen() {
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
         let r: any = null;
         if (u) {
-          const ctrl = new AbortController();
-          const tm = setTimeout(() => ctrl.abort(), 8000);
-          const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase()), { signal: ctrl.signal })
+          const resp = await fetch("https://onrender.com" + encodeURIComponent(u.toLowerCase()))
             .then((x) => x.json())
-            .catch(() => null)
-            .finally(() => clearTimeout(tm));
+            .catch(() => null);
           r = resp?.user || resp?.data || resp || null;
         }
         const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
@@ -201,7 +198,9 @@ export default function SettingsScreen() {
           email: String(r?.email || ws?.email || email || "غير مسجل").trim(),
           expiresText: expTxt,
         });
-      } catch {}
+      } catch {
+        setAccountInfo((prev) => ({ ...prev, expiresText: prev.expiresText === "جاري التحقق..." ? "غير محدد" : prev.expiresText }));
+      }
     })();
   }, [name, email, syncWorkspace]);
   async function handleChangePassword() {
