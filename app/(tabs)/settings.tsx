@@ -170,7 +170,7 @@ export default function SettingsScreen() {
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
         let r: any = null;
         if (u) {
-          const resp = await fetch(`https://masrofi-admin-new.onrender.com/api/user-status/${encodeURIComponent(clean)
+          const resp = await fetch("https://onrender.com" + encodeURIComponent(u.toLowerCase()))
             .then((x) => x.json())
             .catch(() => null);
           r = resp?.user || resp?.data || resp || null;
