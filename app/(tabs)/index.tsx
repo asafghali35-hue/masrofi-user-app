@@ -2723,9 +2723,9 @@ function TransactionModal({
         if (!ocrJson?.ParsedResults?.[0]?.ParsedText) ocrJson = await runOcr("1", 20000);
         const arMap: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
         const rawText = String(ocrJson?.ParsedResults?.[0]?.ParsedText || "").replace(/[٠-٩]/g, (d) => arMap[d] || d);
-        if (!rawtext.trim()) { const errDetail = Array.isArray(ocrJson?.ErrorMessage) ? ocrJson.ErrorMessage.join(" ") : String(ocrJson?.ErrorMessage || ocrJson?.ErrorDetails || ""); Alert.alert("تنبيه الماسح", errDetail ? ("سبب فشل القراءة: " + errDetail) : "لم يتمكن الماسح من قراءة نص واضح، تأكد من وضوح الرقم التسلسلي والإنترنت."); return; }
+        if (!rawText.trim()) { const errDetail = Array.isArray(ocrJson?.ErrorMessage) ? ocrJson.ErrorMessage.join(" ") : String(ocrJson?.ErrorMessage || ocrJson?.ErrorDetails || ""); Alert.alert("تنبيه الماسح", errDetail ? ("سبب فشل القراءة: " + errDetail) : "لم يتمكن الماسح من قراءة نص واضح، تأكد من وضوح الرقم التسلسلي والإنترنت."); return; }
     const fixDigits = (s: string) => s.replace(/[OQ]/gi, "0").replace(/[Il|]/g, "1").replace(/S/gi, "5").replace(/B/gi, "8");
-    const normLines = rawtext.split(/\r?\n/).map((ln) => ln.trim()).filter(Boolean);
+    const normLines = rawText.split(/\r?\n/).map((ln) => ln.trim()).filter(Boolean);
     const usdM: string[] = [];
     const eurM: string[] = [];
     const lbpM: string[] = [];
@@ -2753,7 +2753,7 @@ function TransactionModal({
         if (/^\d{7,10}$/.test(mid)) lbpM.push(pref + mid);
       }
     }
-    const up = rawtext.toUpperCase();
+    const up = rawText.toUpperCase();
     const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|ليرة|لبنان|مصرف/.test(up) || lbpM.some((x) => /^[A-Z\u0621-\u064A]\d{9}$/.test(x.trim()));
     const isEur = /EURO|BCE|ECB|EZB|EKT|EKP/.test(up) || eurM.length > 0;
     const isUsd = !isEur && (/DOLLAR|FEDERAL RESERVE|UNITED STATES|AMERICA/.test(up) || usdM.length > 0);
