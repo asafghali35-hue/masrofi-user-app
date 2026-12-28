@@ -2775,19 +2775,19 @@ function TransactionModal({
     const isEur = /EURO|BCE|ECB|EZB|EKT|EKP/.test(up) || eurM.length > 0;
     const isUsd = !isEur && (/DOLLAR|FEDERAL RESERVE|UNITED STATES|AMERICA/.test(up) || usdM.length > 0);
     if (isLbp && isUsd) { Alert.alert("تنبيه خلط العملات", "يرجى تصوير كل عملة في لقطة منفصلة."); return; }
-    const curr = isLbp ? "LBP" : isEur ? "EUR" : isUsd ? "USD" : "";
-    const pool = curr === "USD" ? usdM : curr === "EUR" ? eurM : curr === "LBP" ? lbpM : new Array().concat(usdM, eurM, lbpM);
-    const seenCoreDigits = new Set<string>();
-    const combined: string[] = [];
-    for (const rawItem of pool) {
-      const x = String(rawItem || "").replace(/\s+/g, "").trim();
-      if (!x || /^\d{1,3}(,\d{3})*$/.test(x) || /^(100000|50000|20000|10000|5000|1000)$/.test(x)) continue;
-      const coreDigits = x.replace(/\D/g, "");
-      if (coreDigits.length < 7) continue;
-      if (seenCoreDigits.has(coreDigits)) continue;
-      seenCoreDigits.add(coreDigits);
-      combined.push(x);
-    }
+    const rawPool = [...usdM, ...eurM, ...lbpM]
+                .map((x) => String(x || "").replace(/\s+/g, "").trim().replace(/^8(\d{9})$/, "B$1"))
+                .filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x))
+                .filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z]?$").test(o))));
+              const seenCoreDigits = new Set<string>();
+              const combined: string[] = [];
+              for (const snItem of rawPool) {
+                const coreDigits = snItem.replace(/\D/g, "");
+                if (coreDigits.length >= 7 && seenCoreDigits.has(coreDigits)) continue;
+                if (coreDigits.length >= 7) seenCoreDigits.add(coreDigits);
+                combined.push(snItem);
+              }
+              const curr = isLbp ? "LBP" : isEur ? "EUR" : isUsd ? "USD" : "";
         if (curr && !isReturnNote && typeof setDetectedPhotoCurrency === "function") setDetectedPhotoCurrency(curr);
         const curSn = serialNumbersText.split("\n").map((x) => x.replace(/^↩️ مرتجع:\s*/, "").trim()).filter(Boolean);
         const pastList = typeof existingTransactions !== "undefined" && Array.isArray(existingTransactions) ? existingTransactions : [];
@@ -2811,29 +2811,27 @@ function TransactionModal({
         singleDenom = eArr[0] || 0;
         estTotal = eArr.length > 1 ? eArr.reduce((a, b) => a + b, 0) : (eArr[0] || 0) * Math.max(1, combined.length);
       } else if (curr === "USD") {
-        const denoms = new Array(100, 50, 20, 10, 5, 2, 1);
-        const denomTokens = (up.match(/(?:^|[^0-9])(100|50|20|10|5|2|1)(?=$|[^0-9])/g) || [])
-          .map((t) => Number(t.replace(/\D/g, "")))
-          .filter((n) => denoms.includes(n));
-        const counts: Record<number, number> = {};
-        for (const d of denomTokens) counts[d] = (counts[d] || 0) + 1;
-        const expanded: number[] = [];
-        for (const d of denoms) {
-          if (counts[d]) {
-            const noteCount = Math.max(1, Math.round(counts[d] / 3));
-            for (let k = 0; k < noteCount; k++) expanded.push(d);
-          }
-        }
-        singleDenom = expanded[0] || 0;
-        if (expanded.length === combined.length && combined.length > 0) {
-          estTotal = expanded.reduce((a, b) => a + b, 0);
-        } else if (expanded.length === 1 && combined.length > 1) {
-          estTotal = expanded[0] * combined.length;
-        } else {
-          estTotal = expanded.reduce((a, b) => a + b, 0);
-        }
-      }
-      const tag = `[VAULT|${isReturnNote ? "RET" : "MAIN"}|${curr || "LBP"}|${singleDenom || estTotal}|${combined.join(",")}]`;
+                const allowed = new Array(100, 50, 20, 10, 5, 2, 1);
+                const tokens = up.split(/[^0-9]+/).map(Number).filter((n) => allowed.includes(n));
+                const counts: Record<number, number> = {};
+                for (const n of tokens) counts[n] = (counts[n] || 0) + 1;
+                const expanded: number[] = [];
+                for (const d of allowed) {
+                  if (counts[d]) {
+                    const qty = combined.length <= 1 ? 1 : Math.max(1, Math.round(counts[d] / 3));
+                    for (let k = 0; k < qty; k++) expanded.push(d);
+                  }
+                }
+                singleDenom = expanded[0] || 0;
+                if (expanded.length === combined.length && combined.length > 0) {
+                  estTotal = expanded.reduce((a, b) => a + b, 0);
+                } else if (expanded.length === 1 && combined.length > 1) {
+                  estTotal = expanded[0] * combined.length;
+                } else {
+                  estTotal = expanded.reduce((a, b) => a + b, 0);
+                }
+              }
+              const tag = `[VAULT|${isReturnNote ? "RET" : "MAIN"}|${curr || "LBP"}|${singleDenom || estTotal}|${combined.join(",")}]`;
         if (isReturnNote) {
           setReturnPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة مرتجعة " + tag }]);
