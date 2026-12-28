@@ -1768,11 +1768,15 @@ function editSelectedTransaction() {
     if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h });
     return;
   }
-  const rows = [["#","التاريخ","الجهة","المبلغ","التفاصيل"], ...filteredRows.map((t, i) => [i+1, t.date||"", t.title||"", Number(t.amount||0), String(t.details||"-").replace(/\n/g," ")])];
-  const csv = "\uFEFF" + rows.map(r => r.map(v => "\"" + String(v).replace(/"/g,"\"\"") + "\"").join(",")).join("\n");
-  const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-  if (dir) { const u = dir + "masrofi-ledger-" + Date.now() + ".csv"; await FileSystem.writeAsStringAsync(u, csv, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "text/csv" }); return; } }
-  await Share.share({ message: csv });
+  const esc = (v: any) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const bodyRows = filteredRows.map((t, i) => {
+        const bg = i % 2 === 0 ? "#FFFFFF" : "#F3F8F6";
+        return `<tr style="background:${bg}"><td style="border:1px solid #CBD5E1;padding:8px;text-align:center">${i + 1}</td><td style="border:1px solid #CBD5E1;padding:8px;text-align:center;mso-number-format:\@">${esc(t.date || "")}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(t.title || "")}</td><td style="border:1px solid #CBD5E1;padding:8px;font-weight:bold;color:#0D7A5F">${Number(t.amount || 0).toLocaleString()}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(String(t.details || "-").replace(/\n/g, " | "))}</td></tr>`;
+      }).join("");
+      const xlsHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="rtl"><head><meta charset="utf-8" /></head><body style="font-family:Tahoma,Arial,sans-serif"><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th colspan="5" style="background:#0D7A5F;color:#FFFFFF;font-size:15px;padding:12px">مصروفي (أبو محمد دهيني) - سجل الأوراق النقدية والجهات</th></tr><tr style="background:#143D32;color:#FFFFFF;font-weight:bold"><th style="width:45px">#</th><th style="width:130px">التاريخ</th><th style="width:180px">الجهة / البيان</th><th style="width:120px">المبلغ</th><th style="width:280px">الأرقام التسلسلية والتفاصيل</th></tr>${bodyRows}</table></body></html>`;
+      const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+      if (dir) { const u = dir + "masrofi-ledger-" + Date.now() + ".xls"; await FileSystem.writeAsStringAsync(u, "\uFEFF" + xlsHtml, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "application/vnd.ms-excel" }); return; } }
+      await Share.share({ message: xlsHtml });
 } catch (e: any) { Alert.alert("خطأ", String(e?.message || "تعذر التصدير")); } };
           return (
             <Modal visible transparent animationType="slide" onRequestClose={() => setVaultLedgerOpen(false)}>
@@ -2718,10 +2722,11 @@ function TransactionModal({
         const lbpM = rawText.match(/\b[A-Z\u0621-\u064A]?\s?\d{7,10}\b/g) || [];
         const up = rawText.toUpperCase();
         const isLbp = /LIVRES|LIVR|LLE|LIBAN|LIBA|MILLE|BANQUE|مصرف لبنان|ليرة|100[,.\s]?000|50[,.\s]?000|20[,.\s]?000|10[,.\s]?000|5[,.\s]?000/.test(up) || lbpM.some((m) => /^[A-Z\u0621-\u064A]\s?\d{9}$/.test(m.trim()));
-        const isUsd = /DOLLARS|FEDERAL RESERVE|UNITED STATES/.test(up) || usdM.length > 0;
+        const isEur = /EURO|BCE|ECB|EZB|EKT|EKP/.test(up) || eurM.length > 0;
+    const isUsd = (!isEur && (/DOLLAR|FEDERAL RESERVE|UNITED STATES|AMERICA/.test(up) || usdM.length > 0));
         if (isLbp && isUsd) { Alert.alert("⛔ تنبيه خلط عملات", "الصورة تحتوي على ليرة لبنانية (LBP) ودولار أمريكي (USD) معاً! يرجى تصوير كل عملة لوحدها."); return; }
         const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
-        const curr = isLbp ? "LBP" : isUsd ? "USD" : "";
+        const curr = isLbp ? "LBP" : isEur ? "EUR" : isUsd ? "USD" : "";
         if (curr && !isReturnNote) setDetectedPhotoCurrency(curr);
         const curSn = serialNumbersText.split("\n").map((x) => x.replace(/^↩️ مرتجع:\s*/, "").trim()).filter(Boolean);
         const pastList = typeof existingTransactions !== "undefined" && Array.isArray(existingTransactions) ? existingTransactions : [];
@@ -2729,7 +2734,7 @@ function TransactionModal({
         const dups = combined.filter((sn) => curSn.includes(sn) || (!isReturnNote && pastSn.includes(sn)));
         const uniq = combined.filter((sn) => !curSn.includes(sn) && (isReturnNote || !pastSn.includes(sn)));
         if (dups.length > 0 && uniq.length === 0) { Alert.alert("⛔ ممنوع تكرار الرقم التسلسلي", "الرقم التسلسلي (" + dups.join(", ") + ") مضاف مسبقاً!"); return; }
-        const bestOne = uniq.find(s => /^[A-Z\u0621-\u064A]/.test(s)) || uniq[0]; combined.length = 0; if (bestOne) combined.push(bestOne);
+        combined.length = 0; combined.push(...uniq);
         let estTotal = 0, singleDenom = 0;
         if (curr === "LBP") {
           const dArr: number[] = [];

@@ -160,16 +160,20 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h });
       return;
     }
-    const rows = [["#","التاريخ","الصندوق","البيان","المبلغ","العملة","التفاصيل"], ...filteredTransactions.map((i, idx) => [idx+1, i.date||"", accountName(i.accountId), i.title||"", Number(i.amount||0), resolveTxCurrency(i), String(i.details||"-").replace(/\n/g," ")])];
-    const csv = "\uFEFF" + rows.map(r => r.map(v => "\"" + String(v).replace(/"/g,"\"\"") + "\"").join(",")).join("\n");
-    const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-    if (dir) { const u = dir + "masrofi-" + Date.now() + ".csv"; await FileSystem.writeAsStringAsync(u, csv, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "text/csv" }); return; } }
-    await Share.share({ message: csv });
+    const esc = (v: any) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const bodyRows = filteredTransactions.map((i, idx) => {
+        const bg = idx % 2 === 0 ? "#FFFFFF" : "#F3F8F6";
+        return `<tr style="background:${bg}"><td style="border:1px solid #CBD5E1;padding:8px;text-align:center">${idx + 1}</td><td style="border:1px solid #CBD5E1;padding:8px;text-align:center;mso-number-format:\@">${esc(i.date || "")}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(accountName(i.accountId))}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(i.title || "")}</td><td style="border:1px solid #CBD5E1;padding:8px;font-weight:bold;color:#0D7A5F">${Number(i.amount || 0).toLocaleString()}</td><td style="border:1px solid #CBD5E1;padding:8px;text-align:center;font-weight:bold">${esc(resolveTxCurrency(i))}</td><td style="border:1px solid #CBD5E1;padding:8px">${esc(String(i.details || "-").replace(/\n/g, " | "))}</td></tr>`;
+      }).join("");
+      const xlsHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="rtl"><head><meta charset="utf-8" /></head><body style="font-family:Tahoma,Arial,sans-serif"><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th colspan="7" style="background:#0D7A5F;color:#FFFFFF;font-size:15px;padding:12px">مصروفي (أبو محمد دهيني) - كشف الحسابات والتقارير</th></tr><tr style="background:#143D32;color:#FFFFFF;font-weight:bold"><th style="width:45px">#</th><th style="width:130px">التاريخ</th><th style="width:140px">الصندوق</th><th style="width:180px">البيان</th><th style="width:120px">المبلغ</th><th style="width:75px">العملة</th><th style="width:260px">التفاصيل والأرقام التسلسلية</th></tr>${bodyRows}</table></body></html>`;
+      const dir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+      if (dir) { const u = dir + "masrofi-report-" + Date.now() + ".xls"; await FileSystem.writeAsStringAsync(u, "\uFEFF" + xlsHtml, { encoding: FileSystem.EncodingType.UTF8 }); if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(u, { mimeType: "application/vnd.ms-excel" }); return; } }
+      await Share.share({ message: xlsHtml });
   } catch (e: any) { Alert.alert("خطأ", String(e?.message || "تعذر التصدير")); } }
   return <ScreenContainer containerClassName="bg-[#F5F7F4]" safeAreaClassName="bg-[#F5F7F4]"><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
     <Text style={styles.kicker}>حساباتي · powersol</Text>
     <Text style={styles.title}>الكشوفات والتقارير</Text>
-    <View style={styles.subtitleRow}><Text style={styles.subtitle}>{monthName} · ملخص مالي واضح</Text><View style={styles.exportActions}><Pressable onPress={printReport} style={styles.printButton}><MaterialIcons name="picture-as-pdf" size={16} color="#287B5B" /><Text style={styles.printText}>PDF</Text></Pressable><Pressable onPress={exportExcelCsv} style={styles.excelButton}><MaterialIcons name="table-view" size={16} color="#4D6FAE" /><Text style={styles.excelText}>Excel</Text></Pressable></View></View>
+    <View style={styles.subtitleRow}><Text style={styles.subtitle}>{monthName} · ملخص مالي واضح</Text><View style={styles.exportActions}><Pressable onPress={printReport} style={styles.printButton}><MaterialIcons name="picture-as-pdf" size={16} color="#287B5B" /><Text style={styles.printText}>PDF</Text></Pressable><Pressable onPress={() => exportExcelCsv(false)} style={styles.excelButton}><MaterialIcons name="table-view" size={16} color="#4D6FAE" /><Text style={styles.excelText}>Excel</Text></Pressable></View></View>
     <View style={styles.filterCard}>
       <View style={styles.filterHeader}><Text style={styles.filterTitle}>فلترة الكشف</Text><Pressable onPress={clearFilters}><Text style={styles.clearText}>مسح الكل</Text></Pressable></View>
       <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} textAlign="right" placeholder="بحث شامل: رقم تسلسلي، دافع، قابض، محوّل إليه، تاريخ، مبلغ..." placeholderTextColor="#9AA59E" />
