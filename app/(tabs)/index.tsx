@@ -488,6 +488,8 @@ export default function HomeScreen() {
     return () => { m = false; clearTimeout(retryT); };
   }, []);
 
+  
+
   useEffect(() => {
     const timer = setInterval(async () => {
       try {
