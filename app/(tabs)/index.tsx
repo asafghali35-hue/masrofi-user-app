@@ -1137,21 +1137,29 @@ export default function HomeScreen() {
     const retVal = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, ""));
     let retTx: Transaction | undefined;
     if (!editingId && retVal > 0 && (next.type === "expense" || next.type === "income")) {
-      const rCur = String(changeReturnCurrency || "LBP").toUpperCase();
-      const srcAccObj = (accounts || []).find((a) => String(a.id) === String(accountId)) || (accounts || [])[0];
-      const rAcc = (accounts || []).find((a) => detectAccountCurrency(a).toUpperCase() === rCur) || srcAccObj;
-      retTx = {
-        ...next,
-        id: "tx_ret_" + Date.now(),
-        type: next.type === "expense" ? "income" : "expense",
-        amount: retVal,
-        currency: rCur,
-        accountId: String(rAcc.id),
-        title: (next.type === "expense" ? "باقي مرتجع — " : "باقي مرتجع للزبون — ") + next.title,
-      };
-      knownTransactionIds.current.add(retTx.id);
-      setTransactions((current) => [retTx!, ...current]);
-    }
+        const rCur = String(changeReturnCurrency || "LBP").toUpperCase();
+        const srcAccObj = (accounts || []).find((a) => String(a.id) === String(accountId)) || (accounts || [])[0];
+        const rAcc = (accounts || []).find((a) => detectAccountCurrency(a).toUpperCase() === rCur) || srcAccObj;
+        const allAtts = Array.isArray(next.attachments) ? next.attachments : [];
+        const mainAtts = allAtts.filter((att) => !String(att?.name || "").startsWith("VAULT|RET|"));
+        const retAtts = allAtts.filter((att) => String(att?.name || "").startsWith("VAULT|RET|"));
+        next.attachments = mainAtts;
+        setTransactions((current) =>
+          current.map((item) => (String(item.id) === String(next.id) ? { ...item, attachments: mainAtts } : item))
+        );
+        retTx = {
+          ...next,
+          id: "tx_ret_" + Date.now(),
+          type: next.type === "expense" ? "income" : "expense",
+          amount: retVal,
+          currency: rCur,
+          accountId: String(rAcc.id),
+          attachments: retAtts,
+          title: (next.type === "expense" ? "باقي مرتجع - " : "باقي مرتجع للزبون - ") + next.title,
+        };
+        knownTransactionIds.current.add(retTx.id);
+        setTransactions((current) => [retTx!, ...current]);
+      }
     setAccounts((current) => {
       const updated = applyTransactionDelta(applyTransactionDelta(current, existing, -1), next, 1);
       return retTx ? applyTransactionDelta(updated, retTx, 1) : updated;
@@ -3124,6 +3132,43 @@ function TransactionModal({
                     <MaterialIcons name="photo-camera" size={18} color="#1D4ED8" />
                     <Text style={{ fontSize: 12, fontWeight: "800", color: "#1D4ED8" }}>💵 تصوير عملة المرتجع واستخراج التسلسلي</Text>
                   </Pressable>
+                  {(() => {
+                    const grossAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+                    const retAmtNum = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+                    if (grossAmt <= 0 || retAmtNum <= 0) return null;
+                    const mainCur = String(currency || "USD").toUpperCase();
+                    const retCur = String(changeReturnCurrency || "LBP").toUpperCase();
+                    const rateVal = Number(typeof exchangeRate !== "undefined" ? exchangeRate : 89500) || 89500;
+                    let netInMain = grossAmt;
+                    if (mainCur === retCur) {
+                      netInMain = grossAmt - retAmtNum;
+                    } else if (mainCur === "USD" && retCur === "LBP") {
+                      netInMain = grossAmt - retAmtNum / rateVal;
+                    } else if (mainCur === "LBP" && retCur === "USD") {
+                      netInMain = grossAmt - retAmtNum * rateVal;
+                    }
+                    const fmtNum = (n: number) =>
+                      Math.abs(n) >= 1000
+                        ? Math.round(n).toLocaleString("en-US")
+                        : n.toFixed(2).replace(/\.00$/, "");
+                    return (
+                      <View style={{ marginTop: 10, padding: 12, backgroundColor: "#ECFDF5", borderRadius: 12, borderWidth: 1, borderColor: "#6EE7B7" }}>
+                        <Text style={{ fontSize: 13, fontWeight: "900", color: "#065F46", textAlign: "right", marginBottom: 4 }}>
+                          📊 ملخص التوتال وحركة الصناديق:
+                        </Text>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#047857", textAlign: "right" }}>
+                          • {kind === "expense" ? "المدفوع من" : "المقبوض بصندوق"} {mainCur}: {fmtNum(grossAmt)} {mainCur}
+                        </Text>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#B91C1C", textAlign: "right", marginTop: 2 }}>
+                          • المرتجع من صندوق {retCur}: -{fmtNum(retAmtNum)} {retCur} (يُخصم من أوراقه)
+                        </Text>
+                        <View style={{ height: 1, backgroundColor: "#A7F3D0", marginVertical: 6 }} />
+                        <Text style={{ fontSize: 14, fontWeight: "900", color: "#064E3B", textAlign: "right" }}>
+                          ✅ صافي التوتال الفعلي: {fmtNum(netInMain)} {mainCur}
+                        </Text>
+                      </View>
+                    );
+                  })()}
               </View>
             )}
             <Text style={styles.inputLabel}>البيان</Text>
