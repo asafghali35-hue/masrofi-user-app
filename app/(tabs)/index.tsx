@@ -1,4 +1,4 @@
-import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer } from "../../components/VaultArchiveAndViewer";
+import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer, UsdDenomPickerModal } from "../../components/VaultArchiveAndViewer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
@@ -547,6 +547,7 @@ export default function HomeScreen() {
   const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
   const [previewPhotoMeta, setPreviewPhotoMeta] = useState<{ title?: string; serial?: string; status?: string; date?: string } | null>(null);
   const [showBanknoteArchive, setShowBanknoteArchive] = useState(false);
+  const [denomPickerState, setDenomPickerState] = useState<{ visible: boolean; serialText: string; detectedGuess: number; isReturn: boolean; curr: string }>({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
   const [p2pReceiptLogs, setP2pReceiptLogs] = useState<Array<{ id: string; toName: string; amount: string | number; currency: string; confirmedAt: string }>>([]);
 
   useEffect(() => {
@@ -2427,6 +2428,24 @@ function editSelectedTransaction() {
         );
       })()}
     
+      <UsdDenomPickerModal
+        visible={denomPickerState.visible}
+        serialText={denomPickerState.serialText}
+        detectedGuess={denomPickerState.detectedGuess}
+        onClose={() => setDenomPickerState((prev) => ({ ...prev, visible: false }))}
+        onSelectAmount={(val) => {
+          if (denomPickerState.isReturn) {
+            const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+            onChangeReturnAmount && onChangeReturnAmount(String(prevR + val));
+            if (denomPickerState.curr) onChangeReturnCurrency && onChangeReturnCurrency(denomPickerState.curr);
+          } else {
+            const tot = detectedPhotoAmount + val;
+            setDetectedPhotoAmount(tot);
+            setAmount(String(tot));
+          }
+          setDenomPickerState((prev) => ({ ...prev, visible: false }));
+        }}
+      />
       <FullScreenNoteViewer uri={previewPhotoUri} meta={previewPhotoMeta} onClose={() => { setPreviewPhotoUri(null); setPreviewPhotoMeta(null); }} />
     </ScreenContainer>
   );
@@ -2880,41 +2899,26 @@ function TransactionModal({
               const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
               onChangeReturnAmount && onChangeReturnAmount(String(prevR + estTotal));
               if (curr) onChangeReturnCurrency && onChangeReturnCurrency(curr);
+            } else {
+              setDenomPickerState({
+                visible: true,
+                serialText: combined.join(", "),
+                detectedGuess: Number(singleDenom || estTotal || 0),
+                isReturn: true,
+                curr: curr || String(changeReturnCurrency || "LBP"),
+              });
             }
           } else {
             setCurrencyPhotos((prev) => [...prev, savedUri]);
             setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة " + tag }]);
             photoAccepted = true;
-            if (curr === "USD" && combined.length > 0) {
-              const qtyNotes = combined.length;
-              const applyManualUsd = (dVal: number) => {
-                const addAmt = dVal * qtyNotes;
-                const tot = detectedPhotoAmount + addAmt;
-                setDetectedPhotoAmount(tot);
-                setAmount(String(tot));
-              };
-              const guessed = Number(singleDenom || estTotal || 0);
-              const validDenoms = new Array(100, 50, 20, 10, 5, 1);
-              const btns: any[] = [];
-              if (validDenoms.includes(guessed)) {
-                btns.push({ text: `✅ تأكيد ${guessed}$ (المقروءة)`, onPress: () => applyManualUsd(guessed) });
-              }
-              for (const d of validDenoms) {
-                if (d !== guessed) {
-                  btns.push({ text: `${d}$`, onPress: () => applyManualUsd(d) });
-                }
-              }
-              btns.push({ text: "إلغاء", style: "cancel" });
-              Alert.alert(
-                "تأكيد فئة الدولار",
-                "تم استخراج التسلسلي (" + combined.join(", ") + "). أكّد الفئة الصحيحة لإضافتها:",
-                btns
-              );
-            } else if (estTotal > 0) {
-              const tot = detectedPhotoAmount + estTotal;
-              setDetectedPhotoAmount(tot);
-              setAmount(String(tot));
-            }
+            setDenomPickerState({
+              visible: true,
+              serialText: combined.join(", "),
+              detectedGuess: Number(singleDenom || estTotal || 0),
+              isReturn: false,
+              curr: curr || "USD",
+            });
           }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
