@@ -407,10 +407,9 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
 }
 
 export default function HomeScreen() {
-  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("⏳ صلاحية البرنامج: نشط");
+  const [subRemainingLabel, setSubRemainingLabel] = useState<string>("صلاحية البرنامج: نشط");
   const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
   const [ledgerEntityFilter, setLedgerEntityFilter] = useState<string>("");
-
   useEffect(() => {
     let m = true;
     const applyExp = (expVal: any, isLife?: boolean) => {
