@@ -2420,11 +2420,6 @@ function editSelectedTransaction() {
               </View>
             );
           })()}
-                          </Text>
-                        </Pressable>
-                      );
-                    })
-                  )}
                 </ScrollView>
               </View>
             </View>
