@@ -1,3 +1,4 @@
+import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
 import { AIAssistantModal, ExtractedAITransaction } from "@/components/AIAssistantModal";
@@ -474,10 +475,20 @@ export default function HomeScreen() {
         if (cachedExp) applyExp(cachedExp, false);
 
         const hostM = "https://" + "masrofi-admin" + "https://onrender.com";
-        const rawResp: any = await Promise.race([
+        let rawResp: any = await Promise.race([
           fetch(hostM + "/api/user-status/" + encodeURIComponent(u)).then((x) => x.json()).catch(() => null),
           new Promise((res) => setTimeout(() => res(null), 10000)),
         ]);
+        const checkObj = (rawResp && (rawResp.user || rawResp.data || rawResp)) || {};
+        if (!checkObj.expiresAt && !checkObj.expires_at && !checkObj.expiryDate && !checkObj.endDate && !checkObj.lifetime && !checkObj.isLifetime) {
+          const usersList: any = await Promise.race([
+            fetch(hostM + "/api/users").then((x) => x.json()).catch(() => null),
+            new Promise((res) => setTimeout(() => res(null), 8000)),
+          ]);
+          const arr = Array.isArray(usersList) ? usersList : (Array.isArray(usersList && usersList.users) ? usersList.users : []);
+          const found = arr.find((item: any) => String((item && item.username) || "").trim().replace(/^@+/, "").toLowerCase() === u);
+          if (found) rawResp = found;
+        }
         const r = rawResp?.user || rawResp?.data || rawResp || null;
         if (!r || typeof r !== "object") return;
 
@@ -2354,7 +2365,7 @@ function editSelectedTransaction() {
                             ) : (
                               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
                                 {notesInBox.map((note, idx) => (
-                                  <Pressable key={"vnote-" + idx} onPress={() => { setSelectedAccountDetail(null); setPreviewPhotoUri(note.uri); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
+                                  <Pressable key={"vnote-" + idx} onPress={() => { setPreviewPhotoUri(typeof note.uri === 'string' ? note.uri : (note.uri && note.uri.uri ? note.uri.uri : null)); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
                                     <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="contain" />
                                     <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
                                     <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>🔢 {note.serial}</Text>
@@ -2767,7 +2778,17 @@ function TransactionModal({
       }
       const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.32, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
+      let asset: any = result.assets[0];
+      if (useGallery && asset && asset.uri) {
+        try {
+          const resized = await ImageManipulator.manipulateAsync(
+            asset.uri,
+            [{ resize: { width: 1200 } }],
+            { compress: 0.78, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+          );
+          if (resized && resized.uri) asset = Object.assign({}, asset, { uri: resized.uri, base64: resized.base64 || asset.base64 });
+        } catch {}
+      }
       let savedUri = asset.uri;
       try { if (FileSystem.documentDirectory) { const dest = FileSystem.documentDirectory + (isReturnNote ? "return_" : "banknote_") + Date.now() + ".jpg"; await FileSystem.copyAsync({ from: asset.uri, to: dest }); savedUri = dest; } } catch {}
       let photoAccepted = false;
