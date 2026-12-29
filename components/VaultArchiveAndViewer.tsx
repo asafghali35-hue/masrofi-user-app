@@ -127,3 +127,89 @@ export function FullScreenNoteViewer({
     </Modal>
   );
 }
+
+export function UsdDenomPickerModal({
+  visible,
+  serialText,
+  detectedGuess,
+  onSelectAmount,
+  onClose,
+}: {
+  visible: boolean;
+  serialText: string;
+  detectedGuess: number;
+  onSelectAmount: (val: number) => void;
+  onClose: () => void;
+}) {
+  const [customVal, setCustomVal] = React.useState("");
+  if (!visible) return null;
+  const denoms = new Array(1, 5, 10, 20, 50, 100);
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.65)", justifyContent: "center", padding: 18 }}>
+        <View style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 18 }}>
+          <Text style={{ fontSize: 17, fontWeight: "900", color: "#0F172A", textAlign: "right", marginBottom: 4 }}>
+            تحديد قيمة العملة
+          </Text>
+          {serialText ? (
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#475569", textAlign: "right", marginBottom: 10 }}>
+              التسلسلي: {serialText}
+            </Text>
+          ) : null}
+
+          {detectedGuess > 0 ? (
+            <Pressable
+              onPress={() => { setCustomVal(""); onSelectAmount(detectedGuess); }}
+              style={{ backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center", marginBottom: 12 }}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "900" }}>
+                ✅ تأكيد القيمة المقروءة تلقائياً: {detectedGuess.toLocaleString()}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <Text style={{ fontSize: 12, fontWeight: "800", color: "#334155", textAlign: "right", marginBottom: 8 }}>
+            أو اختر الفئة بلمسة واحدة:
+          </Text>
+          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+            {denoms.map((d) => (
+              <Pressable
+                key={"d-" + d}
+                onPress={() => { setCustomVal(""); onSelectAmount(d); }}
+                style={{ width: "30%", backgroundColor: "#EFF6FF", borderWidth: 1.2, borderColor: "#93C5FD", paddingVertical: 10, borderRadius: 12, alignItems: "center" }}
+              >
+                <Text style={{ fontSize: 15, fontWeight: "900", color: "#1D4ED8" }}>{d}$</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={{ fontSize: 12, fontWeight: "800", color: "#334155", textAlign: "right", marginBottom: 6 }}>
+            أو اكتب المبلغ يدوياً (مثلاً 21 أو 100000):
+          </Text>
+          <View style={{ flexDirection: "row-reverse", gap: 8, marginBottom: 14 }}>
+            <TextInput
+              value={customVal}
+              onChangeText={setCustomVal}
+              keyboardType="numeric"
+              placeholder="اكتب المبلغ..."
+              style={{ flex: 1, borderWidth: 1.2, borderColor: "#CBD5E1", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontWeight: "800", textAlign: "right", color: "#0F172A" }}
+            />
+            <Pressable
+              onPress={() => {
+                const n = Number(String(customVal || "").replace(/[^0-9.]/g, "")) || 0;
+                if (n > 0) { setCustomVal(""); onSelectAmount(n); }
+              }}
+              style={{ backgroundColor: "#1E293B", paddingHorizontal: 16, borderRadius: 12, justifyContent: "center" }}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "900" }}>إضافة</Text>
+            </Pressable>
+          </View>
+
+          <Pressable onPress={() => { setCustomVal(""); onClose(); }} style={{ backgroundColor: "#F1F5F9", paddingVertical: 10, borderRadius: 12, alignItems: "center" }}>
+            <Text style={{ color: "#475569", fontSize: 13, fontWeight: "800" }}>إلغاء بدون إضافة مبلغ</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
