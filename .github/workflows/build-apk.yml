@@ -12,22 +12,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: 17
+      - uses: gradle/actions/setup-gradle@v3
       - name: Install dependencies
         run: npm install --legacy-peer-deps
       - name: Create .env file
         run: |
-          echo "EXPO_PUBLIC_API_BASE_URL=https://masrofi-admin-new.onrender.com
-          echo "EXPO_PUBLIC_SHARED_API_BASE_URL=https://masrofi-admin-new.onrender.com
+          echo "EXPO_PUBLIC_API_BASE_URL=https://onrender.com" >> .env
+          echo "EXPO_PUBLIC_SHARED_API_BASE_URL=https://onrender.com" >> .env
       - name: Expo Prebuild
         run: npx expo prebuild --platform android --clean
       - name: Patch foojay plugin
         run: |
           find node_modules android -name "settings.gradle*" -exec sed -i "/foojay-resolver-convention/d" {} + 2>/dev/null || true
-
 
       - name: Build Release APK
         run: |
@@ -35,7 +36,7 @@ jobs:
           sed -i "/foojay-resolver/d" settings.gradle
           sed -i "s/gradlePluginPortal()/gradlePluginPortal()\n        mavenCentral()/g" settings.gradle ../node_modules/@react-native/gradle-plugin/settings.gradle.kts 2>/dev/null || true
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
