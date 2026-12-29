@@ -3135,7 +3135,7 @@ function TransactionModal({
                   {(() => {
                     const grossAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
                     const retAmtNum = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
-                    if (grossAmt <= 0 || retAmtNum <= 0) return null;
+                    if (grossAmt <= 0 && retAmtNum <= 0) return null;
                     const mainCur = String(currency || "USD").toUpperCase();
                     const retCur = String(changeReturnCurrency || "LBP").toUpperCase();
                     const rateVal = Number(typeof exchangeRate !== "undefined" ? exchangeRate : 89500) || 89500;
