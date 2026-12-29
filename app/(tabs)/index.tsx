@@ -2856,7 +2856,8 @@ function TransactionModal({
           setCurrencyPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية " + tag }]);
           photoAccepted = true;
-          if (estTotal > 0) { const tot = detectedPhotoAmount + estTotal; setDetectedPhotoAmount(tot); setAmount(String(tot)); }
+          if (curr && ["USD", "LBP", "EUR", "GBP", "SAR", "AED"].includes(curr)) { setCurrency(curr as any); }
+              if (estTotal > 0) { const tot = detectedPhotoAmount + estTotal; setDetectedPhotoAmount(tot); setAmount(String(tot)); }
         }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";

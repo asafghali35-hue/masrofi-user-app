@@ -1,5 +1,11 @@
 export function analyzeBanknotes(up: string, combined: string[]) {
-  const cleanText = String(up || "").toUpperCase();
+  const cleanText = String(up || "").toUpperCase()
+    .replace(/\b1OO\b/g, "100")
+    .replace(/\b5O\b/g, "50")
+    .replace(/\b2O\b/g, "20")
+    .replace(/\b1O\b/g, "10")
+    .replace(/\b5OO\b/g, "500")
+    .replace(/\b2OO\b/g, "200");
 
   let denomText = cleanText.replace(/[A-Z\u0621-\u064A]{1,2}[\s\-]*\d{7,11}[\s\-]*[A-Z\u0621-\u064A]?/g, " ");
   denomText = denomText.replace(/\b(19\d{2}|20[0-3]\d)\b/g, " ");
