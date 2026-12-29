@@ -1,3 +1,4 @@
+import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer } from "../../components/VaultArchiveAndViewer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
@@ -544,6 +545,8 @@ export default function HomeScreen() {
   const [p2pModalOpen, setP2pModalOpen] = useState(false);
   const [p2pReceiptsModalOpen, setP2pReceiptsModalOpen] = useState(false);
   const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
+  const [previewPhotoMeta, setPreviewPhotoMeta] = useState<{ title?: string; serial?: string; status?: string; date?: string } | null>(null);
+  const [showBanknoteArchive, setShowBanknoteArchive] = useState(false);
   const [p2pReceiptLogs, setP2pReceiptLogs] = useState<Array<{ id: string; toName: string; amount: string | number; currency: string; confirmedAt: string }>>([]);
 
   useEffect(() => {
@@ -2336,95 +2339,87 @@ function editSelectedTransaction() {
                         const accTxs = transactions.filter((tx) => String(tx.accountId) === String(selectedAccountDetail.id));
                         type VaultNote = { id: string; serial: string; denom: number; currency: string; uri: string; date: string };
                         const vaultMap = new Map<string, VaultNote>();
-                        for (const tx of [...accTxs].reverse()) {
-                          const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
-                          for (const att of atts) {
-                            if (!att || att.type !== "image" || !att.uri) continue;
-                            const m = String(att.name || "").match(/\[VAULT\|(MAIN|RET)\|([A-Z]+)\|([0-9.]+)\|([^\]]*)\]/);
-                            if (!m) continue;
-                            const role = m[1], curr = m[2], denom = Number(m[3]) || 0;
-                            const serials = m[4] ? m[4].split(",").map((x) => x.trim()).filter(Boolean) : [];
-                            const isAdd = (tx.type === "income" && role === "MAIN") || (tx.type === "expense" && role === "RET");
-                            const isRem = (tx.type === "expense" && role === "MAIN") || (tx.type === "income" && role === "RET");
-                            for (const k of (serials.length > 0 ? serials : [att.uri])) {
-                              if (isAdd) vaultMap.set(k, { id: k, serial: serials.length > 0 ? k : "بدون رقم مقروء", denom, currency: curr, uri: att.uri, date: tx.date || "" });
-                              else if (isRem) vaultMap.delete(k);
-                            }
+            const archiveNotes: ArchiveNoteItem[] = [];
+            const chronologicalTxs = [...accTxs].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+            for (const tx of chronologicalTxs) {
+              const isIn = tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id));
+              const isReturnOut = String(tx.id || "").startsWith("tx_ret_") || String(tx.title || "").includes("مرتجع");
+              const statusLabel = isIn ? "مقبوض (داخل للصندوق)" : isReturnOut ? "مرتجع للزبون (خارج)" : "مدفوع (خارج)";
+              const statusColor = isIn ? "#15803D" : isReturnOut ? "#C2410C" : "#B91C1C";
+              const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
+              for (const att of atts) {
+                const rawName = String(att?.name || "");
+                const uriVal = typeof att?.uri === "string" ? att.uri : (att?.uri && typeof att.uri === "object" && att.uri.uri ? att.uri.uri : "");
+                if (!rawName.startsWith("VAULT|") && !uriVal) continue;
+                let noteCur = accCurr;
+                let denom = 0;
+                let serial = "";
+                if (rawName.startsWith("VAULT|")) {
+                  const parts = rawName.split("|");
+                  noteCur = (parts[2] || accCurr).toUpperCase();
+                  denom = Number(parts[3] || 0);
+                  serial = (parts[4] || "").trim();
+                } else {
+                  serial = rawName || "بدون رقم";
+                }
+                const key = serial && serial !== "بدون رقم" ? `${noteCur}_${serial}` : `${noteCur}_${denom}_${tx.id}_${Math.random()}`;
+                const noteObj: VaultNote = { key, currency: noteCur, denom, serial: serial || "غير مقروء", uri: uriVal, txId: String(tx.id) };
+                if (uriVal) {
+                  archiveNotes.unshift({ key, currency: noteCur, denom, serial: noteObj.serial, uri: uriVal, statusLabel, statusColor, date: String(tx.date || ""), party: String(tx.partyName || tx.title || "") });
+                }
+                if (isIn) vaultMap.set(key, noteObj);
+                else vaultMap.delete(key);
+              }
+            }
+            const notesInBox = Array.from(vaultMap.values());
+            const denomCounts: Record<string, number> = {};
+            for (const n of notesInBox) { if (n.denom > 0) { const k = `${n.denom.toLocaleString()} ${n.currency}`; denomCounts[k] = (denomCounts[k] || 0) + 1; } }
+            return (
+              <View style={{ marginTop: 14, padding: 12, backgroundColor: "#F2F9F6", borderRadius: 14, borderWidth: 1.2, borderColor: "#B7DFD2" }}>
+                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>خزينة الأوراق المتوفرة حالياً</Text>
+                  <Pressable onPress={() => setShowBanknoteArchive(true)} style={{ backgroundColor: "#1E293B", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
+                    <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "800" }}>أرشيف كل الصور ({archiveNotes.length})</Text>
+                  </Pressable>
+                </View>
+                <Text style={{ fontSize: 11, color: "#4A635B", textAlign: "right", marginBottom: 8 }}>تُضاف الورقة عند القبض وتُزال صورتها تلقائياً عند الدفع أو المرتجع ({notesInBox.length} ورقة حالياً)</Text>
+                {Object.keys(denomCounts).length > 0 && (
+                  <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                    {Object.entries(denomCounts).map(([lbl, cnt]) => (
+                      <View key={lbl} style={{ backgroundColor: "#0D7A5F", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+                        <Text style={{ color: "#FFF", fontSize: 12, fontWeight: "800" }}>{cnt} × {lbl}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {notesInBox.length === 0 ? (
+                  <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "center", paddingVertical: 8 }}>لا توجد أوراق نقدية متبقية في هذا الصندوق حالياً.</Text>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
+                    {notesInBox.map((note, idx) => (
+                      <Pressable
+                        key={"vnote-" + idx}
+                        onPress={() => {
+                          const u = typeof note.uri === "string" ? note.uri : (note.uri && note.uri.uri ? note.uri.uri : null);
+                          if (u) {
+                            setPreviewPhotoMeta({ title: note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency, serial: note.serial, status: "متوفر حالياً في الصندوق" });
+                            setPreviewPhotoUri(u);
                           }
-                        }
-                        const notesInBox = Array.from(vaultMap.values());
-                        const denomCounts: Record<string, number> = {};
-                        for (const n of notesInBox) { if (n.denom > 0) { const k = `${n.denom.toLocaleString()} ${n.currency}`; denomCounts[k] = (denomCounts[k] || 0) + 1; } }
-                        return (
-                          <View style={{ marginTop: 14, padding: 12, backgroundColor: "#F2F9F6", borderRadius: 14, borderWidth: 1.2, borderColor: "#B7DFD2" }}>
-                            <Text style={{ fontSize: 14, fontWeight: "900", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🏦 محتويات خزنة الصندوق (الأوراق النقدية المصوَّرة)</Text>
-                            <Text style={{ fontSize: 11, color: "#4A635B", textAlign: "right", marginBottom: 8 }}>تُضاف الأوراق المصوَّرة عند القبض/المرتجع وتُخصم تلقائياً عند الدفع ({notesInBox.length} ورقة)</Text>
-                            {Object.keys(denomCounts).length > 0 && (
-                              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-                                {Object.entries(denomCounts).map(([lbl, cnt]) => (
-                                  <View key={lbl} style={{ backgroundColor: "#0D7A5F", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
-                                    <Text style={{ color: "#FFF", fontSize: 12, fontWeight: "800" }}>{cnt} × {lbl}</Text>
-                                  </View>
-                                ))}
-                              </View>
-                            )}
-                            {notesInBox.length === 0 ? (
-                              <Text style={{ fontSize: 12, color: "#6A7770", textAlign: "center", paddingVertical: 8 }}>لا توجد أوراق نقدية مصوَّرة داخل خزنة هذا الصندوق حالياً.</Text>
-                            ) : (
-                              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 10 }}>
-                                {notesInBox.map((note, idx) => (
-                                  <Pressable key={"vnote-" + idx} onPress={() => { setPreviewPhotoUri(typeof note.uri === 'string' ? note.uri : (note.uri && note.uri.uri ? note.uri.uri : null)); }} style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}>
-                                    <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="contain" />
-                                    <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
-                                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>🔢 {note.serial}</Text>
-                                  </Pressable>
-                                ))}
-                              </ScrollView>
-                            )}
-                          </View>
-                        );
-                      })()}
-                        
-                  {accTxs.length === 0 ? (
-                    <Text style={{ textAlign: "center", color: "#6A7770", paddingVertical: 24 }}>لا توجد حركات مسجلة في هذا الصندوق بعد.</Text>
-                  ) : (
-                    accTxs.map((tx) => {
-                      const isIncoming = tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id));
-                      const typeLabel = tx.type === "transfer" ? (isIncoming ? "تحويل وارد" : "تحويل صادر") : tx.type === "income" ? "قبض" : "دفع";
-                      return (
-                        <Pressable
-                          key={String(tx.id)}
-                          onPress={() => {
-                            setSelectedAccountDetail(null);
-                            setSelectedTransaction(tx);
-                          }}
-                          style={{
-                            flexDirection: "row-reverse",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            paddingVertical: 10,
-                            borderBottomWidth: 1,
-                            borderBottomColor: "#E8ECEA",
-                          }}
-                        >
-                          <View style={{ alignItems: "flex-end", flex: 1 }}>
-                            <Text style={{ fontSize: 14, fontWeight: "700", color: "#1A2E25" }}>{tx.title || typeLabel}</Text>
-                            <Text style={{ fontSize: 12, color: "#6A7770" }}>{typeLabel} • {tx.date || ""}</Text>
-                          </View>
-                          <Text style={{ fontSize: 14, fontWeight: "800", color: isIncoming ? "#1F7A54" : "#C62828" }}>
-                            {(() => {
-                          const targetCurr = detectAccountCurrency(selectedAccountDetail);
-                          let dispAmt = Number(tx.amount || 0);
-                          if (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id)) {
-                            const fAcc = accounts.find((a) => String(a.id) === String(tx.accountId));
-                            const fCurr = detectAccountCurrency(fAcc, tx);
-                            if (fCurr !== targetCurr) {
-                              const conv = (dispAmt * getUsdUnitRate(fCurr, exchangeRates)) / getUsdUnitRate(targetCurr, exchangeRates);
-                              dispAmt = targetCurr === "LBP" ? Math.round(conv) : Number(conv.toFixed(2));
-                            }
-                          }
-                          return (isIncoming ? "+" : "-") + formatNativeMoney(dispAmt, targetCurr);
-                        })()}
+                        }}
+                        style={{ width: 135, backgroundColor: "#FFFFFF", borderRadius: 12, padding: 8, borderWidth: 1, borderColor: "#CFE4DC" }}
+                      >
+                        <Image source={{ uri: note.uri }} style={{ width: "100%", height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="contain" />
+                        <Text style={{ fontSize: 12, fontWeight: "900", color: "#0D7A5F", textAlign: "right" }}>{note.denom > 0 ? `${note.denom.toLocaleString()} ${note.currency}` : note.currency}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: "#1F2E28", textAlign: "right" }} numberOfLines={1}>{note.serial}</Text>
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#2563EB", textAlign: "right", marginTop: 2 }}>اضغط للتكبير</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+                <BanknoteArchiveModal visible={showBanknoteArchive} notes={archiveNotes} onClose={() => setShowBanknoteArchive(false)} onSelectPhoto={(u, m) => { setPreviewPhotoMeta(m); setPreviewPhotoUri(u); }} />
+              </View>
+            );
+          })()}
                           </Text>
                         </Pressable>
                       );
@@ -2436,6 +2431,8 @@ function editSelectedTransaction() {
           </Modal>
         );
       })()}
+    
+      <FullScreenNoteViewer uri={previewPhotoUri} meta={previewPhotoMeta} onClose={() => { setPreviewPhotoUri(null); setPreviewPhotoMeta(null); }} />
     </ScreenContainer>
   );
 }
@@ -3148,28 +3145,23 @@ function TransactionModal({
                       else if (mainCur === "USD" && retCur === "LBP") customerNet = grossAmt - retAmtNum / lbpPerUsd;
                       else if (mainCur === "LBP" && retCur === "USD") customerNet = grossAmt - retAmtNum * lbpPerUsd;
                     }
-                    const fmtNum = (n: number) =>
-                      Math.abs(n) >= 1000
-                        ? Math.round(n).toLocaleString("en-US")
-                        : n.toFixed(2).replace(/\.00$/, "");
+                    const fmtNum = (n: number) => Math.abs(n) >= 1000 ? Math.round(n).toLocaleString("en-US") : n.toFixed(2).replace(/\.00$/, "");
                     return (
                       <View style={{ marginTop: 10, padding: 12, backgroundColor: "#ECFDF5", borderRadius: 12, borderWidth: 1, borderColor: "#6EE7B7" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "900", color: "#065F46", textAlign: "right", marginBottom: 6 }}>
-                          📊 ملخص حركة الصناديق والتوتال:
-                        </Text>
+                        <Text style={{ fontSize: 13, fontWeight: "900", color: "#065F46", textAlign: "right", marginBottom: 6 }}>ملخص حركة الصناديق والتوتال:</Text>
                         <Text style={{ fontSize: 13, fontWeight: "800", color: "#047857", textAlign: "right" }}>
-                          ✅ {kind === "expense" ? "يُخصم من" : "يُضاف إلى"} صندوق {mainCur}: {kind === "expense" ? "-" : "+"}{fmtNum(sameCur && retAmtNum > 0 ? grossAmt - retAmtNum : grossAmt)} {mainCur}
+                          • {kind === "expense" ? "يُخصم من" : "يُضاف إلى"} صندوق {mainCur}: {kind === "expense" ? "-" : "+"}{fmtNum(sameCur && retAmtNum > 0 ? grossAmt - retAmtNum : grossAmt)} {mainCur}
                         </Text>
                         {retAmtNum > 0 && !sameCur ? (
                           <Text style={{ fontSize: 13, fontWeight: "800", color: "#B91C1C", textAlign: "right", marginTop: 4 }}>
-                            🔻 يُخصم من صندوق {retCur}: -{fmtNum(retAmtNum)} {retCur} (من رصيده وأوراقه)
+                            • يُخصم من صندوق {retCur}: -{fmtNum(retAmtNum)} {retCur} (تُزال أوراقه وصوره من الصندوق)
                           </Text>
                         ) : null}
                         {retAmtNum > 0 && !sameCur ? (
                           <>
                             <View style={{ height: 1, backgroundColor: "#A7F3D0", marginVertical: 6 }} />
                             <Text style={{ fontSize: 13, fontWeight: "900", color: "#064E3B", textAlign: "right" }}>
-                              🧾 صافي قيمة العملية مع الزبون: {fmtNum(customerNet)} {mainCur}
+                              • صافي قيمة العملية مع الزبون: {fmtNum(customerNet)} {mainCur}
                             </Text>
                           </>
                         ) : null}
