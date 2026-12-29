@@ -2779,12 +2779,17 @@ function TransactionModal({
       const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.22, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.32, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       let asset: any = result.assets[0];
-      if (useGallery && asset && asset.uri) {
+      if (asset && asset.uri) {
         try {
+          const actions: any[] = [];
+          if (asset.height && asset.width && asset.height > asset.width) {
+            actions.push({ rotate: -90 });
+          }
+          actions.push({ resize: { width: 1100 } });
           const resized = await ImageManipulator.manipulateAsync(
             asset.uri,
-            [{ resize: { width: 1100 } }],
-            { compress: 0.72, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+            actions,
+            { compress: 0.75, format: ImageManipulator.SaveFormat.JPEG, base64: true }
           );
           if (resized && resized.uri) {
             asset = Object.assign({}, asset, { uri: resized.uri, base64: resized.base64 || asset.base64, mimeType: "image/jpeg" });
@@ -2848,6 +2853,18 @@ function TransactionModal({
     const up = rawText.toUpperCase();
     const combined = Array.from(new Set([...usdM, ...eurM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
         const resNote = analyzeBanknotes(up, combined);
+              const existingUpper = String(serialNumbersText || "").toUpperCase();
+              const filteredCross = resNote.dedup.filter((sn) => {
+                const dg = String(sn || "").replace(/\D/g, "");
+                return !(dg.length >= 7 && existingUpper.includes(dg));
+              });
+              if (resNote.dedup.length > 0 && filteredCross.length === 0) {
+                setScanningSerials(false);
+                Alert.alert("تنبيه التكرار", "هذا الرقم التسلسلي مسجل مسبقاً في نفس السند (لا يمكن تسجيل نفس الورقة كمقبوض ومرتجع معاً).");
+                return;
+              }
+              resNote.dedup = filteredCross;
+              
               const curr = resNote.curr;
               combined.length = 0;
               combined.push(...resNote.dedup);
@@ -2869,7 +2886,32 @@ function TransactionModal({
           setCurrencyPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية " + tag }]);
           photoAccepted = true;
-          if (estTotal > 0) { const tot = detectedPhotoAmount + estTotal; setDetectedPhotoAmount(tot); setAmount(String(tot)); }
+          if (estTotal > 0) {
+                const tot = detectedPhotoAmount + estTotal;
+                setDetectedPhotoAmount(tot);
+                setAmount(String(tot));
+              } else if (curr === "USD" && combined.length > 0) {
+                const qtyNotes = combined.length;
+                const applyManualUsd = (dVal: number) => {
+                  const addAmt = dVal * qtyNotes;
+                  const tot = detectedPhotoAmount + addAmt;
+                  setDetectedPhotoAmount(tot);
+                  setAmount(String(tot));
+                };
+                Alert.alert(
+                  "اختر فئة الدولار",
+                  "تم استخراج الرقم التسلسلي بنجاح (" + combined.join(", ") + "). اختر فئة الورقة لإضافتها للمبلغ فوق:",
+                  [
+                    { text: "100$", onPress: () => applyManualUsd(100) },
+                    { text: "50$", onPress: () => applyManualUsd(50) },
+                    { text: "20$", onPress: () => applyManualUsd(20) },
+                    { text: "10$", onPress: () => applyManualUsd(10) },
+                    { text: "5$", onPress: () => applyManualUsd(5) },
+                    { text: "1$", onPress: () => applyManualUsd(1) },
+                    { text: "إلغاء", style: "cancel" },
+                  ]
+                );
+              }
         }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
