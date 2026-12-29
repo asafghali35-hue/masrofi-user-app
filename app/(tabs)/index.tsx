@@ -427,11 +427,20 @@ export default function HomeScreen() {
       }
       const d = new Date(expVal).getTime() - Date.now();
       if (d > 0) {
-        const daysCeil = Math.ceil(d / 86400000);
-        const urgent = daysCeil <= 5;
+        const totalDays = Math.ceil(d / 86400000);
+        const years = Math.floor(totalDays / 365);
+        const remAfterY = totalDays % 365;
+        const months = Math.floor(remAfterY / 30);
+        const days = remAfterY % 30;
+        const parts: string[] = [];
+        if (years > 0) parts.push(years === 1 ? "سنة" : years === 2 ? "سنتان" : years + " سنوات");
+        if (months > 0) parts.push(months === 1 ? "شهر" : months === 2 ? "شهران" : months + " أشهر");
+        if (days > 0 || parts.length === 0) parts.push(days === 1 ? "يوم" : days === 2 ? "يومان" : days + " يوم");
+        const urgent = totalDays <= 5;
+        const durationTxt = parts.join(" و ");
         const lbl = urgent
-          ? `⚠️ صلاحية البرنامج: متبقي ${daysCeil} يوم — تواصل مع الإدارة للتجديد!`
-          : `⏳ صلاحية البرنامج: متبقي ${daysCeil} يوم`;
+          ? `⚠️ صلاحية البرنامج: متبقي ${durationTxt} — تواصل مع الإدارة للتجديد!`
+          : `⏳ صلاحية البرنامج: متبقي ${durationTxt}`;
         setSubIsUrgent(urgent);
         setSubRemainingLabel(lbl);
       } else {
@@ -471,8 +480,8 @@ export default function HomeScreen() {
         const r = rawResp?.user || rawResp?.data || rawResp || null;
         if (!r || typeof r !== "object") return;
 
-        const isLife = Boolean(r?.lifetime || r?.isLifetime || r?.unlimited);
-        const exp = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.expiry_date || r?.subscriptionEnd || r?.subscription_end || r?.endDate || r?.expires || r?.validUntil || cachedExp || null;
+        const isLife = Boolean(r?.lifetime || r?.isLifetime || r?.is_lifetime || r?.unlimited || (ws as any)?.lifetime || (ws as any)?.isLifetime);
+        const exp = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.expiry_date || r?.subscriptionEnd || r?.subscription_end || r?.endDate || r?.end_date || r?.expires || r?.validUntil || r?.valid_until || (ws as any)?.expiresAt || (ws as any)?.expires_at || cachedExp || null;
 
         if (isLife) {
           await AsyncStorage.removeItem("masrofi_sub_exp_" + u).catch(() => {});
@@ -1949,7 +1958,8 @@ function editSelectedTransaction() {
 
       {selectedTransaction && (
               <>
-                <View style={styles.receiptPreview}>
+                <ScrollView style={{ maxHeight: 410 }} showsVerticalScrollIndicator={true} contentContainerStyle={{ paddingBottom: 12 }}>
+              <View style={styles.receiptPreview}>
                   <View style={styles.receiptLogo}>
                     <MaterialIcons
                       name="account-balance"
@@ -2047,6 +2057,7 @@ function editSelectedTransaction() {
                     value={`${CREATOR_NAME} · ${CREATOR_EMAIL}`}
                   />
                 </View>
+            </ScrollView>
                 <View style={styles.receiptActions}>
                   <Pressable
                     style={styles.shareButton}
@@ -2811,7 +2822,8 @@ function TransactionModal({
       }
     }
     const up = rawText.toUpperCase();
-    const resNote = analyzeBanknotes(up, combined);
+    const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
+        const resNote = analyzeBanknotes(up, combined);
               const curr = resNote.curr;
               combined.length = 0;
               combined.push(...resNote.dedup);
