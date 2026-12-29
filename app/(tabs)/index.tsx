@@ -3136,16 +3136,17 @@ function TransactionModal({
                     const grossAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
                     const retAmtNum = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
                     if (grossAmt <= 0 && retAmtNum <= 0) return null;
-                    const selAccObj = (accounts || []).find((a) => String(a.id) === String(accountId)); const mainCur = String((selAccObj ? detectAccountCurrency(selAccObj) : displayCurrency) || "USD").toUpperCase();
+                    const selAccObj = (accounts || []).find((a) => String(a.id) === String(accountId));
+                    const mainCur = String((selAccObj ? detectAccountCurrency(selAccObj) : displayCurrency) || "USD").toUpperCase();
                     const retCur = String(changeReturnCurrency || "LBP").toUpperCase();
-                    const rateVal = Number(typeof exchangeRate !== "undefined" ? exchangeRate : 89500) || 89500;
-                    let netInMain = grossAmt;
-                    if (mainCur === retCur) {
-                      netInMain = grossAmt - retAmtNum;
-                    } else if (mainCur === "USD" && retCur === "LBP") {
-                      netInMain = grossAmt - retAmtNum / rateVal;
-                    } else if (mainCur === "LBP" && retCur === "USD") {
-                      netInMain = grossAmt - retAmtNum * rateVal;
+                    const sameCur = mainCur === retCur;
+                    const rawLbp = Number(exchangeRates?.LBP || (Number(exchangeRate) > 100 ? exchangeRate : (Number(exchangeRate) > 0 ? 1 / Number(exchangeRate) : 89500))) || 89500;
+                    const lbpPerUsd = rawLbp > 100 ? rawLbp : 89500;
+                    let customerNet = grossAmt;
+                    if (retAmtNum > 0) {
+                      if (sameCur) customerNet = grossAmt - retAmtNum;
+                      else if (mainCur === "USD" && retCur === "LBP") customerNet = grossAmt - retAmtNum / lbpPerUsd;
+                      else if (mainCur === "LBP" && retCur === "USD") customerNet = grossAmt - retAmtNum * lbpPerUsd;
                     }
                     const fmtNum = (n: number) =>
                       Math.abs(n) >= 1000
@@ -3153,19 +3154,25 @@ function TransactionModal({
                         : n.toFixed(2).replace(/\.00$/, "");
                     return (
                       <View style={{ marginTop: 10, padding: 12, backgroundColor: "#ECFDF5", borderRadius: 12, borderWidth: 1, borderColor: "#6EE7B7" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "900", color: "#065F46", textAlign: "right", marginBottom: 4 }}>
-                          📊 ملخص التوتال وحركة الصناديق:
+                        <Text style={{ fontSize: 13, fontWeight: "900", color: "#065F46", textAlign: "right", marginBottom: 6 }}>
+                          📊 ملخص حركة الصناديق والتوتال:
                         </Text>
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#047857", textAlign: "right" }}>
-                          • {kind === "expense" ? "المدفوع من" : "المقبوض بصندوق"} {mainCur}: {fmtNum(grossAmt)} {mainCur}
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: "#047857", textAlign: "right" }}>
+                          ✅ {kind === "expense" ? "يُخصم من" : "يُضاف إلى"} صندوق {mainCur}: {kind === "expense" ? "-" : "+"}{fmtNum(sameCur && retAmtNum > 0 ? grossAmt - retAmtNum : grossAmt)} {mainCur}
                         </Text>
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#B91C1C", textAlign: "right", marginTop: 2 }}>
-                          • المرتجع من صندوق {retCur}: -{fmtNum(retAmtNum)} {retCur} (يُخصم من أوراقه)
-                        </Text>
-                        <View style={{ height: 1, backgroundColor: "#A7F3D0", marginVertical: 6 }} />
-                        <Text style={{ fontSize: 14, fontWeight: "900", color: "#064E3B", textAlign: "right" }}>
-                          ✅ صافي التوتال الفعلي: {fmtNum(netInMain)} {mainCur}
-                        </Text>
+                        {retAmtNum > 0 && !sameCur ? (
+                          <Text style={{ fontSize: 13, fontWeight: "800", color: "#B91C1C", textAlign: "right", marginTop: 4 }}>
+                            🔻 يُخصم من صندوق {retCur}: -{fmtNum(retAmtNum)} {retCur} (من رصيده وأوراقه)
+                          </Text>
+                        ) : null}
+                        {retAmtNum > 0 && !sameCur ? (
+                          <>
+                            <View style={{ height: 1, backgroundColor: "#A7F3D0", marginVertical: 6 }} />
+                            <Text style={{ fontSize: 13, fontWeight: "900", color: "#064E3B", textAlign: "right" }}>
+                              🧾 صافي قيمة العملية مع الزبون: {fmtNum(customerNet)} {mainCur}
+                            </Text>
+                          </>
+                        ) : null}
                       </View>
                     );
                   })()}
