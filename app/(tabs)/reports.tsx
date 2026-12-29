@@ -154,8 +154,57 @@ const [transferDirFilter, setTransferDirFilter] = useState<"all" | "incoming" | 
   async function printReport() { await exportExcelCsv(true); }
   async function exportExcelCsv(asPdf = false) { try {
     if (asPdf) {
-      const trs = filteredTransactions.map((i, idx) => "<tr><td>" + (idx+1) + "</td><td>" + (i.date||"") + "</td><td>" + accountName(i.accountId) + "</td><td>" + (i.title||"") + "</td><td>" + formatNativeAmount(i.amount, resolveTxCurrency(i)) + "</td><td>" + (i.details||"-") + "</td></tr>").join("");
-      const h = "<html dir=rtl><body style=font-family:sans-serif><h3 style=color:#0D7A5F>كشف الحسابات - مصروفي (أبو محمد دهيني)</h3><table border=1 cellspacing=0 cellpadding=6 width=100%><tr style=background:#143D32;color:#fff><th>#</th><th>التاريخ</th><th>الصندوق</th><th>البيان</th><th>المبلغ</th><th>التفاصيل</th></tr>" + trs + "</table></body></html>";
+      const trs = filteredTransactions.map((i, idx) => {
+        const isInc = i.type === "income";
+        const isExp = i.type === "expense";
+        const typeLabel = isInc ? "قبض" : isExp ? "دفع" : "تحويل";
+        const badgeBg = isInc ? "#E6F4EA" : isExp ? "#FCE8E6" : "#E8F0FE";
+        const badgeColor = isInc ? "#137333" : isExp ? "#C5221F" : "#1967D2";
+        const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
+        const catTxt = i.category ? " [" + i.category + "]" : "";
+        const locTxt = i.location ? " • 📍 " + i.location : "";
+        return "<tr style='background:" + rowBg + ";border-bottom:1px solid #E2E8F0;'>" +
+          "<td style='padding:8px;text-align:center;color:#64748B;font-weight:700;'>" + (idx + 1) + "</td>" +
+          "<td style='padding:8px;white-space:nowrap;font-size:11px;color:#334155;'>" + (i.date || "-") + "</td>" +
+          "<td style='padding:8px;text-align:center;'><span style='background:" + badgeBg + ";color:" + badgeColor + ";padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;'>" + typeLabel + "</span></td>" +
+          "<td style='padding:8px;font-weight:600;color:#1E293B;'>" + accountName(i.accountId) + "</td>" +
+          "<td style='padding:8px;color:#0F172A;'><strong>" + (i.title || "-") + "</strong><span style='color:#0D7A5F;font-size:11px;'>" + catTxt + "</span></td>" +
+          "<td style='padding:8px;font-weight:800;color:" + badgeColor + ";white-space:nowrap;direction:ltr;text-align:right;'>" + formatNativeAmount(i.amount, resolveTxCurrency(i)) + "</td>" +
+          "<td style='padding:8px;font-size:11px;color:#475569;'>" + (i.details || "-") + locTxt + "</td>" +
+        "</tr>";
+      }).join("");
+
+      const nowStr = new Date().toLocaleString("ar-LB");
+      const h = "<!DOCTYPE html><html dir='rtl'><head><meta charset='utf-8'/></head>" +
+        "<body style='font-family:sans-serif;background:#F1F5F9;padding:18px;color:#0F172A;'>" +
+        "<div style='background:linear-gradient(135deg,#0D7A5F,#143D32);color:#FFFFFF;padding:18px 22px;border-radius:14px;margin-bottom:16px;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;'>" +
+            "<div><h2 style='margin:0 0 4px 0;font-size:20px;'>كشف حسابات تفصيلي — مصروفي</h2>" +
+            "<div style='font-size:13px;opacity:0.9;'>المستخدم: <strong>أبو محمد دهيني</strong> | عدد الحركات: <strong>" + filteredTransactions.length + "</strong></div></div>" +
+            "<div style='text-align:left;font-size:11px;opacity:0.85;'>تاريخ الإصدار:<br/>" + nowStr + "</div>" +
+          "</div>" +
+        "</div>" +
+        "<div style='display:flex;gap:10px;margin-bottom:16px;'>" +
+          "<div style='flex:1;background:#FFFFFF;border-right:4px solid #137333;padding:10px 12px;border-radius:10px;'><div style='font-size:11px;color:#64748B;'>إجمالي المقبوضات</div><div style='font-size:15px;font-weight:800;color:#137333;margin-top:3px;'>" + incomes.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "</div></div>" +
+          "<div style='flex:1;background:#FFFFFF;border-right:4px solid #C5221F;padding:10px 12px;border-radius:10px;'><div style='font-size:11px;color:#64748B;'>إجمالي المدفوعات</div><div style='font-size:15px;font-weight:800;color:#C5221F;margin-top:3px;'>" + expenses.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "</div></div>" +
+          "<div style='flex:1;background:#FFFFFF;border-right:4px solid #1967D2;padding:10px 12px;border-radius:10px;'><div style='font-size:11px;color:#64748B;'>إجمالي التحويلات</div><div style='font-size:15px;font-weight:800;color:#1967D2;margin-top:3px;'>" + transfers.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "</div></div>" +
+          "<div style='flex:1;background:#FFFFFF;border-right:4px solid #0D7A5F;padding:10px 12px;border-radius:10px;'><div style='font-size:11px;color:#64748B;'>الرصيد الحالي</div><div style='font-size:15px;font-weight:800;color:#0D7A5F;margin-top:3px;'>" + totalBalance.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "</div></div>" +
+        "</div>" +
+        "<div style='background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E2E8F0;'>" +
+          "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+            "<thead><tr style='background:#143D32;color:#FFFFFF;'>" +
+              "<th style='padding:10px 8px;'>#</th>" +
+              "<th style='padding:10px 8px;text-align:right;'>التاريخ</th>" +
+              "<th style='padding:10px 8px;'>النوع</th>" +
+              "<th style='padding:10px 8px;text-align:right;'>الصندوق</th>" +
+              "<th style='padding:10px 8px;text-align:right;'>البيان والتصنيف</th>" +
+              "<th style='padding:10px 8px;text-align:right;'>المبلغ</th>" +
+              "<th style='padding:10px 8px;text-align:right;'>التفاصيل والأرقام التسلسلية</th>" +
+            "</tr></thead>" +
+            "<tbody>" + trs + "</tbody>" +
+          "</table>" +
+        "</div></body></html>";
+
       const pdf = await Print.printToFileAsync({ html: h });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf" }); else await Print.printAsync({ html: h });
       return;

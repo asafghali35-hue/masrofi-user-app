@@ -3,7 +3,7 @@ import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform, StyleSheet, Text, View } from "react-native";
@@ -29,7 +29,37 @@ export const unstable_settings = {
   anchor: "(tabs)",
 };
 
+
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: string | null }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { err: null };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { err: String(error?.message || error || "Unknown UI Error") };
+  }
+  render() {
+    if (this.state.err) {
+      return (
+        <View style={{ flex: 1, backgroundColor: "#1E1B1B", justifyContent: "center", alignItems: "center", padding: 24 }}>
+          <Text style={{ color: "#FF6B6B", fontSize: 18, fontWeight: "800", marginBottom: 10 }}>خطأ في واجهة التطبيق</Text>
+          <Text style={{ color: "#FFFFFF", fontSize: 13, textAlign: "center" }}>{this.state.err}</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function RootLayout() {
+  return (
+    <AppErrorBoundary>
+      <RootLayoutInner />
+    </AppErrorBoundary>
+  );
+}
+
+function RootLayoutInner() {
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
