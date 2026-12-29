@@ -547,7 +547,6 @@ export default function HomeScreen() {
   const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
   const [previewPhotoMeta, setPreviewPhotoMeta] = useState<{ title?: string; serial?: string; status?: string; date?: string } | null>(null);
   const [showBanknoteArchive, setShowBanknoteArchive] = useState(false);
-  const [denomPickerState, setDenomPickerState] = useState<{ visible: boolean; serialText: string; detectedGuess: number; isReturn: boolean; curr: string }>({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
   const [p2pReceiptLogs, setP2pReceiptLogs] = useState<Array<{ id: string; toName: string; amount: string | number; currency: string; confirmedAt: string }>>([]);
 
   useEffect(() => {
@@ -2427,26 +2426,7 @@ function editSelectedTransaction() {
           </Modal>
         );
       })()}
-    
-      <UsdDenomPickerModal
-        visible={denomPickerState.visible}
-        serialText={denomPickerState.serialText}
-        detectedGuess={denomPickerState.detectedGuess}
-        onClose={() => setDenomPickerState((prev) => ({ ...prev, visible: false }))}
-        onSelectAmount={(val) => {
-          if (denomPickerState.isReturn) {
-            const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
-            onChangeReturnAmount && onChangeReturnAmount(String(prevR + val));
-            if (denomPickerState.curr) onChangeReturnCurrency && onChangeReturnCurrency(denomPickerState.curr);
-          } else {
-            const tot = detectedPhotoAmount + val;
-            setDetectedPhotoAmount(tot);
-            setAmount(String(tot));
-          }
-          setDenomPickerState((prev) => ({ ...prev, visible: false }));
-        }}
-      />
-      <FullScreenNoteViewer uri={previewPhotoUri} meta={previewPhotoMeta} onClose={() => { setPreviewPhotoUri(null); setPreviewPhotoMeta(null); }} />
+<FullScreenNoteViewer uri={previewPhotoUri} meta={previewPhotoMeta} onClose={() => { setPreviewPhotoUri(null); setPreviewPhotoMeta(null); }} />
     </ScreenContainer>
   );
 }
@@ -2472,7 +2452,7 @@ function QuickAction({
     >
       <View style={[styles.quickIcon, { backgroundColor: `${color}18` }]}>
         <MaterialIcons name={icon} size={21} color={color} />
-      </View>
+</View>
       <Text style={styles.quickLabel}>{label}</Text>
     </Pressable>
   );
@@ -2784,6 +2764,7 @@ function TransactionModal({
     }
   }
   const [currencyPhotos, setCurrencyPhotos] = useState<string[]>([]);
+  const [denomPickerState, setDenomPickerState] = useState<{ visible: boolean; serialText: string; detectedGuess: number; isReturn: boolean; curr: string }>({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
@@ -3549,7 +3530,32 @@ function TransactionModal({
           </View>
 
       
-</View>
+
+
+      
+
+    
+      <UsdDenomPickerModal
+        visible={denomPickerState.visible}
+        serialText={denomPickerState.serialText}
+        detectedGuess={denomPickerState.detectedGuess}
+        onClose={() => setDenomPickerState((prev) => ({ ...prev, visible: false }))}
+        onSelectAmount={(val) => {
+          if (denomPickerState.isReturn) {
+            const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+            onChangeReturnAmount && onChangeReturnAmount(String(prevR + val));
+            if (denomPickerState.curr) onChangeReturnCurrency && onChangeReturnCurrency(denomPickerState.curr);
+          } else {
+            const tot = detectedPhotoAmount + val;
+            setDetectedPhotoAmount(tot);
+            setAmount(String(tot));
+          }
+          setDenomPickerState((prev) => ({ ...prev, visible: false }));
+        }}
+      />
+      
+    
+    </View>
       </Modal>
     </Modal>
   );
