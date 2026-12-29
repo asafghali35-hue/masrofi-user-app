@@ -437,7 +437,8 @@ export default function HomeScreen() {
         if (months > 0) parts.push(months === 1 ? "شهر" : months === 2 ? "شهران" : months + " أشهر");
         if (days > 0 || parts.length === 0) parts.push(days === 1 ? "يوم" : days === 2 ? "يومان" : days + " يوم");
         const urgent = totalDays <= 5;
-        const durationTxt = parts.join(" و ");
+        const isoEnd = !isNaN(new Date(expVal).getTime()) ? " (" + new Date(expVal).toISOString().slice(0, 10) + ")" : "";
+        const durationTxt = parts.join(" و ") + isoEnd;
         const lbl = urgent
           ? `⚠️ صلاحية البرنامج: متبقي ${durationTxt} — تواصل مع الإدارة للتجديد!`
           : `⏳ صلاحية البرنامج: متبقي ${durationTxt}`;
@@ -2822,7 +2823,7 @@ function TransactionModal({
       }
     }
     const up = rawText.toUpperCase();
-    const combined = Array.from(new Set([...usdM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
+    const combined = Array.from(new Set([...usdM, ...eurM, ...lbpM].map((x) => x.replace(/\s+/g, " ").trim().replace(/^8(\d{9})$/, "B$1")).filter((x) => !/^\d{1,3}(,\d{3})*$/.test(x) && !/^(100000|50000|20000|10000|5000|1000)$/.test(x)).filter((x, _, arr) => !(/^\d{8,10}$/.test(x) && arr.some((o) => new RegExp("^[A-Z]{1,2}\\s?" + x + "[A-Z*]?$").test(o))))));
         const resNote = analyzeBanknotes(up, combined);
               const curr = resNote.curr;
               combined.length = 0;
