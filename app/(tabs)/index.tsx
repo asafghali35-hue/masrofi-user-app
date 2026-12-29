@@ -410,6 +410,7 @@ export default function HomeScreen() {
   const [subRemainingLabel, setSubRemainingLabel] = useState<string>("صلاحية البرنامج: نشط");
   const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
   const [ledgerEntityFilter, setLedgerEntityFilter] = useState<string>("");
+  const [vaultLedgerOpen, setVaultLedgerOpen] = useState<boolean>(false);
   useEffect(() => {
     let m = true;
     const applyExp = (expVal: any, isLife?: boolean) => {
