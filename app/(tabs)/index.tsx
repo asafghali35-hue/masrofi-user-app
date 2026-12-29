@@ -1,4 +1,3 @@
-import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
 import { AIAssistantModal, ExtractedAITransaction } from "@/components/AIAssistantModal";
@@ -2776,19 +2775,9 @@ function TransactionModal({
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.38, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.32, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.22, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.32, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
-      let asset: any = result.assets[0];
-      if (useGallery && asset && asset.uri) {
-        try {
-          const resized = await ImageManipulator.manipulateAsync(
-            asset.uri,
-            [{ resize: { width: 1200 } }],
-            { compress: 0.78, format: ImageManipulator.SaveFormat.JPEG, base64: true }
-          );
-          if (resized && resized.uri) asset = Object.assign({}, asset, { uri: resized.uri, base64: resized.base64 || asset.base64 });
-        } catch {}
-      }
+      const asset = result.assets[0];
       let savedUri = asset.uri;
       try { if (FileSystem.documentDirectory) { const dest = FileSystem.documentDirectory + (isReturnNote ? "return_" : "banknote_") + Date.now() + ".jpg"; await FileSystem.copyAsync({ from: asset.uri, to: dest }); savedUri = dest; } } catch {}
       let photoAccepted = false;
