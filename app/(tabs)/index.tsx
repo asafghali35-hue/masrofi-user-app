@@ -2872,47 +2872,50 @@ function TransactionModal({
               const estTotal = resNote.estTotal;
               const tag = `[VAULT|${isReturnNote ? "RET" : "MAIN"}|${curr || "LBP"}|${singleDenom || estTotal}|${combined.join(",")}]`;
         if (isReturnNote) {
-          setReturnPhotos((prev) => [...prev, savedUri]);
-          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة مرتجعة " + tag }]);
-          photoAccepted = true;
-          if (estTotal > 0) {
-            const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
-            onChangeReturnAmount && onChangeReturnAmount(String(prevR + estTotal));
-            if (curr) onChangeReturnCurrency && onChangeReturnCurrency(curr);
-            const curM = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-            if (curM >= estTotal) { setAmount(String(curM - estTotal)); if (detectedPhotoAmount >= estTotal) setDetectedPhotoAmount(detectedPhotoAmount - estTotal); }
-          }
-        } else {
-          setCurrencyPhotos((prev) => [...prev, savedUri]);
-          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة ورقية " + tag }]);
-          photoAccepted = true;
-          if (estTotal > 0) {
-                const tot = detectedPhotoAmount + estTotal;
+            setReturnPhotos((prev) => [...prev, savedUri]);
+            setCurrencyPhotos((prev) => [...prev, savedUri]);
+            setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة مرتجع " + tag }]);
+            photoAccepted = true;
+            if (estTotal > 0) {
+              const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+              onChangeReturnAmount && onChangeReturnAmount(String(prevR + estTotal));
+              if (curr) onChangeReturnCurrency && onChangeReturnCurrency(curr);
+            }
+          } else {
+            setCurrencyPhotos((prev) => [...prev, savedUri]);
+            setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صورة عملة " + tag }]);
+            photoAccepted = true;
+            if (curr === "USD" && combined.length > 0) {
+              const qtyNotes = combined.length;
+              const applyManualUsd = (dVal: number) => {
+                const addAmt = dVal * qtyNotes;
+                const tot = detectedPhotoAmount + addAmt;
                 setDetectedPhotoAmount(tot);
                 setAmount(String(tot));
-              } else if (curr === "USD" && combined.length > 0) {
-                const qtyNotes = combined.length;
-                const applyManualUsd = (dVal: number) => {
-                  const addAmt = dVal * qtyNotes;
-                  const tot = detectedPhotoAmount + addAmt;
-                  setDetectedPhotoAmount(tot);
-                  setAmount(String(tot));
-                };
-                Alert.alert(
-                  "اختر فئة الدولار",
-                  "تم استخراج الرقم التسلسلي بنجاح (" + combined.join(", ") + "). اختر فئة الورقة لإضافتها للمبلغ فوق:",
-                  [
-                    { text: "100$", onPress: () => applyManualUsd(100) },
-                    { text: "50$", onPress: () => applyManualUsd(50) },
-                    { text: "20$", onPress: () => applyManualUsd(20) },
-                    { text: "10$", onPress: () => applyManualUsd(10) },
-                    { text: "5$", onPress: () => applyManualUsd(5) },
-                    { text: "1$", onPress: () => applyManualUsd(1) },
-                    { text: "إلغاء", style: "cancel" },
-                  ]
-                );
+              };
+              const guessed = Number(singleDenom || estTotal || 0);
+              const validDenoms = new Array(100, 50, 20, 10, 5, 1);
+              const btns: any[] = [];
+              if (validDenoms.includes(guessed)) {
+                btns.push({ text: `✅ تأكيد ${guessed}$ (المقروءة)`, onPress: () => applyManualUsd(guessed) });
               }
-        }
+              for (const d of validDenoms) {
+                if (d !== guessed) {
+                  btns.push({ text: `${d}$`, onPress: () => applyManualUsd(d) });
+                }
+              }
+              btns.push({ text: "إلغاء", style: "cancel" });
+              Alert.alert(
+                "تأكيد فئة الدولار",
+                "تم استخراج التسلسلي (" + combined.join(", ") + "). أكّد الفئة الصحيحة لإضافتها:",
+                btns
+              );
+            } else if (estTotal > 0) {
+              const tot = detectedPhotoAmount + estTotal;
+              setDetectedPhotoAmount(tot);
+              setAmount(String(tot));
+            }
+          }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
         const warn = curr && boxCurr && curr !== boxCurr ? `\n⛔ تنبيه: الصورة (${curr}) والصندوق (${boxCurr})!` : "";
