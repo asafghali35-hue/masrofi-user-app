@@ -104,6 +104,64 @@ export function analyzeBanknotes(up: string, combined: string[]) {
     // 2. إذا لم تُقرأ الكلمة، نختار الفئة الأكثر تكراراً في زوايا الورقة
     if (singleDenom === 0) {
       let bestDenom = 0;
+      let bestDenom = 0;
+
+    if (/\bONE\s+DOLLAR\b|\bTHE\s+UNITED\s+STATES\s+OF\s+AMERICA[\s\S]{0,60}\bONE\b/i.test(denomText)) {
+      bestDenom = 1;
+    } else if (/\bFIVE\s+DOLLARS\b/i.test(denomText)) {
+      bestDenom = 5;
+    } else if (/\bTEN\s+DOLLARS\b/i.test(denomText)) {
+      bestDenom = 10;
+    } else if (/\bTWENTY\s+DOLLARS\b/i.test(denomText)) {
+      bestDenom = 20;
+    } else if (/\bFIFTY\s+DOLLARS\b/i.test(denomText)) {
+      bestDenom = 50;
+    } else if (/\bONE\s+HUNDRED\s+DOLLARS\b|\b100\s+DOLLARS\b/i.test(denomText)) {
+      bestDenom = 100;
+    }
+
+    if (!bestDenom) {
+      let bestScore = 0;
+      const validDenoms =;
+      for (const d of validDenoms) {
+        const matches = denomText.match(new RegExp("\\b" + d + "\\b", "g")) || [];
+        if (matches.length > bestScore) {
+          bestScore = matches.length;
+          bestDenom = d;
+        }
+      }
+    }
+
+    singleDenom = bestDenom;
+    estTotal = singleDenom;
+  } else if (curr) {
+    let denoms = new Array(100, 50, 20, 10, 5, 2, 1);
+    if (curr === "EUR") denoms = new Array(500, 200, 100, 50, 20, 10, 5);
+    else if (curr === "GBP") denoms = new Array(50, 20, 10, 5);
+    else if (curr === "SAR" || curr === "AED") denoms = new Array(1000, 500, 200, 100, 50, 20, 10, 5, 1);
+    else if (curr === "EGP") denoms = new Array(200, 100, 50, 20, 10, 5, 1);
+
+    const wordMap: Record<number, RegExp> = {
+      100: /\b(ONE\s+HUNDRED|HUNDRED\s+DOLLARS|HUNDRED\s+POUNDS|مائة|مئة)\b/,
+      50: /\b(FIFTY\s+DOLLARS|FIFTY\s+POUNDS|FIFTY|خمسون|خمسين)\b/,
+      20: /\b(TWENTY\s+DOLLARS|TWENTY\s+POUNDS|TWENTY|عشرون|عشرين)\b/,
+      10: /\b(TEN\s+DOLLARS|TEN\s+POUNDS|عشرة|عشر)\b/,
+      5: /\b(FIVE\s+DOLLARS|FIVE\s+POUNDS|خمسة|خمس)\b/,
+      2: /\b(TWO\s+DOLLARS)\b/,
+      1: /\b(ONE\s+DOLLAR|ONE\s+POUND|واحد)\b/,
+    };
+
+    // 1. الأولوية القصوى للكلمات المكتوبة على الورقة (مثل ONE DOLLAR أو TWENTY DOLLARS)
+    for (const d of denoms) {
+      if (wordMap[d] && wordMap[d].test(cleanText)) {
+        singleDenom = d;
+        break;
+      }
+    }
+
+    // 2. إذا لم تُقرأ الكلمة، نختار الفئة الأكثر تكراراً في زوايا الورقة
+    if (singleDenom === 0) {
+      let bestDenom = 0;
       let bestScore = 0;
       for (const d of denoms) {
         const matches = denomText.match(new RegExp("\\b" + d + "\\b", "g")) || [];
