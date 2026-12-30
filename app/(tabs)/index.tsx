@@ -2876,7 +2876,7 @@ function TransactionModal({
           setReturnPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }]);
           photoAccepted = true;
-          const validUsdDenoms =;
+          const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
           const detectedVal = Number(singleDenom || estTotal || 0);
           if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
             const prevRet = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
@@ -2887,7 +2887,7 @@ function TransactionModal({
           setCurrencyPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرفقة " + tag }]);
           photoAccepted = true;
-          const validUsdDenoms =;
+          const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
           const detectedVal = Number(singleDenom || estTotal || 0);
           if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
             const currentAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
