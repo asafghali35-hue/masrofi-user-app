@@ -2769,6 +2769,48 @@ function TransactionModal({
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [customQuickAmt, setCustomQuickAmt] = useState<string>("");
+  const handleLiveScanComplete = async (scan: LiveScanResult) => {
+    const isReturnNote = liveScannerState.isReturn;
+    setLiveScannerState({ visible: false, isReturn: false });
+    try {
+      let savedUri = scan.uri;
+      if (FileSystem.documentDirectory) {
+        const dest = FileSystem.documentDirectory + (isReturnNote ? "return_" : "banknote_") + Date.now() + ".jpg";
+        await FileSystem.copyAsync({ from: scan.uri, to: dest });
+        savedUri = dest;
+      }
+      const tag = scan.serials.length > 0 ? " [" + scan.serials.join(", ") + "]" : "";
+      if (scan.serials.length > 0) {
+        setSerialNumbersText((prev) => {
+          const existing = prev ? prev.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean) : new Array();
+          return Array.from(new Set(existing.concat(scan.serials))).join("\n");
+        });
+      }
+      if (isReturnNote) {
+        setReturnPhotos((prev) => prev.concat(savedUri));
+        setAttachments((prev) => prev.concat({ type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }));
+        if (scan.estTotal > 0) {
+          const prevRet = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+          if (typeof onChangeReturnAmount === "function") onChangeReturnAmount(String(prevRet + scan.estTotal));
+          if (typeof onChangeReturnCurrency === "function") onChangeReturnCurrency(scan.curr || "USD");
+        }
+      } else {
+        setCurrencyPhotos((prev) => prev.concat(savedUri));
+        setAttachments((prev) => prev.concat({ type: "image", uri: savedUri, name: "صور عملة مرفقة " + tag }));
+        if (scan.estTotal > 0) {
+          const curA = Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0;
+          const nextTotal = curA + scan.estTotal;
+          setAmount(String(nextTotal));
+          if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal));
+          setDetectedPhotoAmount((prev) => prev + scan.estTotal);
+          if (scan.curr && typeof setInputCurrency === "function") setInputCurrency(scan.curr);
+          setDenomPickerState({ visible: false, serialText: scan.serials.join(", "), detectedGuess: scan.estTotal, isReturn: false, curr: scan.curr || "USD" });
+        } else {
+          setDenomPickerState({ visible: true, serialText: scan.serials.join(", "), detectedGuess: 0, isReturn: false, curr: scan.curr || "USD" });
+        }
+      }
+    } catch {}
+  };
   const [liveScannerState, setLiveScannerState] = useState<{ visible: boolean; isReturn: boolean }>({ visible: false, isReturn: false });
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
