@@ -2807,10 +2807,14 @@ function TransactionModal({
             setDetails(noteLine);
           }
           if (scan.curr) {
-            if (typeof setInputCurrency === "function") setInputCurrency(scan.curr);
+            const targetC = String(scan.curr).toUpperCase();
             if (typeof setAccountId === "function" && Array.isArray(accounts)) {
-              const matchedAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === String(scan.curr).toUpperCase());
+              const matchedAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === targetC);
               if (matchedAcc) setAccountId(matchedAcc.id);
+            }
+            if (typeof setInputCurrency === "function") {
+              setInputCurrency(targetC);
+              setTimeout(() => setInputCurrency(targetC), 120);
             }
           }
           setDenomPickerState({ visible: false, serialText: scan.serials.join(", "), detectedGuess: scan.estTotal, isReturn: false, curr: scan.curr || "USD" });
