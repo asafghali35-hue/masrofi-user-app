@@ -2817,7 +2817,7 @@ function TransactionModal({
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
   async function processBanknoteSource(useGallery: boolean, isReturnNote = false) {
     if (!useGallery) {
-      setLiveScannerState({ visible: true, isReturn: Boolean(isReturnNote) });
+      setTimeout(() => setLiveScannerState({ visible: true, isReturn: Boolean(isReturnNote) }), 120);
       return;
     }
     try {
@@ -2825,7 +2825,7 @@ function TransactionModal({
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.85, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.35, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.35, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       let asset: any = result.assets[0];
       if (asset && asset.uri) {
@@ -2834,7 +2834,7 @@ function TransactionModal({
           if (asset.height && asset.width && asset.height > asset.width) {
             actions.push({ rotate: -90 });
           }
-          actions.push({ resize: { width: 1600 } });
+          actions.push({ resize: { width: 1100 } });
           const resized = await ImageManipulator.manipulateAsync(
             asset.uri,
             actions,
@@ -3698,7 +3698,13 @@ function TransactionModal({
               </Pressable>
             </View>
           </View>
-<UsdDenomPickerModal
+<LiveBanknoteScanner
+        visible={liveScannerState.visible}
+        onClose={() => setLiveScannerState((p) => ({ ...p, visible: false }))}
+        onCaptureComplete={handleLiveScanComplete}
+        onPickFromGallery={() => pickBanknoteFromGallery(liveScannerState.isReturn)}
+      />
+      <UsdDenomPickerModal
         visible={denomPickerState.visible}
         serialText={denomPickerState.serialText}
         detectedGuess={denomPickerState.detectedGuess}
@@ -3716,16 +3722,7 @@ function TransactionModal({
           setDenomPickerState((prev) => ({ ...prev, visible: false }));
         }}
       />
-      
-    
-    
-      <LiveBanknoteScanner
-        visible={liveScannerState.visible}
-        onClose={() => setLiveScannerState((p) => ({ ...p, visible: false }))}
-        onCaptureComplete={handleLiveScanComplete}
-        onPickFromGallery={() => pickBanknoteFromGallery(liveScannerState.isReturn)}
-      />
-    </View>
+</View>
       </Modal>
     </Modal>
   );
