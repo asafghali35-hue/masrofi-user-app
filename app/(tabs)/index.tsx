@@ -2711,7 +2711,7 @@ function TransactionModal({
     });
   }, []);
   const [calculatorValue, setCalculatorValue] = useState(amount || "");
-  const [inputCurrency, setInputCurrency] = useState(displayCurrency);
+  const [inputCurrency, setCurrency] = useState(displayCurrency);
   const [locationEnabled, setLocationEnabled] = useState(false);
   const inputUsdPerUnit =
     exchangeRates[inputCurrency] ?? DEFAULT_USD_PER_UNIT[inputCurrency] ?? 1;
@@ -2803,7 +2803,7 @@ function TransactionModal({
           setAmount(String(nextTotal));
           if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal));
           setDetectedPhotoAmount((prev) => prev + scan.estTotal);
-          if (scan.curr && typeof setInputCurrency === "function") setInputCurrency(scan.curr);
+          if (scan.curr && typeof setCurrency === "function") setCurrency(scan.curr);
           setDenomPickerState({ visible: false, serialText: scan.serials.join(", "), detectedGuess: scan.estTotal, isReturn: false, curr: scan.curr || "USD" });
         } else {
           setDenomPickerState({ visible: true, serialText: scan.serials.join(", "), detectedGuess: 0, isReturn: false, curr: scan.curr || "USD" });
@@ -2941,7 +2941,7 @@ function TransactionModal({
             const currentAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             setAmount(String(currentAmt + detectedVal));
             setDetectedPhotoAmount((prev) => prev + detectedVal);
-            if (curr && typeof setInputCurrency === "function") setInputCurrency(curr);
+            if (curr && typeof setCurrency === "function") setCurrency(curr);
             setDenomPickerState({
               visible: false,
               serialText: combined.join(", "),
@@ -3056,7 +3056,7 @@ function TransactionModal({
               style={styles.calculatorButton}
               onPress={() => {
                 setCalculatorValue(amount);
-                setInputCurrency(displayCurrency);
+                setCurrency(displayCurrency);
                 setCalculatorVisible(true);
               }}
             >
@@ -3087,7 +3087,7 @@ function TransactionModal({
                       key={cur}
                       onPress={() => {
                         try {
-    setInputCurrency(cur);
+    setCurrency(cur);
     const matched = (accounts || []).filter((a) => detectAccountCurrency(a).toUpperCase() === cur);
     if (matched.length > 0) setAccountId(matched[0].id);
     else setAccountId("");
@@ -3429,7 +3429,7 @@ function TransactionModal({
                             const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
                             setAmount(String(curA + val)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(curA + val));
                             setDetectedPhotoAmount((prev) => prev + val);
-                            if (typeof setInputCurrency === "function") setInputCurrency("USD");
+                            if (typeof setCurrency === "function") setCurrency("USD");
                             setDenomPickerState((prev) => ({ ...prev, visible: false }));
                           }}
                           style={{
@@ -3647,7 +3647,7 @@ function TransactionModal({
               {CURRENCY_OPTIONS.map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => { setInputCurrency(item); const found = accounts.find((a) => detectAccountCurrency(a).toUpperCase() === item.toUpperCase()); if (found) setAccountId(found.id); }}
+                  onPress={() => { setCurrency(item); const found = accounts.find((a) => detectAccountCurrency(a).toUpperCase() === item.toUpperCase()); if (found) setAccountId(found.id); }}
                   style={[
                     styles.calculatorCurrencyChip,
                     inputCurrency === item &&

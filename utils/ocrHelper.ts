@@ -103,5 +103,24 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
     }
   }
 
+  // إذا كانت الفئة >= 1000 (مثل 20000 أو 50000 أو 100000) فهي ليرة لبنانية LBP حتمياً
+  if (estTotal >= 1000 || singleDenom >= 1000) {
+    curr = "LBP";
+  } else if (curr === "USD" && estTotal === 0) {
+    const compactDigits = cleanText.replace(/[,\.\s]/g, "");
+    const lbpList = new Array(100000, 50000, 20000, 10000, 5000, 1000);
+    const matchedLbp: number[] = new Array();
+    for (const d of lbpList) {
+      if (compactDigits.includes(String(d))) matchedLbp.push(d);
+    }
+    if (matchedLbp.length > 0) {
+      curr = "LBP";
+      const count = dedup.length > 0 ? Math.min(matchedLbp.length, dedup.length) : matchedLbp.length;
+      const active = matchedLbp.slice(0, count);
+      while (active.length < dedup.length) active.push(active[0]);
+      estTotal = active.reduce((a, b) => a + b, 0);
+      singleDenom = active.length === 1 ? active[0] : estTotal;
+    }
+  }
   return { curr, dedup, singleDenom, estTotal };
 }
