@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { MaterialIcons } from "@expo/vector-icons";
+import * as ImageManipulator from "expo-image-manipulator";
 import { analyzeBanknotes } from "../utils/ocrHelper";
 
 let TextRecognition: any = null;
@@ -89,13 +90,54 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
     return () => clearInterval(timer);
   }, [visible, permission?.granted]);
 
+  
+  const recognizeWithFallback = async (uri: string, b64?: string): Promise<string> => {
+    let targetUri = uri;
+    let targetB64 = b64;
+    try {
+      const rot = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize: { width: 1100 } }],
+        { compress: 0.4, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+      );
+      if (rot?.uri) targetUri = rot.uri;
+      if (rot?.base64) targetB64 = rot.base64;
+    } catch {}
+
+    let txt = "";
+    if (TextRecognition?.recognize) {
+      try {
+        const r = await TextRecognition.recognize(targetUri);
+        txt = String(r?.text || "");
+      } catch {}
+    }
+
+    if (extractSerials(txt).length === 0 && targetB64) {
+      try {
+        const fd = new FormData();
+        fd.append("base64Image", "data:image/jpeg;base64," + targetB64);
+        fd.append("language", "eng");
+        fd.append("isOverlayRequired", "false");
+        fd.append("OCREngine", "2");
+        const res = await fetch("https://ocr.space", {
+          method: "POST",
+          headers: { apikey: "K89962285488957" },
+          body: fd,
+        });
+        const data = await res.json();
+        const cloudTxt = String(data?.ParsedResults?.[0]?.ParsedText || "");
+        if (cloudTxt.trim()) txt = (txt ? txt + "\n" : "") + cloudTxt;
+      } catch {}
+    }
+    return txt;
+  };
+
   const manualSnap = async () => {
     if (doneRef.current || !cameraRef.current) return;
     doneRef.current = true;
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85, base64: true });
-      let txt = "";
-      if (photo?.uri && TextRecognition?.recognize) { const r = await TextRecognition.recognize(photo.uri); txt = String(r?.text || ""); }
+      const txt = photo?.uri ? await recognizeWithFallback(photo.uri, photo.base64) : "";
       const ser = extractSerials(txt);
       const an = analyzeBanknotes(txt, ser);
       onCaptureComplete({ uri: photo.uri, base64: photo.base64, rawText: txt, serials: an.dedup.length > 0 ? an.dedup : ser, curr: an.curr || "USD", singleDenom: an.singleDenom || 0, estTotal: an.estTotal || 0 });
