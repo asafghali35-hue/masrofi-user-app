@@ -55,7 +55,12 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
     }
 
     // 2. رصد أرقام الزوايا (100, 50, 20, 10, 5, 1) الملتصقة أو المنفصلة
-    const numTokens = body.match(/(?<![0-9])(100|50|20|10|5|1)(?![0-9])/g) || [];
+    // دعم قراءة رقم 1 حتى لو التقطه OCR كـ I أو l بجانب الزوايا، مع استبعاد B2
+    const cleanedCorners = body.replace(/\b[A-Z]2\b/g, " ");
+    const numTokens = cleanedCorners.match(/(?<![0-9])(100|50|20|10|5|1)(?![0-9])/g) || new Array();
+    if (!numTokens.includes("1") && /\bONE\b|WASHINGTON|FEDERAL\s+RESERVE\s+NOTE[\s\S]{0,80}\b1\b/i.test(cleanedCorners)) {
+      numTokens.push("1");
+    }
     const freq: Record<number, number> = { 100: 0, 50: 0, 20: 0, 10: 0, 5: 0, 1: 0 };
     for (const tok of numTokens) {
       const v = Number(tok);
