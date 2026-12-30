@@ -2802,10 +2802,16 @@ function TransactionModal({
           const nextTotal = curA + scan.estTotal;
           setAmount(String(nextTotal)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal)); setTimeout(() => { setAmount(String(nextTotal)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal)); }, 80);
           setDetectedPhotoAmount((prev) => prev + scan.estTotal);
-          if (scan.curr && typeof setAccountId === "function" && Array.isArray(accounts)) {
-            const targetCurr = String(scan.curr).toUpperCase();
-            const matchedAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === targetCurr);
-            if (matchedAcc) setAccountId(matchedAcc.id);
+          if (typeof setDetails === "function" && !String(details || "").trim()) {
+            const noteLine = "مبلغ " + scan.estTotal + " " + (scan.curr === "LBP" ? "ل.ل" : scan.curr) + (scan.serials.length ? " | تسلسلي: " + scan.serials.join(", ") : "");
+            setDetails(noteLine);
+          }
+          if (scan.curr) {
+            if (typeof setInputCurrency === "function") setInputCurrency(scan.curr);
+            if (typeof setAccountId === "function" && Array.isArray(accounts)) {
+              const matchedAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === String(scan.curr).toUpperCase());
+              if (matchedAcc) setAccountId(matchedAcc.id);
+            }
           }
           setDenomPickerState({ visible: false, serialText: scan.serials.join(", "), detectedGuess: scan.estTotal, isReturn: false, curr: scan.curr || "USD" });
         } else {
