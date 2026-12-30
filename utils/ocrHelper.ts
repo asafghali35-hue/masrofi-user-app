@@ -85,12 +85,21 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
     }
   } else if (curr === "LBP") {
     const lbpDenoms = new Array(100000, 50000, 20000, 10000, 5000, 1000);
+    const foundLbp: number[] = new Array();
+    const compactNumText = cleanText.replace(/[,\.\s]/g, "");
     for (const d of lbpDenoms) {
-      if (cleanText.includes(String(d)) || cleanText.includes(d.toLocaleString())) {
-        singleDenom = d;
-        estTotal = d * Math.max(1, dedup.length);
-        break;
+      if (compactNumText.includes(String(d))) {
+        foundLbp.push(d);
       }
+    }
+    if (foundLbp.length > 0) {
+      const sliceCount = dedup.length > 0 ? Math.min(foundLbp.length, dedup.length) : foundLbp.length;
+      const activeLbp = foundLbp.slice(0, sliceCount);
+      while (activeLbp.length < dedup.length) {
+        activeLbp.push(activeLbp[0]);
+      }
+      estTotal = activeLbp.reduce((sum, v) => sum + v, 0);
+      singleDenom = activeLbp.length === 1 ? activeLbp[0] : estTotal;
     }
   }
 

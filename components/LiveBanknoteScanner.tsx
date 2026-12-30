@@ -14,6 +14,7 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
   const cameraRef = useRef<any>(null);
   const busyRef = useRef(false);
   const doneRef = useRef(false);
+  const prevFrameSerialsRef = useRef<string[]>([]);
   const [liveSerials, setLiveSerials] = useState<string[]>([]);
   const [liveAmount, setLiveAmount] = useState<number>(0);
   const [liveCurr, setLiveCurr] = useState<string>("USD");
@@ -21,7 +22,7 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
   const [torch, setTorch] = useState<boolean>(false);
   useEffect(() => {
     if (visible) {
-      doneRef.current = false; busyRef.current = false; setLiveSerials([]); setLiveAmount(0); setLiveCurr("USD");
+      doneRef.current = false; busyRef.current = false; prevFrameSerialsRef.current = []; setLiveSerials([]); setLiveAmount(0); setLiveCurr("USD");
       setStatusMsg("وجّه الكاميرا نحو العملات النقدية...");
       if (permission && !permission.granted) requestPermission();
     }
@@ -59,10 +60,28 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
           const an = analyzeBanknotes(txt, ser);
           const finalS = an.dedup.length > 0 ? an.dedup : ser;
           if (finalS.length > 0) {
-            setLiveSerials(finalS); setLiveAmount(an.estTotal || 0); setLiveCurr(an.curr || "USD");
-            doneRef.current = true;
-            try { Vibration.vibrate(70); } catch {}
-            onCaptureComplete({ uri: photo.uri, base64: photo.base64, rawText: txt, serials: finalS, curr: an.curr || "USD", singleDenom: an.singleDenom || 0, estTotal: an.estTotal || 0 });
+            // الإبقاء فقط على الأرقام التسلسلية التي تطابقت حرفياً في إطارين متتاليين (دقة 100%)
+            const confirmedSerials = finalS.filter((s) => prevFrameSerialsRef.current.includes(s));
+            prevFrameSerialsRef.current = finalS;
+            setLiveSerials(confirmedSerials.length > 0 ? confirmedSerials : finalS);
+            setLiveAmount(an.estTotal || 0);
+            setLiveCurr(an.curr || "USD");
+            if (confirmedSerials.length > 0) {
+              const verifiedAnalysis = analyzeBanknotes(txt, confirmedSerials);
+              doneRef.current = true;
+              try { Vibration.vibrate(70); } catch {}
+              onCaptureComplete({
+                uri: photo.uri,
+                base64: photo.base64,
+                rawText: txt,
+                serials: confirmedSerials,
+                curr: verifiedAnalysis.curr || "USD",
+                singleDenom: verifiedAnalysis.singleDenom || 0,
+                estTotal: verifiedAnalysis.estTotal || 0,
+              });
+            } else {
+              setStatusMsg("تم رصد الرقم — ثبّت اليد لحظة لتأكيد التطابق الدقيق...");
+            }
           }
         }
       } catch {} finally { busyRef.current = false; }

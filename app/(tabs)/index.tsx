@@ -2816,6 +2816,10 @@ function TransactionModal({
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
   async function processBanknoteSource(useGallery: boolean, isReturnNote = false) {
+    if (!useGallery) {
+      setLiveScannerState({ visible: true, isReturn: Boolean(isReturnNote) });
+      return;
+    }
     try {
       if (!useGallery) {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
