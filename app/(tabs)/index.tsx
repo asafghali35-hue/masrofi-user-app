@@ -2767,6 +2767,7 @@ function TransactionModal({
   const [denomPickerState, setDenomPickerState] = useState<{ visible: boolean; serialText: string; detectedGuess: number; isReturn: boolean; curr: string }>({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
+  const [customQuickAmt, setCustomQuickAmt] = useState<string>("");
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
@@ -2872,11 +2873,21 @@ function TransactionModal({
               const estTotal = resNote.estTotal;
               const tag = `[VAULT|${isReturnNote ? "RET" : "MAIN"}|${curr || "LBP"}|${singleDenom || estTotal}|${combined.join(",")}]`;
         if (isReturnNote) {
-            setReturnPhotos((prev) => [...prev, savedUri]);
-            setCurrencyPhotos((prev) => [...prev, savedUri]);
+          setReturnPhotos((prev) => [...prev, savedUri]);
+          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }]);
+          photoAccepted = true;
+          const validUsdDenoms =;
+          const detectedVal = Number(singleDenom || estTotal || 0);
+          if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
+            const prevRet = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+            if (typeof onChangeReturnAmount === "function") onChangeReturnAmount(String(prevRet + detectedVal));
+            if (typeof onChangeReturnCurrency === "function") onChangeReturnCurrency(curr || "USD");
+          }
+        } else {
+          setCurrencyPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرفقة " + tag }]);
           photoAccepted = true;
-          const validUsdDenoms = [1, 5, 10, 20, 50, 100];
+          const validUsdDenoms =;
           const detectedVal = Number(singleDenom || estTotal || 0);
           if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
             const currentAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
@@ -3360,23 +3371,17 @@ function TransactionModal({
                   </ScrollView>
                   <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#E2EFE8" }}>
                     <Text style={{ fontSize: 11, fontWeight: "700", color: denomPickerState.visible ? "#C0392B" : "#1E5631", textAlign: "right", marginBottom: 6 }}>
-                      {denomPickerState.visible ? "⚠️ تعذّر تحديد الفئة تلقائياً — اختر فئة الورقة لإضافتها للمبلغ:" : "⚡ إضافة فئة دولار سريعة للمبلغ:"}
+                      {denomPickerState.visible ? "⚠️ اختر فئة الورقة أو اكتب المبلغ لإضافته:" : "⚡ إضافة فئة سريعة أو مبلغ حر (مثل 21$):"}
                     </Text>
-                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, justifyContent: "space-between" }}>
-                      {[100, 50, 20, 10, 5, 1].map((val) => (
+                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, justifyContent: "space-between", marginBottom: 8 }}>
+                      {[1, 5, 10, 20, 50, 100].map((val) => (
                         <Pressable
                           key={"qdenom-" + val}
                           onPress={() => {
-                            if (denomPickerState.isReturn) {
-                              const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
-                              onChangeReturnAmount && onChangeReturnAmount(String(prevR + val));
-                              onChangeReturnCurrency && onChangeReturnCurrency("USD");
-                            } else {
-                              const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-                              setAmount(String(curA + val));
-                              setDetectedPhotoAmount((prev) => prev + val);
-                              if (typeof setInputCurrency === "function") setInputCurrency("USD");
-                            }
+                            const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+                            setAmount(String(curA + val));
+                            setDetectedPhotoAmount((prev) => prev + val);
+                            if (typeof setInputCurrency === "function") setInputCurrency("USD");
                             setDenomPickerState((prev) => ({ ...prev, visible: false }));
                           }}
                           style={{
@@ -3385,7 +3390,7 @@ function TransactionModal({
                             borderColor: "#1E6F50",
                             borderRadius: 8,
                             paddingVertical: 6,
-                            paddingHorizontal: 10,
+                            paddingHorizontal: 8,
                             minWidth: "14%",
                             alignItems: "center",
                           }}
@@ -3396,7 +3401,47 @@ function TransactionModal({
                         </Pressable>
                       ))}
                     </View>
-                  </View>
+                    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                      <TextInput
+                        value={customQuickAmt}
+                        onChangeText={setCustomQuickAmt}
+                        placeholder="أدخل مبلغاً حراً (مثلاً 21)"
+                        placeholderTextColor="#888"
+                        keyboardType="numeric"
+                        style={{
+                          flex: 1,
+                          backgroundColor: "#FFFFFF",
+                          borderWidth: 1,
+                          borderColor: "#1E6F50",
+                          borderRadius: 8,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          textAlign: "right",
+                          fontSize: 13,
+                          color: "#111",
+                        }}
+                      />
+                      <Pressable
+                        onPress={() => {
+                          const num = Number(String(customQuickAmt || "").replace(/[^0-9.]/g, "")) || 0;
+                          if (num > 0) {
+                            const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+                            setAmount(String(curA + num));
+                            setDetectedPhotoAmount((prev) => prev + num);
+                            setCustomQuickAmt("");
+                            setDenomPickerState((prev) => ({ ...prev, visible: false }));
+                          }
+                        }}
+                        style={{
+                          backgroundColor: "#1E6F50",
+                          borderRadius: 8,
+                          paddingVertical: 8,
+                          paddingHorizontal: 14,
+                        }}
+                      >
+                        <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 12 }}>+ إضافة</Text>
+                      </Pressable>
+                    </View></View>
                 </View>
               )}
               <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🔢 الأرقام التسلسلية للعملة (تُحفظ تلقائياً مع السند):</Text>
@@ -3508,19 +3553,10 @@ function TransactionModal({
                       text: "مسح الكل",
                       style: "destructive",
                       onPress: () => {
-                        setAmount("");
-                        setTitle("");
-                        setDetails("");
-                        setPartyName("");
-                        setCurrencyPhotos([]);
-                        setReturnPhotos([]);
-                        setAttachments([]);
-                        setSerialNumbersText("");
-                        setDetectedPhotoAmount(0);
-                        setDetectedPhotoCurrency("");
-                        if (onChangeReturnAmount) onChangeReturnAmount("");
+
+                        if (typeof onChangeReturnAmount === "function") onChangeReturnAmount("");
                         setDenomPickerState({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
-                      },
+                      }},
                     },
                   ]
                 );
