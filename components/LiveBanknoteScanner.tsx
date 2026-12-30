@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as ImageManipulator from "expo-image-manipulator";
@@ -15,170 +15,136 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
   const cameraRef = useRef<any>(null);
   const busyRef = useRef(false);
   const doneRef = useRef(false);
-  const prevFrameSerialsRef = useRef<string[]>([]);
   const [liveSerials, setLiveSerials] = useState<string[]>([]);
   const [liveAmount, setLiveAmount] = useState<number>(0);
   const [liveCurr, setLiveCurr] = useState<string>("USD");
-  const [statusMsg, setStatusMsg] = useState<string>("وجّه الكاميرا نحو العملات النقدية...");
+  const [statusMsg, setStatusMsg] = useState<string>("وجّه الكاميرا نحو العملات داخل الإطار...");
   const [torch, setTorch] = useState<boolean>(false);
+
   useEffect(() => {
     if (visible) {
-      doneRef.current = false; busyRef.current = false; prevFrameSerialsRef.current = []; setLiveSerials([]); setLiveAmount(0); setLiveCurr("USD");
-      setStatusMsg("وجّه الكاميرا نحو العملات النقدية...");
+      doneRef.current = false; busyRef.current = false; setLiveSerials([]); setLiveAmount(0); setLiveCurr("USD");
+      setStatusMsg("وجّه الكاميرا نحو العملات داخل الإطار...");
       if (permission && !permission.granted) requestPermission();
     }
   }, [visible]);
 
   const extractSerials = (raw: string): string[] => {
-    const ar: Record<string, string> = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
-    const norm = String(raw || "").replace(/[٠-٩]/g, d => ar[d] || d);
-    const found: string[] = [];
-    for (const ln of norm.split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
-      const m1 = ln.replace(/\s+/g, "").match(/[A-Z]{1,2}[0-9OQILSB]{8}[A-Z]/gi) || [];
-      const m2 = ln.match(/[A-Z]{1,2}[\s\-]*[0-9OQILSB]{7,9}[\s\-]*[A-Z]?/gi) || [];
-      for (const rm of [...m1, ...m2]) {
+    const ar: Record<string, string> = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
+    const norm = String(raw || "").replace(/[٠-٩]/g, (d) => ar[d] || d);
+    const found: string[] = new Array();
+    for (const ln of norm.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+      const m1 = ln.replace(/\s+/g, "").match(/[A-Z]{1,2}[0-9OQILSB]{8}[A-Z]/gi) || new Array();
+      const m2 = ln.match(/[A-Z]{1,2}[\s\-]*[0-9OQILSB]{7,9}[\s\-]*[A-Z]?/gi) || new Array();
+      for (const rm of m1.concat(m2)) {
         const cl = rm.replace(/[^A-Z0-9]/gi, "").toUpperCase();
         const pr = cl.match(/^[A-Z]{1,2}/)?.[0] || "";
         const bd = cl.slice(pr.length).replace(/[OQ]/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
         const fx = pr + bd;
-        if ((/^[A-Z]{1,2}\d{8}[A-Z]$/.test(fx) || /^\d{7,10}$/.test(fx)) && !found.includes(fx)) found.push(fx);
+        if ((/^[A-Z]{1,2}\d{8}[A-Z]$/.test(fx) || /^[A-Z]?\d{7,10}$/.test(fx)) && !found.includes(fx)) found.push(fx);
       }
     }
     return found;
   };
+  const scanBoth = async (uri: string, b64?: string): Promise<string> => {
+    let txt = ""; let bUri = uri; let b64Out = b64;
+    try {
+      const n = await ImageManipulator.manipulateAsync(uri, [{ resize: { width: 1100 } }], { compress: 0.4, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+      if (n?.uri) bUri = n.uri; if (n?.base64) b64Out = n.base64;
+    } catch {}
+    if (TextRecognition?.recognize) { try { const r1 = await TextRecognition.recognize(bUri); if (r1?.text) txt += String(r1.text) + "\n"; } catch {} }
+    if (extractSerials(txt).length === 0) {
+      try {
+        const rot = await ImageManipulator.manipulateAsync(bUri, [{ rotate: -90 }], { compress: 0.4, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+        if (rot?.uri && TextRecognition?.recognize) { const r2 = await TextRecognition.recognize(rot.uri); if (r2?.text) txt += String(r2.text) + "\n"; }
+        if (rot?.base64) b64Out = rot.base64;
+      } catch {}
+    }
+    if (extractSerials(txt).length === 0 && b64Out) {
+      try {
+        const fd = new FormData();
+        fd.append("base64Image", "data:image/jpeg;base64," + b64Out);
+        fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", "2");
+        const res = await fetch("https://ocr.space", { method: "POST", headers: { apikey: "K89962285488957" }, body: fd });
+        const d = await res.json();
+        const cTxt = String(d?.ParsedResults?.[0]?.ParsedText || "");
+        if (cTxt.trim()) txt += cTxt + "\n";
+      } catch {}
+    }
+    return txt;
+  };
+
   useEffect(() => {
     if (!visible || !permission?.granted) return;
     const timer = setInterval(async () => {
       if (busyRef.current || doneRef.current || !cameraRef.current) return;
       busyRef.current = true;
       try {
-        const photo = await cameraRef.current.takePictureAsync({ quality: 0.72, base64: true, shutterSound: false });
+        const photo = await cameraRef.current.takePictureAsync({ quality: 0.65, base64: true, shutterSound: false });
         if (!photo?.uri || doneRef.current) return;
-        const txt = await recognizeWithFallback(photo.uri, photo.base64);
-        if (txt.trim()) {
+        const txt = await scanBoth(photo.uri, photo.base64);
+        if (txt.trim() && !doneRef.current) {
           const ser = extractSerials(txt);
           const an = analyzeBanknotes(txt, ser);
           const finalS = an.dedup.length > 0 ? an.dedup : ser;
           if (finalS.length > 0) {
-            // الإبقاء فقط على الأرقام التسلسلية التي تطابقت حرفياً في إطارين متتاليين (دقة 100%)
-            const confirmedSerials = finalS.filter((s) => prevFrameSerialsRef.current.includes(s));
-            prevFrameSerialsRef.current = finalS;
-            setLiveSerials(confirmedSerials.length > 0 ? confirmedSerials : finalS);
-            setLiveAmount(an.estTotal || 0);
-            setLiveCurr(an.curr || "USD");
-            if (confirmedSerials.length > 0) {
-              const verifiedAnalysis = analyzeBanknotes(txt, confirmedSerials);
-              doneRef.current = true;
-              try { Vibration.vibrate(70); } catch {}
-              onCaptureComplete({
-                uri: photo.uri,
-                base64: photo.base64,
-                rawText: txt,
-                serials: confirmedSerials,
-                curr: verifiedAnalysis.curr || "USD",
-                singleDenom: verifiedAnalysis.singleDenom || 0,
-                estTotal: verifiedAnalysis.estTotal || 0,
-              });
-            } else {
-              setStatusMsg("تم رصد الرقم — ثبّت اليد لحظة لتأكيد التطابق الدقيق...");
-            }
+            setLiveSerials(finalS); setLiveAmount(an.estTotal || 0); setLiveCurr(an.curr || "USD");
+            doneRef.current = true;
+            try { Vibration.vibrate(70); } catch {}
+            onCaptureComplete({ uri: photo.uri, base64: photo.base64, rawText: txt, serials: finalS, curr: an.curr || "USD", singleDenom: an.singleDenom || 0, estTotal: an.estTotal || 0 });
           }
         }
       } catch {} finally { busyRef.current = false; }
-    }, 850);
+    }, 900);
     return () => clearInterval(timer);
   }, [visible, permission?.granted]);
-
-  
-  const recognizeWithFallback = async (uri: string, b64?: string): Promise<string> => {
-    let targetUri = uri;
-    let targetB64 = b64;
-    try {
-      const rot = await ImageManipulator.manipulateAsync(
-        uri,
-        [{ resize: { width: 1100 } }],
-        { compress: 0.4, format: ImageManipulator.SaveFormat.JPEG, base64: true }
-      );
-      if (rot?.uri) targetUri = rot.uri;
-      if (rot?.base64) targetB64 = rot.base64;
-    } catch {}
-
-    let txt = "";
-    if (TextRecognition?.recognize) {
-      try {
-        const r = await TextRecognition.recognize(targetUri);
-        txt = String(r?.text || "");
-      } catch {}
-    }
-
-    if (extractSerials(txt).length === 0 && targetB64) {
-      try {
-        const fd = new FormData();
-        fd.append("base64Image", "data:image/jpeg;base64," + targetB64);
-        fd.append("language", "eng");
-        fd.append("isOverlayRequired", "false");
-        fd.append("OCREngine", "2");
-        const res = await fetch("https://ocr.space", {
-          method: "POST",
-          headers: { apikey: "K89962285488957" },
-          body: fd,
-        });
-        const data = await res.json();
-        const cloudTxt = String(data?.ParsedResults?.[0]?.ParsedText || "");
-        if (cloudTxt.trim()) txt = (txt ? txt + "\n" : "") + cloudTxt;
-      } catch {}
-    }
-    return txt;
-  };
-
   const manualSnap = async () => {
     if (doneRef.current || !cameraRef.current) return;
     doneRef.current = true;
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85, base64: true });
-      const txt = photo?.uri ? await recognizeWithFallback(photo.uri, photo.base64) : "";
+      setStatusMsg("جاري استخراج الرقم التسلسلي والمبلغ...");
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.75, base64: true });
+      const txt = photo?.uri ? await scanBoth(photo.uri, photo.base64) : "";
       const ser = extractSerials(txt);
       const an = analyzeBanknotes(txt, ser);
       onCaptureComplete({ uri: photo.uri, base64: photo.base64, rawText: txt, serials: an.dedup.length > 0 ? an.dedup : ser, curr: an.curr || "USD", singleDenom: an.singleDenom || 0, estTotal: an.estTotal || 0 });
     } catch { doneRef.current = false; }
   };
+
   if (!visible) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 99999, elevation: 99999, backgroundColor: "#000" }]}>
-      <View style={styles.container}>
-        {!permission ? <View style={styles.centerBox}><ActivityIndicator size="large" color="#2ECC71" /></View> : !permission.granted ? (
-          <View style={styles.centerBox}>
-            <Text style={styles.permText}>يرجى السماح للكاميرا بمسح العملات</Text>
-            <Pressable style={styles.permBtn} onPress={requestPermission}><Text style={styles.permBtnText}>تفعيل الكاميرا</Text></Pressable>
-            <Pressable style={[styles.permBtn, { backgroundColor: "#455A64", marginTop: 10 }]} onPress={onClose}><Text style={styles.permBtnText}>إغلاق</Text></Pressable>
+      {!permission ? <View style={styles.centerBox}><ActivityIndicator size="large" color="#2ECC71" /></View> : !permission.granted ? (
+        <View style={styles.centerBox}>
+          <Text style={styles.permText}>يرجى السماح للكاميرا بمسح العملات</Text>
+          <Pressable style={styles.permBtn} onPress={requestPermission}><Text style={styles.permBtnText}>تفعيل الكاميرا</Text></Pressable>
+          <Pressable style={[styles.permBtn, { backgroundColor: "#455A64", marginTop: 10 }]} onPress={onClose}><Text style={styles.permBtnText}>إغلاق</Text></Pressable>
+        </View>
+      ) : (
+        <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}>
+          <View style={styles.topBar}>
+            <Pressable onPress={onClose} style={styles.iconBtn}><MaterialIcons name="close" size={24} color="#FFF" /></Pressable>
+            <Text style={styles.headerTitle}>الماسح الفوري للعملات</Text>
+            <Pressable onPress={() => setTorch((t) => !t)} style={styles.iconBtn}><MaterialIcons name={torch ? "flash-on" : "flash-off"} size={24} color={torch ? "#FFD600" : "#FFF"} /></Pressable>
           </View>
-        ) : (
-          <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch}>
-            <View style={styles.topBar}>
-              <Pressable onPress={onClose} style={styles.iconBtn}><MaterialIcons name="close" size={24} color="#FFF" /></Pressable>
-              <Text style={styles.headerTitle}>الماسح الفوري للعملات</Text>
-              <Pressable onPress={() => setTorch(t => !t)} style={styles.iconBtn}><MaterialIcons name={torch ? "flash-on" : "flash-off"} size={24} color={torch ? "#FFD600" : "#FFF"} /></Pressable>
+          <View style={styles.frameWrapper}>
+            <View style={[styles.scanFrame, liveSerials.length > 0 && styles.scanFrameActive]}><View style={styles.scanLine} /></View>
+            <View style={styles.badgeBox}>
+              <Text style={styles.statusText}>{statusMsg}</Text>
+              {liveSerials.length > 0 && <Text style={styles.detectedText}>{liveSerials.join(" • ")} {liveAmount > 0 ? "| " + liveAmount + " " + liveCurr : ""}</Text>}
             </View>
-            <View style={styles.frameWrapper}>
-              <View style={[styles.scanFrame, liveSerials.length > 0 && styles.scanFrameActive]}><View style={styles.scanLine} /></View>
-              <View style={styles.badgeBox}>
-                <Text style={styles.statusText}>{statusMsg}</Text>
-                {liveSerials.length > 0 && <Text style={styles.detectedText}>{liveSerials.join(" • ")} {liveAmount > 0 ? `| ${liveAmount} ${liveCurr}` : ""}</Text>}
-              </View>
-            </View>
-            <View style={styles.bottomBar}>
-              <Pressable onPress={() => { onClose(); setTimeout(onPickFromGallery, 150); }} style={styles.secondaryBtn}><MaterialIcons name="photo-library" size={20} color="#FFF" /><Text style={styles.btnLabel}>المعرض</Text></Pressable>
-              <Pressable onPress={manualSnap} style={styles.captureBtn}><View style={styles.captureInner} /></Pressable>
-              <View style={{ width: 76 }} />
-            </View>
-          </CameraView>
-        )}
-      </View>
+          </View>
+          <View style={styles.bottomBar}>
+            <Pressable onPress={() => { onClose(); setTimeout(onPickFromGallery, 150); }} style={styles.secondaryBtn}><MaterialIcons name="photo-library" size={20} color="#FFF" /><Text style={styles.btnLabel}>المعرض</Text></Pressable>
+            <Pressable onPress={manualSnap} style={styles.captureBtn}><View style={styles.captureInner} /></Pressable>
+            <View style={{ width: 76 }} />
+          </View>
+        </CameraView>
+      )}
     </View>
   );
 }
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#000" },
   centerBox: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
   permText: { color: "#FFF", fontSize: 16, textAlign: "center", marginBottom: 16 },
   permBtn: { backgroundColor: "#1E6F50", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 10 },

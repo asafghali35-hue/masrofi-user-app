@@ -2800,8 +2800,7 @@ function TransactionModal({
         if (scan.estTotal > 0) {
           const curA = Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0;
           const nextTotal = curA + scan.estTotal;
-          setAmount(String(nextTotal));
-          if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal));
+          setAmount(String(nextTotal)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal)); setTimeout(() => { setAmount(String(nextTotal)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal)); }, 80);
           setDetectedPhotoAmount((prev) => prev + scan.estTotal);
           if (scan.curr && typeof setAccountId === "function" && Array.isArray(accounts)) {
             const targetCurr = String(scan.curr).toUpperCase();
