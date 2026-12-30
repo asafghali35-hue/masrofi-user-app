@@ -3698,20 +3698,7 @@ function TransactionModal({
               </Pressable>
             </View>
           </View>
-
-      
-
-
-      
-
-    
-      <LiveBanknoteScanner
-        visible={liveScannerState.visible}
-        onClose={() => setLiveScannerState((p) => ({ ...p, visible: false }))}
-        onCaptureComplete={handleLiveScanComplete}
-        onPickFromGallery={() => pickBanknoteFromGallery(liveScannerState.isReturn)}
-      />
-      <UsdDenomPickerModal
+<UsdDenomPickerModal
         visible={denomPickerState.visible}
         serialText={denomPickerState.serialText}
         detectedGuess={denomPickerState.detectedGuess}
@@ -3731,6 +3718,13 @@ function TransactionModal({
       />
       
     
+    
+      <LiveBanknoteScanner
+        visible={liveScannerState.visible}
+        onClose={() => setLiveScannerState((p) => ({ ...p, visible: false }))}
+        onCaptureComplete={handleLiveScanComplete}
+        onPickFromGallery={() => pickBanknoteFromGallery(liveScannerState.isReturn)}
+      />
     </View>
       </Modal>
     </Modal>

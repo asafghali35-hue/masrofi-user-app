@@ -103,7 +103,7 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
   };
   if (!visible) return null;
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <View style={[StyleSheet.absoluteFill, { zIndex: 99999, elevation: 99999, backgroundColor: "#000" }]}>
       <View style={styles.container}>
         {!permission ? <View style={styles.centerBox}><ActivityIndicator size="large" color="#2ECC71" /></View> : !permission.granted ? (
           <View style={styles.centerBox}>
@@ -133,7 +133,7 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
           </CameraView>
         )}
       </View>
-    </Modal>
+    </View>
   );
 }
 const styles = StyleSheet.create({
