@@ -54,8 +54,7 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
       try {
         const photo = await cameraRef.current.takePictureAsync({ quality: 0.72, base64: true, shutterSound: false });
         if (!photo?.uri || doneRef.current) return;
-        let txt = "";
-        if (TextRecognition?.recognize) { const r = await TextRecognition.recognize(photo.uri); txt = String(r?.text || ""); }
+        const txt = await recognizeWithFallback(photo.uri, photo.base64);
         if (txt.trim()) {
           const ser = extractSerials(txt);
           const an = analyzeBanknotes(txt, ser);

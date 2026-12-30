@@ -2803,7 +2803,11 @@ function TransactionModal({
           setAmount(String(nextTotal));
           if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal));
           setDetectedPhotoAmount((prev) => prev + scan.estTotal);
-          if (scan.curr && typeof setCurrency === "function") setCurrency(scan.curr);
+          if (scan.curr && typeof setAccountId === "function" && Array.isArray(accounts)) {
+            const targetCurr = String(scan.curr).toUpperCase();
+            const matchedAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === targetCurr);
+            if (matchedAcc) setAccountId(matchedAcc.id);
+          }
           setDenomPickerState({ visible: false, serialText: scan.serials.join(", "), detectedGuess: scan.estTotal, isReturn: false, curr: scan.curr || "USD" });
         } else {
           setDenomPickerState({ visible: true, serialText: scan.serials.join(", "), detectedGuess: 0, isReturn: false, curr: scan.curr || "USD" });
@@ -3429,7 +3433,7 @@ function TransactionModal({
                             const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
                             setAmount(String(curA + val)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(curA + val));
                             setDetectedPhotoAmount((prev) => prev + val);
-                            if (typeof setCurrency === "function") setCurrency("USD");
+                            if (typeof setAccountId === "function" && Array.isArray(accounts)) { const usdAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === "USD"); if (usdAcc) setAccountId(usdAcc.id); }
                             setDenomPickerState((prev) => ({ ...prev, visible: false }));
                           }}
                           style={{
