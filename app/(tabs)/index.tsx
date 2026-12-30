@@ -3553,11 +3553,25 @@ function TransactionModal({
                       text: "مسح الكل",
                       style: "destructive",
                       onPress: () => {
-
-                        if (typeof onChangeReturnAmount === "function") onChangeReturnAmount("");
-                        setDenomPickerState({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
-                      }
-                    },
+                        try {
+                          if (typeof setAmount === "function") setAmount("");
+                          if (typeof setCalculatorValue === "function") setCalculatorValue("");
+                          if (typeof setDetails === "function") setDetails("");
+                          if (typeof setCategory === "function") setCategory("");
+                          if (typeof onChangeCategory === "function") onChangeCategory("");
+                          if (typeof setParty === "function") setParty("");
+                          if (typeof onChangeParty === "function") onChangeParty("");
+                          if (typeof setCurrencyPhotos === "function") setCurrencyPhotos([]);
+                          if (typeof setReturnPhotos === "function") setReturnPhotos([]);
+                          if (typeof setAttachments === "function") setAttachments([]);
+                          if (typeof setSerialNumbersText === "function") setSerialNumbersText("");
+                          if (typeof setCustomQuickAmt === "function") setCustomQuickAmt("");
+                          if (typeof setDetectedPhotoAmount === "function") setDetectedPhotoAmount(0);
+                          if (typeof setDetectedPhotoCurrency === "function") setDetectedPhotoCurrency("");
+                          if (typeof onChangeReturnAmount === "function") onChangeReturnAmount("");
+                          setDenomPickerState({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
+                        } catch (err) {}
+                      }},
                   ]
                 );
               }}
