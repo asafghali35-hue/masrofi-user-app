@@ -2777,7 +2777,7 @@ function TransactionModal({
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return Alert.alert("صلاحية الكاميرا", "يرجى السماح بالوصول إلى الكاميرا.");
       }
-      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.22, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.32, base64: true });
+      const result = useGallery ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, base64: true }) : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.85, base64: true });
       if (result.canceled || !result.assets?.[0]) return;
       let asset: any = result.assets[0];
       if (asset && asset.uri) {
@@ -2786,7 +2786,7 @@ function TransactionModal({
           if (asset.height && asset.width && asset.height > asset.width) {
             actions.push({ rotate: -90 });
           }
-          actions.push({ resize: { width: 1100 } });
+          actions.push({ resize: { width: 1600 } });
           const resized = await ImageManipulator.manipulateAsync(
             asset.uri,
             actions,
@@ -2878,7 +2878,7 @@ function TransactionModal({
           photoAccepted = true;
           const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
           const detectedVal = Number(singleDenom || estTotal || 0);
-          if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
+          if (detectedVal > 0 && detectedVal <= 10000) {
             const prevRet = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
             if (typeof onChangeReturnAmount === "function") onChangeReturnAmount(String(prevRet + detectedVal));
             if (typeof onChangeReturnCurrency === "function") onChangeReturnCurrency(curr || "USD");
@@ -2889,7 +2889,7 @@ function TransactionModal({
           photoAccepted = true;
           const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
           const detectedVal = Number(singleDenom || estTotal || 0);
-          if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
+          if (detectedVal > 0 && detectedVal <= 10000) {
             const currentAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
             setAmount(String(currentAmt + detectedVal));
             setDetectedPhotoAmount((prev) => prev + detectedVal);
@@ -3379,7 +3379,7 @@ function TransactionModal({
                           key={"qdenom-" + val}
                           onPress={() => {
                             const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-                            setAmount(String(curA + val));
+                            setAmount(String(curA + val)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(curA + val));
                             setDetectedPhotoAmount((prev) => prev + val);
                             if (typeof setInputCurrency === "function") setInputCurrency("USD");
                             setDenomPickerState((prev) => ({ ...prev, visible: false }));
@@ -3426,7 +3426,7 @@ function TransactionModal({
                           const num = Number(String(customQuickAmt || "").replace(/[^0-9.]/g, "")) || 0;
                           if (num > 0) {
                             const curA = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-                            setAmount(String(curA + num));
+                            setAmount(String(curA + num)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(curA + num));
                             setDetectedPhotoAmount((prev) => prev + num);
                             setCustomQuickAmt("");
                             setDenomPickerState((prev) => ({ ...prev, visible: false }));

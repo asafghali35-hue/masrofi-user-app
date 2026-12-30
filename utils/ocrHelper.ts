@@ -1,185 +1,105 @@
-function normalizeArabicDigits(str: string): string {
-  const ar = "٠١٢٣٤٥٦٧٨٩";
-  const fa = "۰۱۲۳۴۵۶۷۸۹";
-  return str
-    .replace(/[٠-٩]/g, (d) => String(ar.indexOf(d)))
-    .replace(/[۰-۹]/g, (d) => String(fa.indexOf(d)));
-}
+export function analyzeBanknotes(rawText: string, serials: string[]) {
+  const up = String(rawText || "").toUpperCase();
+  const cleanText = up.replace(/[|]/g, "I");
 
-export function analyzeBanknotes(up: string, combined: string[]) {
-  const normUp = normalizeArabicDigits(String(up || "")).toUpperCase();
-  const cleanText = normUp
-    .replace(/\b100\b/g, "100")
-    .replace(/\b50\b/g, "50")
-    .replace(/\b20\b/g, "20")
-    .replace(/\b10\b/g, "10")
-    .replace(/\b500\b/g, "500")
-    .replace(/\b200\b/g, "200");
-
-  // إزالة الأرقام التسلسلية والأرقام الطويلة وسنوات الطباعة حتى لا تلتبس مع فئة الورقة
-  let denomText = cleanText.replace(/[A-Z\u0621-\u064A]{1,2}[\s\-]*\d{6,12}[\s\-]*[A-Z\u0621-\u064A]?/g, " ");
-  denomText = denomText.replace(/\b\d{6,}\b/g, " ");
-  denomText = denomText.replace(/\b(19\d{2}|20[0-3]\d)\b/g, " ");
-  denomText = denomText.replace(/\b[A-Z]\d{1,3}\b/g, " ");
-
-  const isLbp = /BANQUE DU LIBAN|LIVRES|ليرة|لبنانية|مصرف لبنان|100[,.]?000|50[,.]?000|20[,.]?000|10[,.]?000|5[,.]?000|1[,.]?000/.test(cleanText);
-  const isSar = !isLbp && /SAUDI|RIYAL|SAMA|السعودي|ريال|مؤسسة النقد/.test(cleanText);
-  const isAed = !isLbp && !isSar && /EMIRATES|DIRHAM|درهم|الإمارات|المصرف المركزي/.test(cleanText);
-  const isGbp = !isLbp && !isSar && !isAed && /BANK OF ENGLAND|STERLING|POUNDS?\b|£/.test(cleanText) && !/EGYPT|المصري/.test(cleanText);
-  const isEgp = !isLbp && !isSar && !isAed && !isGbp && /EGYPT|POUND|جنيه|المصري/.test(cleanText);
-  const isEur = !isLbp && !isSar && !isAed && !isGbp && !isEgp && (/EURO|EYPO|EBPO|BCE|ECB|EZB|EKT|EKP|€/.test(cleanText) || combined.some((s) => /^[A-Z]{1,2}\d{9,11}$/i.test(String(s || "").trim())));
-  const hasUsdSerial = combined.some((s) => /^[A-Z]{1,2}\d{8}[A-Z]?$/i.test(String(s || "").trim()));
-  const hasUsdWords = /HUNDRED|FIFTY|TWENTY|TEN DOLLARS|FIVE DOLLARS|TWO DOLLARS|ONE DOLLAR|UNITED STATES|FEDERAL RESERVE|\$/.test(cleanText);
-  const hasUsdDenom = /\b(100|50|20|10|5|2|1)\b/.test(denomText);
-  const isUsd = !isLbp && !isSar && !isAed && !isGbp && !isEgp && !isEur && (hasUsdWords || hasUsdSerial || hasUsdDenom);
-
-  const curr = isLbp ? "LBP" : isSar ? "SAR" : isAed ? "AED" : isGbp ? "GBP" : isEgp ? "EGP" : isEur ? "EUR" : isUsd ? "USD" : "";
-
-  const seenD: Record<string, boolean> = {};
-  const dedup: string[] = [];
-  for (let i = 0; i < combined.length; i++) {
-    const sn = normalizeArabicDigits(String(combined[i] || "")).trim();
-    if (!sn) continue;
-    const dg = sn.replace(/\D/g, "");
-    if (dg.length >= 7) {
-      if (seenD[dg]) continue;
-      seenD[dg] = true;
-    }
-    dedup.push(sn);
+  // تحديد العملة بدقة
+  let curr = "USD";
+  if (/BANQUE\s+DU\s+LIBAN|LIVRES?\s+LIBANAISES?|LBP|ليرة|لبنان/i.test(cleanText)) {
+    curr = "LBP";
+  } else if (/EURO|EUR|€/.test(cleanText)) {
+    curr = "EUR";
   }
-  // في الأوراق التي تحتوي على نفس السيريال مرتين (مثل الدولار الأمريكي بأرقام مختلفة في اليسار/اليمين)، نُبقي السيريال الأساسي الأول
-  const primaryDedup = dedup.length > 1 && curr === "USD" ? [dedup[0]] : dedup;
+
+  // تنظيف وإزالة تكرار الأرقام التسلسلية مع الحفاظ على كل الأوراق المختلفة
+  const seenDigits = new Set<string>();
+  const dedup: string[] = [];
+  for (const s of serials || []) {
+    const norm = String(s || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+    const digits = norm.replace(/\D/g, "");
+    if (digits.length >= 7 && !seenDigits.has(digits)) {
+      seenDigits.add(digits);
+      dedup.push(norm);
+    }
+  }
 
   let singleDenom = 0;
   let estTotal = 0;
 
-  if (curr === "LBP") {
-    const lbpList = new Array(100000, 50000, 20000, 10000, 5000, 1000);
-    for (let j = 0; j < lbpList.length; j++) {
-      const val = lbpList[j];
-      const plain = String(val);
-      const formatted = val.toLocaleString("en-US");
-      const rx = new RegExp("(?:\\b" + plain + "\\b|" + formatted.replace(",", "[,\\.\\s]?") + ")", "g");
-      if (rx.test(denomText)) {
-        singleDenom = val;
-        break;
+  if (curr === "USD") {
+    // البحث عن كل الفئات المذكورة نصياً أو رقمياً في الصورة (لدعم ورقة واحدة أو عدة أوراق معاً)
+    const foundDenoms: number[] = [];
+
+    const wordMap: Array<[RegExp, number]> = [
+      [/\bONE\s+HUNDRED\s+DOLLARS\b|\b100\s+DOLLARS\b/g, 100],
+      [/\bFIFTY\s+DOLLARS\b|\b50\s+DOLLARS\b/g, 50],
+      [/\bTWENTY\s+DOLLARS\b|\b20\s+DOLLARS\b/g, 20],
+      [/\bTEN\s+DOLLARS\b|\b10\s+DOLLARS\b/g, 10],
+      [/\bFIVE\s+DOLLARS\b|\b5\s+DOLLARS\b/g, 5],
+      [/\bONE\s+DOLLAR\b|\b1\s+DOLLAR\b/g, 1],
+    ];
+
+    for (const [rx, val] of wordMap) {
+      const m = cleanText.match(rx);
+      if (m && m.length > 0) {
+        for (let i = 0; i < m.length; i++) foundDenoms.push(val);
       }
     }
-    // دعم الأرقام المختصرة بجانب كلمة ألف / MILLE في الليرة اللبنانية
-    if (singleDenom === 0 && /ألف|آلاف|MILLE/.test(cleanText)) {
-      const shortLbp = new Array(100, 50, 20, 10, 5, 1);
-      for (const sVal of shortLbp) {
-        if (new RegExp("\\b" + sVal + "\\b").test(denomText)) {
-          singleDenom = sVal * 1000;
-          break;
+
+    // إذا كان عدد الأوراق المرصودة بالتسلسلي أكبر من الفئات النصية، نكمل من أرقام الزوايا الواضحة
+    const validUsd = new Array(100, 50, 20, 10, 5, 1);
+    if (foundDenoms.length < Math.max(1, dedup.length)) {
+      // إزالة الأرقام التسلسلية من النص حتى لا تتداخل أرقامها مع فئة الورقة
+      let textNoSerials = cleanText;
+      for (const sn of dedup) {
+        textNoSerials = textNoSerials.split(sn).join(" ");
+      }
+      // إزالة التواريخ وسنوات السلسلة مثل 2017 أو 2021
+      textNoSerials = textNoSerials.replace(/\b(19|20)\d{2}\b/g, " ");
+
+      const cornerMatches = textNoSerials.match(/(?:^|[\s$])(100|50|20|10|5|1)(?=$|[\s$])/g) || [];
+      const counts: Record<number, number> = {};
+      for (const cm of cornerMatches) {
+        const n = Number(cm.replace(/[^0-9]/g, ""));
+        if (validUsd.includes(n)) counts[n] = (counts[n] || 0) + 1;
+      }
+
+      // ترتيب الفئات المرصودة حسب التكرار (رقم الزاوية يتكرر عادة 2-4 مرات على الورقة)
+      const ranked = Object.entries(counts)
+        .map(([k, c]) => ({ val: Number(k), count: c }))
+        .sort((a, b) => b.count - a.count || b.val - a.val);
+
+      if (dedup.length <= 1) {
+        if (foundDenoms.length === 0 && ranked.length > 0) {
+          foundDenoms.push(ranked[0].val);
+        }
+      } else {
+        // عدة أوراق في نفس الصورة: نأخذ أفضل الفئات المرصودة بعدد الأوراق
+        for (const item of ranked) {
+          if (foundDenoms.length >= dedup.length) break;
+          if (!foundDenoms.includes(item.val) || item.count >= 3) {
+            foundDenoms.push(item.val);
+          }
         }
       }
     }
-    estTotal = singleDenom;
-  } else if (curr) {
-    let denoms = new Array(100, 50, 20, 10, 5, 2, 1);
-    if (curr === "EUR") denoms = new Array(500, 200, 100, 50, 20, 10, 5);
-    else if (curr === "GBP") denoms = new Array(50, 20, 10, 5);
-    else if (curr === "SAR" || curr === "AED") denoms = new Array(1000, 500, 200, 100, 50, 20, 10, 5, 1);
-    else if (curr === "EGP") denoms = new Array(200, 100, 50, 20, 10, 5, 1);
 
-    const wordMap: Record<number, RegExp> = {
-      100: /\b(ONE\s+HUNDRED|HUNDRED\s+DOLLARS|HUNDRED\s+POUNDS|مائة|مئة)\b/,
-      50: /\b(FIFTY\s+DOLLARS|FIFTY\s+POUNDS|FIFTY|خمسون|خمسين)\b/,
-      20: /\b(TWENTY\s+DOLLARS|TWENTY\s+POUNDS|TWENTY|عشرون|عشرين)\b/,
-      10: /\b(TEN\s+DOLLARS|TEN\s+POUNDS|عشرة|عشر)\b/,
-      5: /\b(FIVE\s+DOLLARS|FIVE\s+POUNDS|خمسة|خمس)\b/,
-      2: /\b(TWO\s+DOLLARS)\b/,
-      1: /\b(ONE\s+DOLLAR|ONE\s+POUND|واحد)\b/,
-    };
-
-    // 1. الأولوية القصوى للكلمات المكتوبة على الورقة (مثل ONE DOLLAR أو TWENTY DOLLARS)
-    for (const d of denoms) {
-      if (wordMap[d] && wordMap[d].test(cleanText)) {
+    if (foundDenoms.length > 0) {
+      // إذا كان هناك ورقة واحدة نأخذ قيمتها، وإذا تعددت الأوراق نجمع قيمها بدقة
+      const sliceCount = dedup.length > 0 ? Math.min(foundDenoms.length, dedup.length) : 1;
+      const activeDenoms = foundDenoms.slice(0, sliceCount);
+      estTotal = activeDenoms.reduce((acc, v) => acc + v, 0);
+      singleDenom = activeDenoms.length === 1 ? activeDenoms[0] : estTotal;
+    }
+  } else if (curr === "LBP") {
+    const lbpDenoms = new Array(100000, 50000, 20000, 10000, 5000, 1000);
+    for (const d of lbpDenoms) {
+      if (cleanText.includes(String(d)) || cleanText.includes(d.toLocaleString())) {
         singleDenom = d;
+        estTotal = d * Math.max(1, dedup.length);
         break;
       }
     }
-
-    // 2. إذا لم تُقرأ الكلمة، نختار الفئة الأكثر تكراراً في زوايا الورقة
-    if (singleDenom === 0) {
-      let bestDenom = 0;
-
-    if (/\bONE\s+DOLLAR\b|\bTHE\s+UNITED\s+STATES\s+OF\s+AMERICA[\s\S]{0,60}\bONE\b/i.test(denomText)) {
-      bestDenom = 1;
-    } else if (/\bFIVE\s+DOLLARS\b/i.test(denomText)) {
-      bestDenom = 5;
-    } else if (/\bTEN\s+DOLLARS\b/i.test(denomText)) {
-      bestDenom = 10;
-    } else if (/\bTWENTY\s+DOLLARS\b/i.test(denomText)) {
-      bestDenom = 20;
-    } else if (/\bFIFTY\s+DOLLARS\b/i.test(denomText)) {
-      bestDenom = 50;
-    } else if (/\bONE\s+HUNDRED\s+DOLLARS\b|\b100\s+DOLLARS\b/i.test(denomText)) {
-      bestDenom = 100;
-    }
-
-    if (!bestDenom) {
-      let bestScore = 0;
-      const validDenoms = [1, 5, 10, 20, 50, 100];
-      for (const d of validDenoms) {
-        const matches = denomText.match(new RegExp("\\b" + d + "\\b", "g")) || [];
-        if (matches.length > bestScore) {
-          bestScore = matches.length;
-          bestDenom = d;
-        }
-      }
-    }
-
-    singleDenom = bestDenom;
-    estTotal = singleDenom;
-  } else if (curr) {
-    let denoms = new Array(100, 50, 20, 10, 5, 2, 1);
-    if (curr === "EUR") denoms = new Array(500, 200, 100, 50, 20, 10, 5);
-    else if (curr === "GBP") denoms = new Array(50, 20, 10, 5);
-    else if (curr === "SAR" || curr === "AED") denoms = new Array(1000, 500, 200, 100, 50, 20, 10, 5, 1);
-    else if (curr === "EGP") denoms = new Array(200, 100, 50, 20, 10, 5, 1);
-
-    const wordMap: Record<number, RegExp> = {
-      100: /\b(ONE\s+HUNDRED|HUNDRED\s+DOLLARS|HUNDRED\s+POUNDS|مائة|مئة)\b/,
-      50: /\b(FIFTY\s+DOLLARS|FIFTY\s+POUNDS|FIFTY|خمسون|خمسين)\b/,
-      20: /\b(TWENTY\s+DOLLARS|TWENTY\s+POUNDS|TWENTY|عشرون|عشرين)\b/,
-      10: /\b(TEN\s+DOLLARS|TEN\s+POUNDS|عشرة|عشر)\b/,
-      5: /\b(FIVE\s+DOLLARS|FIVE\s+POUNDS|خمسة|خمس)\b/,
-      2: /\b(TWO\s+DOLLARS)\b/,
-      1: /\b(ONE\s+DOLLAR|ONE\s+POUND|واحد)\b/,
-    };
-
-    // 1. الأولوية القصوى للكلمات المكتوبة على الورقة (مثل ONE DOLLAR أو TWENTY DOLLARS)
-    for (const d of denoms) {
-      if (wordMap[d] && wordMap[d].test(cleanText)) {
-        singleDenom = d;
-        break;
-      }
-    }
-
-    // 2. إذا لم تُقرأ الكلمة، نختار الفئة الأكثر تكراراً في زوايا الورقة
-    if (singleDenom === 0) {
-      let bestDenom = 0;
-      let bestScore = 0;
-      for (const d of denoms) {
-        const matches = denomText.match(new RegExp("\\b" + d + "\\b", "g")) || [];
-        if (matches.length > bestScore) {
-          bestScore = matches.length;
-          bestDenom = d;
-        }
-      }
-      singleDenom = bestDenom;
-    }
-
-    estTotal = singleDenom;
-  }
   }
 
-  return {
-    curr,
-    dedup: primaryDedup,
-    singleDenom,
-    estTotal,
-  };
+  return { curr, dedup, singleDenom, estTotal };
 }
