@@ -92,9 +92,18 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
     const lbpDenoms = new Array(100000, 50000, 20000, 10000, 5000, 1000);
     const foundLbp: number[] = new Array();
     const compactNumText = cleanText.replace(/[,\.\s]/g, "");
+    const shortLbpMap: Record<string, number> = { "100": 100000, "50": 50000, "20": 20000, "10": 10000, "5": 5000, "1": 1000 };
     for (const d of lbpDenoms) {
       if (compactNumText.includes(String(d))) {
         foundLbp.push(d);
+      }
+    }
+    if (foundLbp.length === 0) {
+      for (const k of ["100", "50", "20", "10", "5", "1"]) {
+        if (new RegExp("(?<![0-9])" + k + "(?![0-9])").test(cleanText)) {
+          foundLbp.push(shortLbpMap[k]);
+          break;
+        }
       }
     }
     if (foundLbp.length > 0) {

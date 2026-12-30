@@ -87,7 +87,7 @@ export function LiveBanknoteScanner({ visible, onClose, onCaptureComplete, onPic
           const ser = extractSerials(txt);
           const an = analyzeBanknotes(txt, ser);
           const finalS = an.dedup.length > 0 ? an.dedup : ser;
-          if (finalS.length > 0) {
+          if (finalS.length > 0 && finalS.some((s) => s.replace(/\D/g, "").length >= 7)) {
             setLiveSerials(finalS); setLiveAmount(an.estTotal || 0); setLiveCurr(an.curr || "USD");
             doneRef.current = true;
             try { Vibration.vibrate(70); } catch {}
