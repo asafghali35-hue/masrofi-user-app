@@ -2876,7 +2876,7 @@ function TransactionModal({
             setCurrencyPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرفقة " + tag }]);
           photoAccepted = true;
-          const validUsdDenoms =;
+          const validUsdDenoms = [1, 5, 10, 20, 50, 100];
           const detectedVal = Number(singleDenom || estTotal || 0);
           if (detectedVal > 0 && (curr !== "USD" || validUsdDenoms.includes(detectedVal))) {
             const currentAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;

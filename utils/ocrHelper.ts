@@ -104,7 +104,6 @@ export function analyzeBanknotes(up: string, combined: string[]) {
     // 2. إذا لم تُقرأ الكلمة، نختار الفئة الأكثر تكراراً في زوايا الورقة
     if (singleDenom === 0) {
       let bestDenom = 0;
-      let bestDenom = 0;
 
     if (/\bONE\s+DOLLAR\b|\bTHE\s+UNITED\s+STATES\s+OF\s+AMERICA[\s\S]{0,60}\bONE\b/i.test(denomText)) {
       bestDenom = 1;
@@ -122,7 +121,7 @@ export function analyzeBanknotes(up: string, combined: string[]) {
 
     if (!bestDenom) {
       let bestScore = 0;
-      const validDenoms =;
+      const validDenoms = [1, 5, 10, 20, 50, 100];
       for (const d of validDenoms) {
         const matches = denomText.match(new RegExp("\\b" + d + "\\b", "g")) || [];
         if (matches.length > bestScore) {
@@ -174,6 +173,7 @@ export function analyzeBanknotes(up: string, combined: string[]) {
     }
 
     estTotal = singleDenom;
+  }
   }
 
   return {
