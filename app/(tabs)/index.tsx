@@ -3556,7 +3556,7 @@ function TransactionModal({
 
                         if (typeof onChangeReturnAmount === "function") onChangeReturnAmount("");
                         setDenomPickerState({ visible: false, serialText: "", detectedGuess: 0, isReturn: false, curr: "USD" });
-                      }},
+                      }
                     },
                   ]
                 );
