@@ -83,44 +83,102 @@ export function BanknoteArchiveModal({
 }
 
 export function FullScreenNoteViewer({
+  visible,
   uri,
-  meta,
   onClose,
 }: {
+  visible: boolean;
   uri: string | null;
-  meta: { title?: string; serial?: string; status?: string; date?: string } | null;
   onClose: () => void;
 }) {
-  if (!uri) return null;
+  const [zoomScale, setZoomScale] = React.useState(1);
+
+  React.useEffect(() => {
+    if (visible) setZoomScale(1);
+  }, [visible, uri]);
+
+  if (!visible || !uri) return null;
+
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "space-between", paddingTop: 44, paddingBottom: 28, paddingHorizontal: 16 }}>
-        <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "900" }}>
-            {meta?.title || "معاينة صورة الورقة النقدية"}
-          </Text>
-          <Pressable onPress={onClose} style={{ backgroundColor: "#EF4444", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "900" }}>✕ إغلاق</Text>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "space-between" }}>
+        {/* الشريط العلوي */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 42, paddingBottom: 12 }}>
+          <Pressable
+            onPress={onClose}
+            style={{ backgroundColor: "#D32F2F", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }}
+          >
+            <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 14 }}>✕ إغلاق</Text>
           </Pressable>
+          <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 16 }}>معاينة صورة الورقة النقدية</Text>
         </View>
+
+        {/* منطقة الصورة مع دعم التكبير بإصبعين + التمرير الحر في جميع الاتجاهات */}
         <ScrollView
-          style={{ flex: 1, marginVertical: 14 }}
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center" }}
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            alignItems: "center",
+            minWidth: "100%",
+            minHeight: "100%",
+          }}
+          horizontal={zoomScale > 1}
           maximumZoomScale={5}
           minimumZoomScale={1}
+          pinchGestureEnabled={true}
           showsHorizontalScrollIndicator={false}
           showsVerticalScrollIndicator={false}
+          centerContent={true}
         >
-          <Image source={{ uri }} style={{ width: 340, height: 460 }} resizeMode="contain" />
+          <ScrollView
+            contentContainerStyle={{
+              flexGrow: 1,
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+            maximumZoomScale={5}
+            minimumZoomScale={1}
+            pinchGestureEnabled={true}
+            showsVerticalScrollIndicator={false}
+          >
+            <Pressable onPress={() => setZoomScale((s) => (s === 1 ? 2.5 : 1))}>
+              <Image
+                source={{ uri }}
+                resizeMode="contain"
+                style={{
+                  width: 360 * zoomScale,
+                  height: 520 * zoomScale,
+                }}
+              />
+            </Pressable>
+          </ScrollView>
         </ScrollView>
-        <View style={{ backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 14, padding: 12, alignItems: "flex-end" }}>
-          {meta?.serial ? (
-            <Text style={{ color: "#FDE047", fontSize: 15, fontWeight: "900", marginBottom: 4 }}>
-              الرقم التسلسلي: {meta.serial}
-            </Text>
-          ) : null}
-          <Text style={{ color: "#E2E8F0", fontSize: 12, fontWeight: "700" }}>
-            {meta?.status ? `${meta.status} ${meta?.date ? "• " + meta.date : ""}` : "اسحب بإصبعين لتكبير الصورة وقراءة الرقم التسلسلي بوضوح"}
+
+        {/* أزرار التكبير والتصغير السريعة */}
+        <View style={{ paddingHorizontal: 16, paddingBottom: 28, paddingTop: 10, alignItems: "center", gap: 10 }}>
+          <View style={{ flexDirection: "row", gap: 12, justifyContent: "center" }}>
+            <Pressable
+              onPress={() => setZoomScale((s) => Math.max(1, Number((s - 0.75).toFixed(2))))}
+              style={{ backgroundColor: "#263238", borderWidth: 1, borderColor: "#546E7A", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
+            >
+              <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 15 }}>− تصغير</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setZoomScale(1)}
+              style={{ backgroundColor: "#1B5E20", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 }}
+            >
+              <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 14 }}>{Math.round(zoomScale * 100)}%</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setZoomScale((s) => Math.min(4, Number((s + 0.75).toFixed(2))))}
+              style={{ backgroundColor: "#1E6F50", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
+            >
+              <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 15 }}>+ تكبير</Text>
+            </Pressable>
+          </View>
+          <Text style={{ color: "#CFD8DC", fontSize: 12, textAlign: "center" }}>
+            اضغط على الصورة مرتين أو استخدم أزرار (+ تكبير / − تصغير) لرؤية الرقم التسلسلي بوضوح
           </Text>
         </View>
       </View>
