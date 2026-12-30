@@ -3,7 +3,7 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
   const cleanText = up.replace(/[|]/g, "I");
 
   let curr = "USD";
-  if (/BANQUE\s+DU\s+LIBAN|LIVRES?\s+LIBANAISES?|LBP|ليرة|لبنان/i.test(cleanText)) {
+  if (/BANQUE|LIBAN|LIVRES?|LBP|مصرف|ليرة|لبنان/i.test(cleanText) && !/DOLLAR|FEDERAL|AMERICA/i.test(cleanText)) {
     curr = "LBP";
   } else if (/EURO|EUR|€/.test(cleanText)) {
     curr = "EUR";
