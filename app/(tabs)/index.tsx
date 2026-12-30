@@ -2,6 +2,7 @@ import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer, UsdDenomPi
 import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
+import { LiveBanknoteScanner, LiveScanResult } from "../../components/LiveBanknoteScanner";
 import { AIAssistantModal, ExtractedAITransaction } from "@/components/AIAssistantModal";
 import { InAppCodeUpdater } from "@/components/InAppCodeUpdater";
 import { clearUserInfo } from "@/lib/_core/auth";
@@ -2768,6 +2769,7 @@ function TransactionModal({
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [customQuickAmt, setCustomQuickAmt] = useState<string>("");
+  const [liveScannerState, setLiveScannerState] = useState<{ visible: boolean; isReturn: boolean }>({ visible: false, isReturn: false });
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
@@ -3657,6 +3659,12 @@ function TransactionModal({
       
 
     
+      <LiveBanknoteScanner
+        visible={liveScannerState.visible}
+        onClose={() => setLiveScannerState((p) => ({ ...p, visible: false }))}
+        onCaptureComplete={handleLiveScanComplete}
+        onPickFromGallery={() => pickBanknoteFromGallery(liveScannerState.isReturn)}
+      />
       <UsdDenomPickerModal
         visible={denomPickerState.visible}
         serialText={denomPickerState.serialText}
