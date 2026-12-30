@@ -84,7 +84,7 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
       singleDenom = detectedNotes.length === 1 ? detectedNotes[0] : estTotal;
     }
   } else if (curr === "LBP") {
-    const lbpDenoms =;
+    const lbpDenoms = new Array(100000, 50000, 20000, 10000, 5000, 1000);
     for (const d of lbpDenoms) {
       if (cleanText.includes(String(d)) || cleanText.includes(d.toLocaleString())) {
         singleDenom = d;
