@@ -2769,6 +2769,7 @@ function TransactionModal({
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [customQuickAmt, setCustomQuickAmt] = useState<string>("");
+  const [expenseVaultPickerOpen, setExpenseVaultPickerOpen] = useState<boolean>(false);
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
@@ -3341,10 +3342,64 @@ function TransactionModal({
             </Text>
           </Pressable>
           <Text style={styles.inputLabel}>المرفقات</Text>
-          <Pressable onPress={scanCurrencySerials} disabled={scanningSerials} style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#EEF6F3", borderWidth: 1.5, borderColor: "#0D7A5F", borderRadius: 12, paddingVertical: 11, marginBottom: 10 }}>
+          {kind === "expense" ? (
+    <View style={{ gap: 8 }}>
+      <Pressable onPress={() => setExpenseVaultPickerOpen((v) => !v)} style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FEF2F2", borderWidth: 1.5, borderColor: "#DC2626", borderRadius: 12, paddingVertical: 12 }}>
+        <MaterialIcons name="account-balance-wallet" size={20} color="#DC2626" />
+        <Text style={{ fontSize: 13, fontWeight: "900", color: "#991B1B" }}>💰 فتح أرشيف الصندوق لاختيار العملات المدفوعة</Text>
+      </Pressable>
+      {expenseVaultPickerOpen && (() => {
+        const safeAllTxs = (typeof transactions !== "undefined" && Array.isArray(transactions)) ? transactions : new Array();
+        const boxTxs = safeAllTxs.filter((t) => String(t.accountId) === String(accountId) || (t.type === "transfer" && String(t.toAccountId) === String(accountId))).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+        const inBoxMap = new Map<string, { serial: string; denom: number; currency: string; uri: string }>();
+        for (const t of boxTxs) {
+          const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
+          for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
+            const nm = String(a?.name || "");
+            if (nm.startsWith("VAULT|")) {
+              const p = nm.split("|");
+              const c = (p[2] || "USD").toUpperCase(); const d = Number(p[3] || 0); const s = (p[4] || "").trim();
+              if (s) { const k = c + "_" + s; if (isInTx) inBoxMap.set(k, { serial: s, denom: d, currency: c, uri: typeof a.uri === "string" ? a.uri : "" }); else inBoxMap.delete(k); }
+            }
+          }
+        }
+        const notesList = Array.from(inBoxMap.values());
+        const selectedSet = new Set(serialNumbersText.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean));
+        return (
+          <View style={{ backgroundColor: "#FFF", borderWidth: 1.5, borderColor: "#DC2626", borderRadius: 12, padding: 10 }}>
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: "900", color: "#991B1B" }}>أرشيف الصندوق ({notesList.length})</Text>
+              <Pressable onPress={() => setExpenseVaultPickerOpen(false)} style={{ backgroundColor: "#1E6F50", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}><Text style={{ color: "#FFF", fontSize: 11, fontWeight: "800" }}>✓ تم</Text></Pressable>
+            </View>
+            {notesList.length === 0 ? <Text style={{ fontSize: 12, color: "#6B7280", textAlign: "center" }}>الصندوق فارغ من الأوراق المسجلة.</Text> : (
+              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+                {notesList.map((n) => {
+                  const active = selectedSet.has(n.serial);
+                  return (
+                    <Pressable key={"vn-" + n.currency + "-" + n.serial} onPress={() => {
+                      const next = new Set(selectedSet);
+                      if (active) next.delete(n.serial); else next.add(n.serial);
+                      setSerialNumbersText(Array.from(next).join("\n"));
+                      const tag = "VAULT|MAIN|" + n.currency + "|" + n.denom + "|" + n.serial;
+                      if (!active) { setAttachments((p) => p.concat({ type: "image", uri: n.uri || "", name: tag })); if (n.uri) setCurrencyPhotos((p) => p.includes(n.uri) ? p : p.concat(n.uri)); }
+                      else { setAttachments((p) => p.filter((a) => String(a?.name || "") !== tag)); if (n.uri) setCurrencyPhotos((p) => p.filter((u) => u !== n.uri)); }
+                    }} style={{ backgroundColor: active ? "#DC2626" : "#F9FAFB", borderWidth: 1.5, borderColor: active ? "#7F1D1D" : "#D1D5DB", borderRadius: 10, padding: 6, alignItems: "center", width: "47%" }}>
+                      {n.uri ? <Pressable onPress={() => setPreviewImageUri(n.uri)} style={{ width: "100%" }}><Image source={{ uri: n.uri }} style={{ width: "100%", height: 48, borderRadius: 6, marginBottom: 4 }} resizeMode="cover" /></Pressable> : null}
+                      <Text style={{ color: active ? "#FFF" : "#111827", fontSize: 11, fontWeight: "900" }}>{n.denom > 0 ? n.denom.toLocaleString() + " " + n.currency : n.currency}</Text>
+                      <Text style={{ color: active ? "#FEE2E2" : "#B91C1C", fontSize: 10, fontWeight: "800" }}>#{n.serial} {active ? "✓" : ""}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        );
+      })()}
+    </View>
+  ) : (<Pressable onPress={scanCurrencySerials} disabled={scanningSerials} style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#EEF6F3", borderWidth: 1.5, borderColor: "#0D7A5F", borderRadius: 12, paddingVertical: 11, marginBottom: 10 }}>
             <MaterialIcons name="photo-camera" size={20} color="#0D7A5F" />
             <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 14 }}>{scanningSerials ? "جاري قراءة الأرقام التسلسلية..." : "💵 تصوير عملة واستخراج التسلسلي"}</Text>
-          </Pressable>
+          </Pressable>)}
           {(currencyPhotos.length > 0 || serialNumbersText.trim().length > 0) && (
             <View style={{ backgroundColor: "#F8FBFA", borderRadius: 12, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: "#D5E8E0" }}>
               {currencyPhotos.length > 0 && (
