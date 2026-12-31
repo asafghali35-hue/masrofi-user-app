@@ -2871,12 +2871,34 @@ function TransactionModal({
               combined.push(...resNote.dedup);
               const singleDenom = resNote.singleDenom;
               const estTotal = resNote.estTotal;
-              const tag = `[VAULT|${isReturnNote ? "RET" : "MAIN"}|${curr || "LBP"}|${singleDenom || estTotal}|${combined.join(",")}]`;
+              const prefixType = isReturnNote ? "RET" : "MAIN";
+        const boxAccObj = accounts.find((a) => a.id === accountId);
+        const targetVaultCurr = isReturnNote
+          ? String(changeReturnCurrency || curr || "USD").toUpperCase()
+          : String(displayCurrency || curr || (boxAccObj ? detectAccountCurrency(boxAccObj) : "USD")).toUpperCase();
+        const totalEnteredNow = isReturnNote
+          ? (Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || Number(estTotal || singleDenom || 0))
+          : (Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || Number(estTotal || singleDenom || 0));
+        const serialListForVault = combined.length > 0 ? combined : new Array("SN-" + Date.now());
+        const perNoteDenom = serialListForVault.length > 0 && totalEnteredNow > 0
+          ? Math.round((totalEnteredNow / serialListForVault.length) * 100) / 100
+          : Number(singleDenom || estTotal || 0);
+        const newVaultAtts = serialListForVault.map((sn) => ({
+          type: "image",
+          uri: savedUri,
+          name: "VAULT|" + prefixType + "|" + targetVaultCurr + "|" + perNoteDenom + "|" + sn,
+        }));
+
         if (isReturnNote) {
-          setReturnPhotos((prev) => [...prev, savedUri]);
-          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }]);
+          setReturnPhotos((prev) => prev.concat(savedUri));
+          setAttachments((prev) => prev.concat(newVaultAtts));
+          photoAccepted = true;
+        } else {
+          setCurrencyPhotos((prev) => prev.concat(savedUri));
+          setAttachments((prev) => prev.concat(newVaultAtts));
           photoAccepted = true;
           setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: "USD" });
+        }
         }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
@@ -3481,6 +3503,34 @@ function TransactionModal({
       }
     }
     const proceedSave = () => {
+      // مزامنة أي أرقام تسلسلية مدخلة مع مرفقات VAULT| لضمان دخولها للصندوق (في القبض) أو خصمها منه (في الدفع/التحويل)
+      const manualSerials = serialNumbersText
+        .split(/[,\n]+/)
+        .map((s) => s.replace(/^مرتجع:\s*/i, "").trim())
+        .filter(Boolean);
+      if (manualSerials.length > 0) {
+        const curBox = accounts.find((a) => a.id === accountId);
+        const vCurr = String(displayCurrency || (curBox ? detectAccountCurrency(curBox) : "USD")).toUpperCase();
+        const vTot = Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0;
+        const vDenom = vTot > 0 ? Math.round((vTot / manualSerials.length) * 100) / 100 : 0;
+        setAttachments((prevAtts) => {
+          const existingVaultSerials = new Set(
+            prevAtts
+              .filter((a) => String(a?.name || "").startsWith("VAULT|MAIN|"))
+              .map((a) => String(a.name).split("|")[4] || "")
+          );
+          const fallbackUri = currencyPhotos[0] || "";
+          const added = manualSerials
+            .filter((sn) => !existingVaultSerials.has(sn))
+            .map((sn) => ({
+              type: "image",
+              uri: fallbackUri,
+              name: "VAULT|MAIN|" + vCurr + "|" + vDenom + "|" + sn,
+            }));
+          return added.length > 0 ? prevAtts.concat(added) : prevAtts;
+        });
+      }
+      
               if (serialNumbersText.trim()) {
                 const snBlock = "الأرقام التسلسلية:\n" + serialNumbersText.trim();
                 if (!String(details || "").includes(serialNumbersText.trim())) {
