@@ -78,7 +78,7 @@ export function BanknoteArchiveModal({
           </ScrollView>
         </View>
       </View>
-    </View>
+    </Modal>
   );
 }
 
