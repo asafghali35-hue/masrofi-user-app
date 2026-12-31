@@ -3363,17 +3363,15 @@ function TransactionModal({
         const safeAllTxs = (typeof transactions !== "undefined" && Array.isArray(transactions)) ? transactions : new Array();
         const boxTxs = safeAllTxs.filter((t) => String(t.accountId) === String(accountId) || (t.type === "transfer" && String(t.toAccountId) === String(accountId))).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
         const inBoxMap = new Map<string, { serial: string; denom: number; currency: string; uri: string }>();
-                          const paidSet = new Set<string>();
+                          const paidSerials = new Set<string>();
                           for (const t of boxTxs) {
                             const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
                             if (!isInTx) {
                               for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
                                 const nm = String(a?.name || "");
                                 if (nm.startsWith("VAULT|")) {
-                                  const p = nm.split("|");
-                                  const c = (p[2] || "USD").toUpperCase();
-                                  const sn = (p[4] || "").trim().toUpperCase();
-                                  if (sn) paidSet.add(c + "_" + sn);
+                                  const sn = (nm.split("|")[4] || "").trim().toUpperCase();
+                                  if (sn) paidSerials.add(sn);
                                 }
                               }
                             }
@@ -3385,15 +3383,17 @@ function TransactionModal({
                               const nm = String(a?.name || "");
                               if (nm.startsWith("VAULT|")) {
                                 const p = nm.split("|");
-                                const c = (p[2] || "USD").toUpperCase(); const d = Number(p[3] || 0); const sn = (p[4] || "").trim().toUpperCase();
-                                const k = c + "_" + sn;
-                                if (sn && !paidSet.has(k)) inBoxMap.set(k, { serial: sn, denom: d, currency: c, uri: typeof a.uri === "string" ? a.uri : "" });
+                                const c = (p[2] || "USD").toUpperCase();
+                                const d = Number(p[3] || 0);
+                                const sn = (p[4] || "").trim().toUpperCase();
+                                if (sn && !paidSerials.has(sn)) {
+                                  inBoxMap.set(c + "_" + sn, { serial: sn, denom: d, currency: c, uri: typeof a.uri === "string" ? a.uri : "" });
+                                }
                               }
                             }
                           }
-                                  const notesList = Array.from(inBoxMap.values());
-        const selectedSet = new Set(serialNumbersText.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean));
-        return (
+                          const notes = Array.from(inBoxMap.values());
+                                  return (
           <View style={{ backgroundColor: "#FFF", borderWidth: 1.5, borderColor: "#DC2626", borderRadius: 12, padding: 10 }}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: "900", color: "#991B1B" }}>أرشيف الصندوق ({notesList.length})</Text>
