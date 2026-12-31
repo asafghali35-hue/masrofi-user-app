@@ -2591,7 +2591,7 @@ function AccountDropdown({
 function TransactionModal({
   visible,
   kind,
-  accounts,
+  transactions = [], accounts,
   amount,
   title,
   details,
@@ -3472,7 +3472,8 @@ function TransactionModal({
               )}
               <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🔢 الأرقام التسلسلية للعملة (تُحفظ تلقائياً مع السند):</Text>
               {(kind === "expense" || kind === "transfer") && (() => {
-                    const boxTxs = transactions.filter((t) => String(t.accountId) === String(accountId)).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+                    const safeAllTxs = (typeof transactions !== "undefined" && Array.isArray(transactions)) ? transactions : new Array();
+                    const boxTxs = safeAllTxs.filter((t) => String(t.accountId) === String(accountId)).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
                     const inBoxMap = new Map<string, { serial: string; denom: number; currency: string; uri: string }>();
                     for (const t of boxTxs) {
                       const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
