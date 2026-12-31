@@ -545,6 +545,7 @@ export default function HomeScreen() {
   const [p2pModalOpen, setP2pModalOpen] = useState(false);
   const [p2pReceiptsModalOpen, setP2pReceiptsModalOpen] = useState(false);
   const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [previewPhotoMeta, setPreviewPhotoMeta] = useState<{ title?: string; serial?: string; status?: string; date?: string } | null>(null);
   const [showBanknoteArchive, setShowBanknoteArchive] = useState(false);
   const [p2pReceiptLogs, setP2pReceiptLogs] = useState<Array<{ id: string; toName: string; amount: string | number; currency: string; confirmedAt: string }>>([]);
