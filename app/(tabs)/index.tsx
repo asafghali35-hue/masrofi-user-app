@@ -2,7 +2,6 @@ import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer, UsdDenomPi
 import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
-import { LiveBanknoteScanner, LiveScanResult } from "../../components/LiveBanknoteScanner";
 import { AIAssistantModal, ExtractedAITransaction } from "@/components/AIAssistantModal";
 import { InAppCodeUpdater } from "@/components/InAppCodeUpdater";
 import { clearUserInfo } from "@/lib/_core/auth";
@@ -2769,70 +2768,10 @@ function TransactionModal({
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [customQuickAmt, setCustomQuickAmt] = useState<string>("");
-  const handleLiveScanComplete = async (scan: LiveScanResult) => {
-    const isReturnNote = liveScannerState.isReturn;
-    setLiveScannerState({ visible: false, isReturn: false });
-    try {
-      let savedUri = scan.uri;
-      if (FileSystem.documentDirectory) {
-        const dest = FileSystem.documentDirectory + (isReturnNote ? "return_" : "banknote_") + Date.now() + ".jpg";
-        await FileSystem.copyAsync({ from: scan.uri, to: dest });
-        savedUri = dest;
-      }
-      const tag = scan.serials.length > 0 ? " [" + scan.serials.join(", ") + "]" : "";
-      if (scan.serials.length > 0) {
-        setSerialNumbersText((prev) => {
-          const existing = prev ? prev.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean) : new Array();
-          return Array.from(new Set(existing.concat(scan.serials))).join("\n");
-        });
-      }
-      if (isReturnNote) {
-        setReturnPhotos((prev) => prev.concat(savedUri));
-        setAttachments((prev) => prev.concat({ type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }));
-        if (scan.estTotal > 0) {
-          const prevRet = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
-          if (typeof onChangeReturnAmount === "function") onChangeReturnAmount(String(prevRet + scan.estTotal));
-          if (typeof onChangeReturnCurrency === "function") onChangeReturnCurrency(scan.curr || "USD");
-        }
-      } else {
-        setCurrencyPhotos((prev) => prev.concat(savedUri));
-        setAttachments((prev) => prev.concat({ type: "image", uri: savedUri, name: "صور عملة مرفقة " + tag }));
-        if (scan.estTotal > 0) {
-          const curA = Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0;
-          const nextTotal = curA + scan.estTotal;
-          setAmount(String(nextTotal)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal)); setTimeout(() => { setAmount(String(nextTotal)); if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextTotal)); }, 80);
-          setDetectedPhotoAmount((prev) => prev + scan.estTotal);
-          if (typeof setDetails === "function" && !String(details || "").trim()) {
-            const noteLine = "مبلغ " + scan.estTotal + " " + (scan.curr === "LBP" ? "ل.ل" : scan.curr) + (scan.serials.length ? " | تسلسلي: " + scan.serials.join(", ") : "");
-            setDetails(noteLine);
-          }
-          if (scan.curr) {
-            const targetC = String(scan.curr).toUpperCase();
-            if (typeof setAccountId === "function" && Array.isArray(accounts)) {
-              const matchedAcc = accounts.find((a) => a && detectAccountCurrency(a).toUpperCase() === targetC);
-              if (matchedAcc) setAccountId(matchedAcc.id);
-            }
-            if (typeof setInputCurrency === "function") {
-              setInputCurrency(targetC);
-              setTimeout(() => setInputCurrency(targetC), 120);
-            }
-          }
-          setDenomPickerState({ visible: false, serialText: scan.serials.join(", "), detectedGuess: scan.estTotal, isReturn: false, curr: scan.curr || "USD" });
-        } else {
-          setDenomPickerState({ visible: true, serialText: scan.serials.join(", "), detectedGuess: 0, isReturn: false, curr: scan.curr || "USD" });
-        }
-      }
-    } catch {}
-  };
-  const [liveScannerState, setLiveScannerState] = useState<{ visible: boolean; isReturn: boolean }>({ visible: false, isReturn: false });
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
   async function processBanknoteSource(useGallery: boolean, isReturnNote = false) {
-    if (!useGallery) {
-      setTimeout(() => setLiveScannerState({ visible: true, isReturn: Boolean(isReturnNote) }), 120);
-      return;
-    }
     try {
       if (!useGallery) {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -2938,31 +2877,7 @@ function TransactionModal({
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }]);
           photoAccepted = true;
           const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
-          const detectedVal = Number(singleDenom || estTotal || 0);
-          if (detectedVal > 0 && detectedVal <= 10000) {
-            const prevRet = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
-            if (typeof onChangeReturnAmount === "function") onChangeReturnAmount(String(prevRet + detectedVal));
-            if (typeof onChangeReturnCurrency === "function") onChangeReturnCurrency(curr || "USD");
-          }
-        } else {
-          setCurrencyPhotos((prev) => [...prev, savedUri]);
-          setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرفقة " + tag }]);
-          photoAccepted = true;
-          const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
-          const detectedVal = Number(singleDenom || estTotal || 0);
-          if (detectedVal > 0 && detectedVal <= 10000) {
-            const currentAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
-            setAmount(String(currentAmt + detectedVal));
-            setDetectedPhotoAmount((prev) => prev + detectedVal);
-            if (curr && typeof setCurrency === "function") setCurrency(curr);
-            setDenomPickerState({
-              visible: false,
-              serialText: combined.join(", "),
-              detectedGuess: detectedVal,
-              isReturn: false,
-              curr: curr || "USD",
-            });
-          } else {
+          setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: "USD" }); else {
             setDenomPickerState({
               visible: true,
               serialText: combined.join(", "),
@@ -3432,7 +3347,7 @@ function TransactionModal({
                   </ScrollView>
                   <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#E2EFE8" }}>
                     <Text style={{ fontSize: 11, fontWeight: "700", color: denomPickerState.visible ? "#C0392B" : "#1E5631", textAlign: "right", marginBottom: 6 }}>
-                      {denomPickerState.visible ? "⚠️ اختر فئة الورقة أو اكتب المبلغ لإضافته:" : "⚡ إضافة فئة سريعة أو مبلغ حر (مثل 21$):"}
+                      {denomPickerState.visible ? "⚠️ اختر فئة الورقة أو اكتب المبلغ لإضافته:" : "⚡ إضافة سريعة للمبلغ (دولار $ أو ليرة ل.ل):"}
                     </Text>
                     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, justifyContent: "space-between", marginBottom: 8 }}>
                       {[1, 5, 10, 20, 50, 100].map((val) => (
@@ -3458,6 +3373,34 @@ function TransactionModal({
                         >
                           <Text style={{ color: denomPickerState.visible ? "#FFFFFF" : "#1E6F50", fontWeight: "800", fontSize: 12 }}>
                             +{val}$
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 5, justifyContent: "space-between", marginBottom: 8 }}>
+                      {[5000, 10000, 20000, 50000, 100000].map((lbpVal) => (
+                        <Pressable
+                          key={"qlbp-" + lbpVal}
+                          onPress={() => {
+                            const curA = Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0;
+                            const nextA = curA + lbpVal;
+                            setAmount(String(nextA));
+                            if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextA));
+                            if (typeof setInputCurrency === "function") setInputCurrency("LBP");
+                          }}
+                          style={{
+                            backgroundColor: "#FFF8E1",
+                            borderWidth: 1,
+                            borderColor: "#F59E0B",
+                            borderRadius: 8,
+                            paddingVertical: 6,
+                            paddingHorizontal: 6,
+                            minWidth: "18%",
+                            alignItems: "center",
+                          }}
+                        >
+                          <Text style={{ color: "#B45309", fontWeight: "800", fontSize: 11 }}>
+                            +{lbpVal.toLocaleString()} ل.ل
                           </Text>
                         </Pressable>
                       ))}
@@ -3731,13 +3674,7 @@ function TransactionModal({
       />
 </View>
       </Modal>
-      <LiveBanknoteScanner
-        visible={liveScannerState.visible}
-        onClose={() => setLiveScannerState((p) => ({ ...p, visible: false }))}
-        onCaptureComplete={handleLiveScanComplete}
-        onPickFromGallery={() => pickBanknoteFromGallery(liveScannerState.isReturn)}
-      />
-    </Modal>
+</Modal>
   );
 }
 
