@@ -93,7 +93,7 @@ function toUsdAmount(amount: number, curr: string, rates: Record<string, number>
 }
 
 export default function ReportsScreen() {
-  const [zoomPhotoUri, setZoomPhotoUri] = React.useState<string | null>(null);
+  const [zoomPhotoUri, setZoomPhotoUri] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [currency, setCurrency] = useState("USD");

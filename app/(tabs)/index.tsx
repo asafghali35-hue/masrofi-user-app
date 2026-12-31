@@ -3774,10 +3774,11 @@ function TransactionModal({
             };
             const finalBoxObj = accounts.find((a) => a.id === accountId);
             const finalBoxCurr = finalBoxObj ? detectAccountCurrency(finalBoxObj).toUpperCase() : "";
-            if (finalBoxCurr === "LBP" && enteredAmt > 0 && enteredAmt < 1000) {
+            const chkAmt = Number(String(amount || "").replace(/[^0-9.]/g, "")) || 0;
+    if (finalBoxCurr === "LBP" && chkAmt > 0 && chkAmt < 1000) {
               Alert.alert(
                 "⚠️ مبلغ غير صحيح بالليرة",
-                `المبلغ المدخل (${enteredAmt}) ليرة لبنانية غير منطقي! أقل ورقة نقدية هي 1,000 ل.ل (هل تقصد ${(enteredAmt * 1000).toLocaleString()} ل.ل؟).`
+                `المبلغ المدخل (${chkAmt}) ليرة لبنانية غير منطقي! أقل ورقة نقدية هي 1,000 ل.ل (هل تقصد ${(chkAmt * 1000).toLocaleString()} ل.ل؟).`
               );
               return;
             }
