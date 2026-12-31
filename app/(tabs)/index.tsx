@@ -3386,9 +3386,28 @@ function TransactionModal({
                       if (active) next.delete(n.serial); else next.add(n.serial);
                       setSerialNumbersText(Array.from(next).join("\n"));
                       const tag = "VAULT|MAIN|" + n.currency + "|" + n.denom + "|" + n.serial;
-                      if (!active) { setAttachments((p) => p.concat({ type: "image", uri: n.uri || "", name: tag })); if (n.uri) setCurrencyPhotos((p) => p.includes(n.uri) ? p : p.concat(n.uri)); }
-                      else { setAttachments((p) => p.filter((a) => String(a?.name || "") !== tag)); if (n.uri) setCurrencyPhotos((p) => p.filter((u) => u !== n.uri)); }
-                    }} style={{ backgroundColor: active ? "#DC2626" : "#F9FAFB", borderWidth: 1.5, borderColor: active ? "#7F1D1D" : "#D1D5DB", borderRadius: 10, padding: 6, alignItems: "center", width: "47%" }}>
+                                        const noteVal = Number(n.denom || 0);
+                                        if (!active) {
+                                          setAttachments((p) => p.some((a) => String(a?.name || "") === tag) ? p : p.concat({ type: "image", uri: n.uri || "", name: tag }));
+                                          if (n.uri) setCurrencyPhotos((p) => p.includes(n.uri) ? p : p.concat(n.uri));
+                                          if (noteVal > 0) {
+                                            setAmount((prev) => {
+                                              const cur = Number(String(prev || "").replace(/[^0-9.]/g, "")) || 0;
+                                              return String(cur + noteVal);
+                                            });
+                                          }
+                                        } else {
+                                          setAttachments((p) => p.filter((a) => String(a?.name || "") !== tag));
+                                          if (n.uri) setCurrencyPhotos((p) => p.filter((u) => u !== n.uri));
+                                          if (noteVal > 0) {
+                                            setAmount((prev) => {
+                                              const cur = Number(String(prev || "").replace(/[^0-9.]/g, "")) || 0;
+                                              const rem = Math.max(0, cur - noteVal);
+                                              return rem > 0 ? String(rem) : "";
+                                            });
+                                          }
+                                        }
+                                      }} style={{ backgroundColor: active ? "#DC2626" : "#F9FAFB", borderWidth: 1.5, borderColor: active ? "#7F1D1D" : "#D1D5DB", borderRadius: 10, padding: 6, alignItems: "center", width: "47%" }}>
                       {n.uri ? (
                         <View style={{ width: "100%", marginBottom: 4 }}>
                           <Image source={{ uri: n.uri }} style={{ width: "100%", height: 54, borderRadius: 6 }} resizeMode="cover" />
