@@ -173,10 +173,25 @@ export default function SettingsScreen() {
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
         let r: any = null;
         if (u) {
-          const resp = await fetch("https://" + "masrofi-admin-new" + "about:sanitized" + encodeURIComponent(u.toLowerCase()))
-            .then((x) => x.json())
-            .catch(() => null);
-          r = resp?.user || resp?.data || resp || null;
+          let storedPwd = "";
+          try { const p = offlineRaw ? JSON.parse(offlineRaw) : null; storedPwd = String(p?.password || ""); } catch {}
+          if (storedPwd) {
+            const loginResp = await fetch("https://masrofi-admin-new.onrender.com/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ username: u.toLowerCase(), password: storedPwd }),
+            }).then((x) => x.json()).catch(() => null);
+            if (loginResp?.ok && loginResp?.user) {
+              r = loginResp.user;
+              await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: u.toLowerCase(), password: storedPwd, user: r })).catch(() => {});
+            }
+          }
+          if (!r) {
+            const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase()))
+              .then((x) => x.json())
+              .catch(() => null);
+            r = resp?.user || resp?.data || resp || null;
+          }
         }
         const prof = { ...(ws || {}), ...(offlineUser || {}), ...(r || {}) };
         const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
