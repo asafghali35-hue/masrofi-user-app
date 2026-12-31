@@ -3,13 +3,12 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
   const cleanText = up.replace(/[|]/g, "I");
 
   let curr = "USD";
-  if (/BANQUE|LIBAN|LIVRES?|LBP|مصرف|ليرة|لبنان/i.test(cleanText) && !/DOLLAR|FEDERAL|AMERICA/i.test(cleanText)) {
+  if (/BANQUE|LIBAN|LIVRES?|LBP|مصرف|لبنان|ليرة|ليرات/i.test(cleanText) && !/DOLLAR|FEDERAL|AMERICA/i.test(cleanText)) {
     curr = "LBP";
-  } else if (/EURO|EUR|€/.test(cleanText)) {
+  } else if (/EURO|EUR|€/i.test(cleanText)) {
     curr = "EUR";
   }
 
-  // إزالة التكرار والأجزاء المقطوعة من نفس الرقم التسلسلي (مثلاً 4266428 جزء من 994266428)
   const rawCleaned: string[] = new Array();
   for (const s of serials || new Array()) {
     const norm = String(s || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
@@ -18,7 +17,7 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
       rawCleaned.push(norm);
     }
   }
-  // ترتيب من الأطول للأقصر حتى نحتفظ بالرقم الكامل ونستبعد المقطوع
+
   rawCleaned.sort((a, b) => b.length - a.length);
   const dedup: string[] = new Array();
   for (const cand of rawCleaned) {
@@ -30,23 +29,23 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
     if (!isSubOrDup) dedup.push(cand);
   }
 
+  let body = cleanText;
+  for (const sn of dedup) {
+    body = body.split(sn).join(" ");
+    const dOnly = sn.replace(/\D/g, "");
+    if (dOnly) body = body.split(dOnly).join(" ");
+  }
+  body = body.replace(/\b(19|20)\d{2}[A-Z]?\b/g, " ");
+
   let singleDenom = 0;
   let estTotal = 0;
 
   if (curr === "USD") {
-    let body = cleanText;
-    for (const sn of dedup) {
-      body = body.split(sn).join(" ");
-      const dOnly = sn.replace(/\D/g, "");
-      if (dOnly) body = body.split(dOnly).join(" ");
-    }
-    body = body.replace(/\b(19|20)\d{2}[A-Z]?\b/g, " ");
-
     const detectedNotes: number[] = new Array();
     const wordChecks: Array<[RegExp, number]> = [
       [/ONE\s*HUNDRED|100\s*DOLLAR/g, 100],
       [/FIFT[YI]\s*DOLLAR|50\s*DOLLAR/g, 50],
-      [/TWENT[YI]|20\s*DOLLAR/g, 20],
+      [/TWENT[YI]\s*DOLLAR|20\s*DOLLAR/g, 20],
       [/TEN\s*DOLLAR|10\s*DOLLAR/g, 10],
       [/FIVE\s*DOLLAR|5\s*DOLLAR/g, 5],
       [/ONE\s*DOLLAR|1\s*DOLLAR/g, 1],
@@ -76,16 +75,36 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
       singleDenom = active.length === 1 ? active[0] : estTotal;
     }
   } else if (curr === "LBP") {
-    const lbpDenoms = new Array(100000, 50000, 20000, 10000, 5000, 1000);
     const foundLbp: number[] = new Array();
-    const compactNumText = cleanText.replace(/[,\.\s]/g, "");
-    for (const d of lbpDenoms) {
-      if (compactNumText.includes(String(d))) foundLbp.push(d);
+    const lbpWordChecks: Array<[RegExp, number]> = [
+      [/CENT\s*MILLE|مئة\s*ألف|مائة\s*ألف/g, 100000],
+      [/CINQUANTE\s*MILLE|خمسون\s*ألف/g, 50000],
+      [/VINGT\s*MILLE|عشرون\s*ألف/g, 20000],
+      [/DIX\s*MILLE|عشرة\s*آلاف|عشرة\s*الاف/g, 10000],
+      [/CINQ\s*MILLE|خمسة\s*آلاف|خمسة\s*الاف/g, 5000],
+      [/MILLE\s*LIVRES|ألف\s*ليرة|الف\s*ليرة/g, 1000],
+    ];
+    for (const [rx, val] of lbpWordChecks) {
+      if (rx.test(body) && !foundLbp.includes(val)) foundLbp.push(val);
+    }
+    if (foundLbp.length === 0) {
+      const lbpTokens = body.replace(/[,\.]/g, "").match(/(?<![0-9])(100000|50000|20000|10000|5000|1000)(?![0-9])/g) || new Array();
+      const lbpFreq: Record<number, number> = { 100000: 0, 50000: 0, 20000: 0, 10000: 0, 5000: 0, 1000: 0 };
+      for (const tok of lbpTokens) {
+        const v = Number(tok);
+        if (lbpFreq[v] !== undefined) lbpFreq[v]++;
+      }
+      const lbpCands = new Array(100000, 50000, 20000, 10000, 5000, 1000)
+        .filter((v) => lbpFreq[v] > 0)
+        .sort((a, b) => lbpFreq[b] - lbpFreq[a] || b - a);
+      for (const c of lbpCands) {
+        if (!foundLbp.includes(c)) foundLbp.push(c);
+      }
     }
     if (foundLbp.length === 0) {
       const shortMap: Record<string, number> = { "100": 100000, "50": 50000, "20": 20000, "10": 10000, "5": 5000, "1": 1000 };
       for (const k of new Array("100", "50", "20", "10", "5", "1")) {
-        if (new RegExp("(?<![0-9])" + k + "(?![0-9])").test(cleanText)) {
+        if (new RegExp("(?<![0-9])" + k + "(?![0-9])").test(body)) {
           foundLbp.push(shortMap[k]);
           break;
         }

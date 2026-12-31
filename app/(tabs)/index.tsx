@@ -2877,13 +2877,15 @@ function TransactionModal({
               const estTotal = resNote.estTotal;
               const prefixType = isReturnNote ? "RET" : "MAIN";
         const boxAccObj = accounts.find((a) => a.id === accountId);
-        const targetVaultCurr = isReturnNote
-          ? String(changeReturnCurrency || curr || "USD").toUpperCase()
-          : String(inputCurrency || displayCurrency || curr || (boxAccObj ? detectAccountCurrency(boxAccObj) : "USD")).toUpperCase();
-        const totalEnteredNow = isReturnNote
-          ? (Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || Number(estTotal || singleDenom || 0))
-          : (Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || Number(estTotal || singleDenom || 0));
-        const serialListForVault = combined.length > 0 ? combined : new Array("SN-" + Date.now());
+        const targetVaultCurr = String(
+    curr || (isReturnNote ? changeReturnCurrency : (inputCurrency || displayCurrency)) || (boxAccObj ? detectAccountCurrency(boxAccObj) : "USD")
+  ).toUpperCase();
+
+  const totalEnteredNow = Number(estTotal || singleDenom || 0) || (isReturnNote
+    ? (Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0)
+    : (Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0));
+
+  const serialListForVault = combined.length > 0 ? combined : new Array("SN-" + Date.now());
         const perNoteDenom = serialListForVault.length > 0 && totalEnteredNow > 0
           ? Math.round((totalEnteredNow / serialListForVault.length) * 100) / 100
           : Number(singleDenom || estTotal || 0);
