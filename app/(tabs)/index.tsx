@@ -3460,7 +3460,71 @@ function TransactionModal({
                 </View>
               )}
               <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 4 }}>🔢 الأرقام التسلسلية للعملة (تُحفظ تلقائياً مع السند):</Text>
-              <TextInput value={serialNumbersText} onChangeText={setSerialNumbersText} placeholder="ستظهر الأرقام التسلسلية المستخرجة هنا أو اكتبها..." multiline style={[styles.input, { minHeight: 68, textAlignVertical: "top", marginBottom: 0 }]} textAlign="right" />
+              {(kind === "expense" || kind === "transfer") && (() => {
+                    const boxTxs = transactions.filter((t) => String(t.accountId) === String(accountId)).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+                    const inBoxMap = new Map<string, { serial: string; denom: number; currency: string; uri: string }>();
+                    for (const t of boxTxs) {
+                      const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
+                      for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
+                        const nm = String(a?.name || "");
+                        if (nm.startsWith("VAULT|")) {
+                          const p = nm.split("|");
+                          const c = (p[2] || "USD").toUpperCase();
+                          const d = Number(p[3] || 0);
+                          const s = (p[4] || "").trim();
+                          if (s) {
+                            const k = c + "_" + s;
+                            if (isInTx) inBoxMap.set(k, { serial: s, denom: d, currency: c, uri: typeof a.uri === "string" ? a.uri : "" });
+                            else inBoxMap.delete(k);
+                          }
+                        }
+                      }
+                    }
+                    const availableNotes = Array.from(inBoxMap.values());
+                    if (availableNotes.length === 0) return null;
+                    const selectedSet = new Set(serialNumbersText.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean));
+                    return (
+                      <View style={{ marginBottom: 8, padding: 8, backgroundColor: "#FEF2F2", borderRadius: 10, borderWidth: 1, borderColor: "#FECACA" }}>
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#991B1B", textAlign: "right", marginBottom: 6 }}>
+                          اختر الأوراق المدفوعة/المحوّلة من الصندوق (تُخصم تلقائياً عند الحفظ):
+                        </Text>
+                        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                          {availableNotes.map((n) => {
+                            const active = selectedSet.has(n.serial);
+                            return (
+                              <Pressable
+                                key={"pick-vault-" + n.currency + "-" + n.serial}
+                                onPress={() => {
+                                  const nextSet = new Set(selectedSet);
+                                  if (active) nextSet.delete(n.serial);
+                                  else nextSet.add(n.serial);
+                                  setSerialNumbersText(Array.from(nextSet).join("\n"));
+                                  if (!active && n.uri) {
+                                    setAttachments((prev) => prev.concat({ type: "image", uri: n.uri, name: "VAULT|MAIN|" + n.currency + "|" + n.denom + "|" + n.serial }));
+                                  } else if (active) {
+                                    setAttachments((prev) => prev.filter((a) => String(a?.name || "") !== "VAULT|MAIN|" + n.currency + "|" + n.denom + "|" + n.serial));
+                                  }
+                                }}
+                                style={{
+                                  backgroundColor: active ? "#DC2626" : "#FFFFFF",
+                                  borderWidth: 1,
+                                  borderColor: "#DC2626",
+                                  borderRadius: 8,
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 5,
+                                }}
+                              >
+                                <Text style={{ color: active ? "#FFFFFF" : "#991B1B", fontSize: 11, fontWeight: "800" }}>
+                                  {n.denom > 0 ? n.denom.toLocaleString() + " " + n.currency + " " : ""}#{n.serial}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  })()}
+                  <TextInput value={serialNumbersText} onChangeText={setSerialNumbersText} placeholder="ستظهر الأرقام التسلسلية المستخرجة هنا أو اكتبها..." multiline style={[styles.input, { minHeight: 68, textAlignVertical: "top", marginBottom: 0 }]} textAlign="right" />
             </View>
           )}
           <View style={styles.attachmentRow}>
