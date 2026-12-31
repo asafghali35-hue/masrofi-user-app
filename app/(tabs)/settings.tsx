@@ -193,7 +193,13 @@ export default function SettingsScreen() {
             r = resp?.user || resp?.data || resp || null;
           }
         }
-        const prof = { ...(ws || {}), ...(offlineUser || {}), ...(r || {}) };
+        let adminUserFull: any = null;
+        if (u) {
+          const allResp = await fetch("https://masrofi-admin-new.onrender.com/api/users").then((x) => x.json()).catch(() => null);
+          const list = Array.isArray(allResp) ? allResp : (Array.isArray(allResp?.users) ? allResp.users : (Array.isArray(allResp?.data) ? allResp.data : []));
+          adminUserFull = list.find((it: any) => String(it?.username || "").trim().replace(/^@+/, "").toLowerCase() === u.toLowerCase()) || null;
+        }
+        const prof = { ...(ws || {}), ...(offlineUser || {}), ...(r || {}), ...(adminUserFull || {}) };
         const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
         const isLife = Boolean(prof?.lifetime || prof?.isLifetime || prof?.is_lifetime);
         const expRaw = prof?.expiresAt || prof?.expires_at || prof?.expiryDate || prof?.expiry_date || prof?.subscriptionEnd || prof?.subscription_end || prof?.endDate || prof?.end_date || prof?.expires || prof?.validUntil || cachedExp || null;
