@@ -2876,16 +2876,7 @@ function TransactionModal({
           setReturnPhotos((prev) => [...prev, savedUri]);
           setAttachments((prev) => [...prev, { type: "image", uri: savedUri, name: "صور عملة مرتجع " + tag }]);
           photoAccepted = true;
-          const validUsdDenoms = new Array(1, 5, 10, 20, 50, 100);
-          setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: "USD" }); else {
-            setDenomPickerState({
-              visible: true,
-              serialText: combined.join(", "),
-              detectedGuess: 0,
-              isReturn: false,
-              curr: curr || "USD",
-            });
-          }
+          setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: "USD" });
         }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
