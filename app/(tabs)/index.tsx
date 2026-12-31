@@ -3393,6 +3393,7 @@ function TransactionModal({
                             }
                           }
                           const notesList = Array.from(inBoxMap.values());
+                          const selectedSet = new Set(String(serialNumbersText || "").split(/[\s,\n]+/).map((s) => s.trim().toUpperCase()).filter(Boolean));
                                   return (
           <View style={{ backgroundColor: "#FFF", borderWidth: 1.5, borderColor: "#DC2626", borderRadius: 12, padding: 10 }}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
