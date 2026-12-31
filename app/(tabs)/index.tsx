@@ -3579,6 +3579,42 @@ function TransactionModal({
       }
     }
     const proceedSave = () => {
+      // ضابطة صارمة: في سند الدفع أو التحويل، لا يُسمح بدفع أو تحويل أي ورقة نقدية غير موجودة فعلياً في الصندوق
+      if (kind === "expense" || kind === "transfer") {
+        const outSerials = serialNumbersText
+          .split(/[,\n]+/)
+          .map((s) => s.replace(/^مرتجع:\s*/i, "").trim().toUpperCase())
+          .filter(Boolean);
+        if (outSerials.length > 0) {
+          const safeTxs = (typeof transactions !== "undefined" && Array.isArray(transactions)) ? transactions : new Array();
+          const boxTxs = safeTxs
+            .filter((t) => String(t.accountId) === String(accountId) || (t.type === "transfer" && String(t.toAccountId) === String(accountId)))
+            .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+          const availableSerials = new Set<string>();
+          for (const t of boxTxs) {
+            const isIn = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
+            for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
+              const nm = String(a?.name || "");
+              if (nm.startsWith("VAULT|")) {
+                const sn = String(nm.split("|")[4] || "").trim().toUpperCase();
+                if (sn) {
+                  if (isIn) availableSerials.add(sn);
+                  else availableSerials.delete(sn);
+                }
+              }
+            }
+          }
+          const missingSerials = outSerials.filter((sn) => !availableSerials.has(sn));
+          if (missingSerials.length > 0) {
+            Alert.alert(
+              "تنبيه الصندوق — ورقة غير متوفرة",
+              "لا يمكن إتمام الدفع أو التحويل لأن الأوراق التالية غير موجودة في هذا الصندوق:\n" + missingSerials.join(" ، ")
+            );
+            return;
+          }
+        }
+      }
+      
       // مزامنة أي أرقام تسلسلية مدخلة مع مرفقات VAULT| لضمان دخولها للصندوق (في القبض) أو خصمها منه (في الدفع/التحويل)
       const manualSerials = serialNumbersText
         .split(/[,\n]+/)
