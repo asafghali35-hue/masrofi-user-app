@@ -165,23 +165,27 @@ export default function SettingsScreen() {
     (async () => {
       try {
         const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+        const offlineRaw = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
+        let offlineUser: any = null;
+        try { const p = offlineRaw ? JSON.parse(offlineRaw) : null; offlineUser = p?.user || p || null; } catch {}
         const ws = await getSyncWorkspace().catch(() => null);
-        const rawU = String(lastU || ws?.username || "").trim().replace(/^@+/, "");
+        const rawU = String(lastU || offlineUser?.username || ws?.username || "").trim().replace(/^@+/, "");
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
         let r: any = null;
         if (u) {
-          const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase()))
+          const resp = await fetch("https://" + "masrofi-admin-new" + "about:sanitized" + encodeURIComponent(u.toLowerCase()))
             .then((x) => x.json())
             .catch(() => null);
           r = resp?.user || resp?.data || resp || null;
         }
+        const prof = { ...(ws || {}), ...(offlineUser || {}), ...(r || {}) };
         const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
-        const isLife = Boolean(r?.lifetime || r?.isLifetime || r?.is_lifetime);
-        const expRaw = r?.expiresAt || r?.expires_at || r?.expiryDate || r?.expiry_date || r?.subscriptionEnd || r?.subscription_end || r?.endDate || r?.end_date || r?.expires || r?.validUntil || r?.valid_until || (ws as any)?.expiresAt || (ws as any)?.expires_at || cachedExp || null;
+        const isLife = Boolean(prof?.lifetime || prof?.isLifetime || prof?.is_lifetime);
+        const expRaw = prof?.expiresAt || prof?.expires_at || prof?.expiryDate || prof?.expiry_date || prof?.subscriptionEnd || prof?.subscription_end || prof?.endDate || prof?.end_date || prof?.expires || prof?.validUntil || cachedExp || null;
         if (expRaw && u) {
           await AsyncStorage.setItem("masrofi_sub_exp_" + u.toLowerCase(), String(expRaw)).catch(() => {});
         }
-        let expTxt = "غير محدد";
+        let expTxt = (prof?.status === "active" || prof?.accountStatus === "active") ? "نشط ومفعّل (مفتوح)" : "غير محدد";
         if (isLife) {
           expTxt = "مدى الحياة (مفتوحة)";
         } else if (expRaw) {
@@ -190,16 +194,22 @@ export default function SettingsScreen() {
             const daysLeft = Math.max(0, Math.ceil((d.getTime() - Date.now()) / 86400000));
             expTxt = d.toISOString().slice(0, 10) + " (متبقي " + daysLeft + " يوم)";
           }
+        } else if (typeof prof?.remainingDays === "number") {
+          expTxt = "متبقي " + prof.remainingDays + " يوم";
         }
+        const fullDisplay = String(
+          prof?.fullName || prof?.full_name || (prof?.name && prof?.familyName ? prof.name + " " + prof.familyName : prof?.name) || name || "-"
+        ).trim();
         setAccountInfo({
-          fullName: String(r?.fullName || r?.full_name || r?.name || ws?.fullName || name || "-").trim(),
-          username: String(r?.username || u || "-").trim().replace(/^@+/, ""),
-          phone: String(r?.phone || r?.phoneNumber || r?.mobile || ws?.phone || "غير مسجل").trim(),
-          email: String(r?.email || ws?.email || email || "غير مسجل").trim(),
+          fullName: fullDisplay,
+          username: String(prof?.username || u || "-").trim().replace(/^@+/, ""),
+          phone: String(prof?.phone || prof?.phoneNumber || prof?.mobile || "غير مسجل").trim(),
+          email: String(prof?.email || email || "غير مدرج").trim(),
+          country: String(prof?.country || prof?.countryName || "غير محدد").trim(),
           expiresText: expTxt,
         });
       } catch {
-        setAccountInfo((prev) => ({ ...prev, expiresText: prev.expiresText === "جاري التحقق..." ? "غير محدد" : prev.expiresText }));
+        setAccountInfo((prev) => ({ ...prev, expiresText: prev.expiresText === "جاري التحقق..." ? "نشط" : prev.expiresText }));
       }
     })();
   }, [name, email, syncWorkspace]);
