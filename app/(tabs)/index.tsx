@@ -2893,11 +2893,23 @@ function TransactionModal({
           setReturnPhotos((prev) => prev.concat(savedUri));
           setAttachments((prev) => prev.concat(newVaultAtts));
           photoAccepted = true;
+          if (estTotal > 0) {
+            const prevR = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
+            if (typeof onChangeReturnAmount === "function") onChangeReturnAmount(String(prevR + estTotal));
+            if (typeof onChangeReturnCurrency === "function") onChangeReturnCurrency(targetVaultCurr);
+          }
         } else {
           setCurrencyPhotos((prev) => prev.concat(savedUri));
           setAttachments((prev) => prev.concat(newVaultAtts));
           photoAccepted = true;
-          setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: "USD" });
+          if (estTotal > 0) {
+            const prevA = Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || 0;
+            const nextA = prevA + estTotal;
+            setAmount(String(nextA));
+            if (typeof setCalculatorValue === "function") setCalculatorValue(String(nextA));
+            if (typeof setInputCurrency === "function") setInputCurrency(targetVaultCurr);
+          }
+          setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: targetVaultCurr });
         }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
