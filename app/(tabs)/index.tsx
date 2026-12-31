@@ -2416,7 +2416,8 @@ function editSelectedTransaction() {
                     ))}
                   </ScrollView>
                 )}
-                <BanknoteArchiveModal visible={showBanknoteArchive} notes={archiveNotes} onClose={() => setShowBanknoteArchive(false)} onSelectPhoto={(u, m) => { setPreviewPhotoMeta(m); setPreviewPhotoUri(u); }} />
+                <BanknoteImageViewerModal visible={Boolean(previewImageUri)} uri={previewImageUri} onClose={() => setPreviewImageUri(null)} />
+      <BanknoteArchiveModal visible={showBanknoteArchive} notes={archiveNotes} onClose={() => setShowBanknoteArchive(false)} onSelectPhoto={(u, m) => { setPreviewPhotoMeta(m); setPreviewPhotoUri(u); }} />
               </View>
             );
           })()}
