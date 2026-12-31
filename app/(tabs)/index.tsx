@@ -3392,7 +3392,7 @@ function TransactionModal({
                               }
                             }
                           }
-                          const notes = Array.from(inBoxMap.values());
+                          const notesList = Array.from(inBoxMap.values());
                                   return (
           <View style={{ backgroundColor: "#FFF", borderWidth: 1.5, borderColor: "#DC2626", borderRadius: 12, padding: 10 }}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
