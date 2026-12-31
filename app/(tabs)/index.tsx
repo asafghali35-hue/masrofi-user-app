@@ -475,7 +475,7 @@ export default function HomeScreen() {
         const cachedExp = await AsyncStorage.getItem("masrofi_sub_exp_" + u).catch(() => null);
         if (cachedExp) applyExp(cachedExp, false);
 
-        const hostM = "https://onrender.com";
+        const hostM = "https://masrofi-admin-new.onrender.com";
         let rawResp: any = await Promise.race([
           fetch(hostM + "/api/user-status/" + encodeURIComponent(u)).then((x) => x.json()).catch(() => null),
           new Promise((res) => setTimeout(() => res(null), 10000)),
