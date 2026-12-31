@@ -11,6 +11,9 @@ export interface ArchiveNoteItem {
   statusColor: string;
   date: string;
   party: string;
+  reason?: string;
+  receivedInfo?: string;
+  paidInfo?: string;
 }
 
 export function BanknoteArchiveModal({
@@ -52,8 +55,7 @@ export function BanknoteArchiveModal({
                       title: item.denom > 0 ? `${item.denom.toLocaleString()} ${item.currency}` : item.currency,
                       serial: item.serial,
                       status: item.statusLabel,
-                      date: item.date,
-                    })
+                      date: item.date, party: item.party, reason: item.reason, receivedInfo: item.receivedInfo, paidInfo: item.paidInfo, statusColor: item.statusColor })
                   }
                   style={{ flexDirection: "row-reverse", alignItems: "center", backgroundColor: "#F8FAFC", borderRadius: 12, padding: 10, borderWidth: 1, borderColor: "#E2E8F0", gap: 10 }}
                 >
@@ -69,7 +71,7 @@ export function BanknoteArchiveModal({
                       • {item.statusLabel}
                     </Text>
                     <Text style={{ fontSize: 11, color: "#64748B", marginTop: 1 }} numberOfLines={1}>
-                      {item.party} {item.date ? `(${item.date})` : ""}
+                      {item.paidInfo || item.receivedInfo || `${item.party} ${item.date ? `(${item.date})` : ""}`}
                     </Text>
                   </View>
                 </Pressable>
@@ -82,108 +84,8 @@ export function BanknoteArchiveModal({
   );
 }
 
-export function FullScreenNoteViewer({
-  visible,
-  uri,
-  onClose,
-}: {
-  visible: boolean;
-  uri: string | null;
-  onClose: () => void;
-}) {
-  const [zoomScale, setZoomScale] = React.useState(1);
-
-  React.useEffect(() => {
-    if (visible) setZoomScale(1);
-  }, [visible, uri]);
-
-  if (!visible || !uri) return null;
-
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "space-between" }}>
-        {/* الشريط العلوي */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 42, paddingBottom: 12 }}>
-          <Pressable
-            onPress={onClose}
-            style={{ backgroundColor: "#D32F2F", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }}
-          >
-            <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 14 }}>✕ إغلاق</Text>
-          </Pressable>
-          <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 16 }}>معاينة صورة الورقة النقدية</Text>
-        </View>
-
-        {/* منطقة الصورة مع دعم التكبير بإصبعين + التمرير الحر في جميع الاتجاهات */}
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: "center",
-            alignItems: "center",
-            minWidth: "100%",
-            minHeight: "100%",
-          }}
-          horizontal={zoomScale > 1}
-          maximumZoomScale={5}
-          minimumZoomScale={1}
-          pinchGestureEnabled={true}
-          showsHorizontalScrollIndicator={false}
-          showsVerticalScrollIndicator={false}
-          centerContent={true}
-        >
-          <ScrollView
-            contentContainerStyle={{
-              flexGrow: 1,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-            maximumZoomScale={5}
-            minimumZoomScale={1}
-            pinchGestureEnabled={true}
-            showsVerticalScrollIndicator={false}
-          >
-            <Pressable onPress={() => setZoomScale((s) => (s === 1 ? 2.5 : 1))}>
-              <Image
-                source={{ uri }}
-                resizeMode="contain"
-                style={{
-                  width: 360 * zoomScale,
-                  height: 520 * zoomScale,
-                }}
-              />
-            </Pressable>
-          </ScrollView>
-        </ScrollView>
-
-        {/* أزرار التكبير والتصغير السريعة */}
-        <View style={{ paddingHorizontal: 16, paddingBottom: 28, paddingTop: 10, alignItems: "center", gap: 10 }}>
-          <View style={{ flexDirection: "row", gap: 12, justifyContent: "center" }}>
-            <Pressable
-              onPress={() => setZoomScale((s) => Math.max(1, Number((s - 0.75).toFixed(2))))}
-              style={{ backgroundColor: "#263238", borderWidth: 1, borderColor: "#546E7A", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
-            >
-              <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 15 }}>− تصغير</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setZoomScale(1)}
-              style={{ backgroundColor: "#1B5E20", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 }}
-            >
-              <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 14 }}>{Math.round(zoomScale * 100)}%</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setZoomScale((s) => Math.min(4, Number((s + 0.75).toFixed(2))))}
-              style={{ backgroundColor: "#1E6F50", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
-            >
-              <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 15 }}>+ تكبير</Text>
-            </Pressable>
-          </View>
-          <Text style={{ color: "#CFD8DC", fontSize: 12, textAlign: "center" }}>
-            اضغط على الصورة مرتين أو استخدم أزرار (+ تكبير / − تصغير) لرؤية الرقم التسلسلي بوضوح
-          </Text>
-        </View>
-      </View>
-    </Modal>
-  );
+export function FullScreenNoteViewer({ visible, uri, meta, onClose }: { visible?: boolean; uri: string | null; meta?: any; onClose: () => void }) {
+  return <BanknoteImageViewerModal visible={Boolean(visible ?? uri)} uri={uri} meta={meta} onClose={onClose} />;
 }
 
 export function UsdDenomPickerModal({
@@ -270,7 +172,7 @@ export function UsdDenomPickerModal({
       </View>
     </Modal>
   );
-}export function BanknoteImageViewerModal({ visible, uri, onClose }: { visible: boolean; uri: string | null; onClose: () => void }) {
+}export function BanknoteImageViewerModal({ visible, uri, meta, onClose }: { visible: boolean; uri: string | null; meta?: any; onClose: () => void }) {
   const [zoomDisplay, setZoomDisplay] = React.useState(1);
   const scaleAnim = React.useRef(new Animated.Value(1)).current;
   const panAnim = React.useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;

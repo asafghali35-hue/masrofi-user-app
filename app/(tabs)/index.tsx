@@ -2338,42 +2338,48 @@ function editSelectedTransaction() {
                 </View>
                 <ScrollView style={{ maxHeight: 340 }}>
                         {(() => {
-                        const accTxs = transactions.filter((tx) => String(tx.accountId) === String(selectedAccountDetail.id));
-                        type VaultNote = { id: string; serial: string; denom: number; currency: string; uri: string; date: string };
-                        const vaultMap = new Map<string, VaultNote>();
-            const archiveNotes: ArchiveNoteItem[] = [];
-            const chronologicalTxs = [...accTxs].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-            for (const tx of chronologicalTxs) {
-              const isIn = tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id));
-              const isReturnOut = String(tx.id || "").startsWith("tx_ret_") || String(tx.title || "").includes("مرتجع");
-              const statusLabel = isIn ? "مقبوض (داخل للصندوق)" : isReturnOut ? "مرتجع للزبون (خارج)" : "مدفوع (خارج)";
-              const statusColor = isIn ? "#15803D" : isReturnOut ? "#C2410C" : "#B91C1C";
-              const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
-              for (const att of atts) {
-                const rawName = String(att?.name || "");
-                const uriVal = typeof att?.uri === "string" ? att.uri : (att?.uri && typeof att.uri === "object" && att.uri.uri ? att.uri.uri : "");
-                if (!rawName.startsWith("VAULT|") && !uriVal) continue;
-                let noteCur = accCurr;
-                let denom = 0;
-                let serial = "";
-                if (rawName.startsWith("VAULT|")) {
-                  const parts = rawName.split("|");
-                  noteCur = (parts[2] || accCurr).toUpperCase();
-                  denom = Number(parts[3] || 0);
-                  serial = (parts[4] || "").trim();
-                } else {
-                  serial = rawName || "بدون رقم";
-                }
-                const key = serial && serial !== "بدون رقم" ? `${noteCur}_${serial}` : `${noteCur}_${denom}_${tx.id}_${Math.random()}`;
-                const noteObj: VaultNote = { key, currency: noteCur, denom, serial: serial || "غير مقروء", uri: uriVal, txId: String(tx.id) };
-                if (uriVal) {
-                  archiveNotes.unshift({ key, currency: noteCur, denom, serial: noteObj.serial, uri: uriVal, statusLabel, statusColor, date: String(tx.date || ""), party: String(tx.partyName || tx.title || "") });
-                }
-                if (isIn) vaultMap.set(key, noteObj);
-                else vaultMap.delete(key);
-              }
-            }
-            const notesInBox = Array.from(vaultMap.values());
+                        const accTxs = transactions.filter((tx) => String(tx.accountId) === String(selectedAccountDetail.id) || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id)));
+                    const vaultMap = new Map<string, any>();
+                    const paidMap = new Map<string, any>();
+                    const recvMap = new Map<string, any>();
+                    const archMap = new Map<string, ArchiveNoteItem>();
+                    for (const tx of accTxs) {
+                      const isIn = tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id));
+                      const isRet = String(tx.id || "").startsWith("tx_ret_") || String(tx.title || "").includes("مرتجع");
+                      for (const att of (Array.isArray(tx.attachments) ? tx.attachments : [])) {
+                        const nm = String(att?.name || "");
+                        if (!nm.startsWith("VAULT|")) continue;
+                        const p = nm.split("|");
+                        const c = (p[2] || accCurr).toUpperCase();
+                        const sn = (p[4] || "").trim().toUpperCase();
+                        if (!sn) continue;
+                        const info = { date: String(tx.date || ""), party: String(tx.partyName || tx.title || "غير محدد"), reason: String(tx.category || tx.note || tx.title || "عام"), isRet };
+                        if (isIn) recvMap.set(c + "_" + sn, info); else paidMap.set(c + "_" + sn, info);
+                      }
+                    }
+                    for (const tx of accTxs) {
+                      const isIn = tx.type === "income" || (tx.type === "transfer" && String(tx.toAccountId) === String(selectedAccountDetail.id));
+                      for (const att of (Array.isArray(tx.attachments) ? tx.attachments : [])) {
+                        const nm = String(att?.name || "");
+                        const uriVal = typeof att?.uri === "string" ? att.uri : (att?.uri?.uri || "");
+                        if (!nm.startsWith("VAULT|") && !uriVal) continue;
+                        const p = nm.startsWith("VAULT|") ? nm.split("|") : [];
+                        const c = (p[2] || accCurr).toUpperCase();
+                        const denom = Number(p[3] || 0);
+                        const sn = (p[4] || nm || "بدون رقم").trim().toUpperCase();
+                        const k = c + "_" + sn;
+                        const paid = paidMap.get(k);
+                        const recv = recvMap.get(k);
+                        if (isIn && !paid) vaultMap.set(k, { key: k, currency: c, denom, serial: sn, uri: uriVal, date: String(tx.date || "") });
+                        if (uriVal) {
+                          const rStr = recv ? "قُبضت بتاريخ " + recv.date + " من " + recv.party + " (" + recv.reason + ")" : "";
+                          const pStr = paid ? (paid.isRet ? "أُرجعت بتاريخ " : "دُفعت بتاريخ ") + paid.date + " إلى " + paid.party + " • لأجل: " + paid.reason : "";
+                          archMap.set(k, { key: k, currency: c, denom, serial: sn, uri: uriVal, statusLabel: paid ? (paid.isRet ? "مرتجعة" : "✓ مدفوعة") : "🟢 متوفرة في الصندوق", statusColor: paid ? "#DC2626" : "#15803D", date: paid?.date || recv?.date || String(tx.date || ""), party: paid?.party || recv?.party || "", reason: paid?.reason || recv?.reason || "", receivedInfo: rStr, paidInfo: pStr });
+                        }
+                      }
+                    }
+                    const archiveNotes: ArchiveNoteItem[] = Array.from(archMap.values());
+                    const notesInBox = Array.from(vaultMap.values());
             const denomCounts: Record<string, number> = {};
             for (const n of notesInBox) { if (n.denom > 0) { const k = `${n.denom.toLocaleString()} ${n.currency}`; denomCounts[k] = (denomCounts[k] || 0) + 1; } }
             return (
