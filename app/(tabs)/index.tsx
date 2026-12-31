@@ -3363,18 +3363,35 @@ function TransactionModal({
         const safeAllTxs = (typeof transactions !== "undefined" && Array.isArray(transactions)) ? transactions : new Array();
         const boxTxs = safeAllTxs.filter((t) => String(t.accountId) === String(accountId) || (t.type === "transfer" && String(t.toAccountId) === String(accountId))).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
         const inBoxMap = new Map<string, { serial: string; denom: number; currency: string; uri: string }>();
-        for (const t of boxTxs) {
-          const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
-          for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
-            const nm = String(a?.name || "");
-            if (nm.startsWith("VAULT|")) {
-              const p = nm.split("|");
-              const c = (p[2] || "USD").toUpperCase(); const d = Number(p[3] || 0); const s = (p[4] || "").trim();
-              if (s) { const k = c + "_" + s; if (isInTx) inBoxMap.set(k, { serial: s, denom: d, currency: c, uri: typeof a.uri === "string" ? a.uri : "" }); else inBoxMap.delete(k); }
-            }
-          }
-        }
-        const notesList = Array.from(inBoxMap.values());
+                          const paidSet = new Set<string>();
+                          for (const t of boxTxs) {
+                            const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
+                            if (!isInTx) {
+                              for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
+                                const nm = String(a?.name || "");
+                                if (nm.startsWith("VAULT|")) {
+                                  const p = nm.split("|");
+                                  const c = (p[2] || "USD").toUpperCase();
+                                  const sn = (p[4] || "").trim().toUpperCase();
+                                  if (sn) paidSet.add(c + "_" + sn);
+                                }
+                              }
+                            }
+                          }
+                          for (const t of boxTxs) {
+                            const isInTx = t.type === "income" || (t.type === "transfer" && String(t.toAccountId) === String(accountId));
+                            if (!isInTx) continue;
+                            for (const a of (Array.isArray(t.attachments) ? t.attachments : new Array())) {
+                              const nm = String(a?.name || "");
+                              if (nm.startsWith("VAULT|")) {
+                                const p = nm.split("|");
+                                const c = (p[2] || "USD").toUpperCase(); const d = Number(p[3] || 0); const sn = (p[4] || "").trim().toUpperCase();
+                                const k = c + "_" + sn;
+                                if (sn && !paidSet.has(k)) inBoxMap.set(k, { serial: sn, denom: d, currency: c, uri: typeof a.uri === "string" ? a.uri : "" });
+                              }
+                            }
+                          }
+                                  const notesList = Array.from(inBoxMap.values());
         const selectedSet = new Set(serialNumbersText.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean));
         return (
           <View style={{ backgroundColor: "#FFF", borderWidth: 1.5, borderColor: "#DC2626", borderRadius: 12, padding: 10 }}>
