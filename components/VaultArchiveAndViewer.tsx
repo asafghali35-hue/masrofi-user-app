@@ -78,7 +78,7 @@ export function BanknoteArchiveModal({
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -100,7 +100,7 @@ export function FullScreenNoteViewer({
   if (!visible || !uri) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 999999, elevation: 999999, backgroundColor: "rgba(0,0,0,0.96)", justifyContent: "space-between" }}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "space-between" }}>
         {/* الشريط العلوي */}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 42, paddingBottom: 12 }}>

@@ -2771,6 +2771,7 @@ function TransactionModal({
   const [serialNumbersText, setSerialNumbersText] = useState<string>("");
   const [customQuickAmt, setCustomQuickAmt] = useState<string>("");
   const [expenseVaultPickerOpen, setExpenseVaultPickerOpen] = useState<boolean>(false);
+  const [internalZoomUri, setInternalZoomUri] = useState<string | null>(null);
   const [scanningSerials, setScanningSerials] = useState<boolean>(false);
   const [detectedPhotoAmount, setDetectedPhotoAmount] = useState<number>(0);
   const [detectedPhotoCurrency, setDetectedPhotoCurrency] = useState<string>("");
@@ -2878,7 +2879,7 @@ function TransactionModal({
         const boxAccObj = accounts.find((a) => a.id === accountId);
         const targetVaultCurr = isReturnNote
           ? String(changeReturnCurrency || curr || "USD").toUpperCase()
-          : String(displayCurrency || curr || (boxAccObj ? detectAccountCurrency(boxAccObj) : "USD")).toUpperCase();
+          : String(inputCurrency || displayCurrency || curr || (boxAccObj ? detectAccountCurrency(boxAccObj) : "USD")).toUpperCase();
         const totalEnteredNow = isReturnNote
           ? (Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || Number(estTotal || singleDenom || 0))
           : (Number(String(amount || calculatorValue || "").replace(/[^0-9.]/g, "")) || Number(estTotal || singleDenom || 0));
@@ -3130,7 +3131,7 @@ function TransactionModal({
                     const retAmtNum = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
                     if (grossAmt <= 0 && retAmtNum <= 0) return null;
                     const selAccObj = (accounts || []).find((a) => String(a.id) === String(accountId));
-                    const mainCur = String(displayCurrency || (selAccObj ? detectAccountCurrency(selAccObj) : "USD") || "USD").toUpperCase();
+                    const mainCur = String(inputCurrency || displayCurrency || (selAccObj ? detectAccountCurrency(selAccObj) : "USD") || "USD").toUpperCase();
                     const retCur = String(changeReturnCurrency || "LBP").toUpperCase();
                     const sameCur = mainCur === retCur;
                     const rawLbp = Number(exchangeRates?.LBP || (Number(exchangeRate) > 100 ? exchangeRate : (Number(exchangeRate) > 0 ? 1 / Number(exchangeRate) : 89500))) || 89500;
@@ -3385,7 +3386,20 @@ function TransactionModal({
                       if (!active) { setAttachments((p) => p.concat({ type: "image", uri: n.uri || "", name: tag })); if (n.uri) setCurrencyPhotos((p) => p.includes(n.uri) ? p : p.concat(n.uri)); }
                       else { setAttachments((p) => p.filter((a) => String(a?.name || "") !== tag)); if (n.uri) setCurrencyPhotos((p) => p.filter((u) => u !== n.uri)); }
                     }} style={{ backgroundColor: active ? "#DC2626" : "#F9FAFB", borderWidth: 1.5, borderColor: active ? "#7F1D1D" : "#D1D5DB", borderRadius: 10, padding: 6, alignItems: "center", width: "47%" }}>
-                      {n.uri ? <Pressable onPress={() => setPreviewImageUri(n.uri)} style={{ width: "100%" }}><Image source={{ uri: n.uri }} style={{ width: "100%", height: 48, borderRadius: 6, marginBottom: 4 }} resizeMode="cover" /></Pressable> : null}
+                      {n.uri ? (
+                        <View style={{ width: "100%", marginBottom: 4 }}>
+                          <Image source={{ uri: n.uri }} style={{ width: "100%", height: 54, borderRadius: 6 }} resizeMode="cover" />
+                          <Pressable
+                            onPress={(e) => {
+                              if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+                              setInternalZoomUri(n.uri);
+                            }}
+                            style={{ marginTop: 4, backgroundColor: "#1F2937", borderRadius: 6, paddingVertical: 4, alignItems: "center" }}
+                          >
+                            <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "800" }}>🔍 تكبير الصورة</Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
                       <Text style={{ color: active ? "#FFF" : "#111827", fontSize: 11, fontWeight: "900" }}>{n.denom > 0 ? n.denom.toLocaleString() + " " + n.currency : n.currency}</Text>
                       <Text style={{ color: active ? "#FEE2E2" : "#B91C1C", fontSize: 10, fontWeight: "800" }}>#{n.serial} {active ? "✓" : ""}</Text>
                     </Pressable>
@@ -3882,7 +3896,8 @@ function TransactionModal({
       />
 </View>
       </Modal>
-</Modal>
+      <BanknoteImageViewerModal visible={Boolean(internalZoomUri)} uri={internalZoomUri} onClose={() => setInternalZoomUri(null)} />
+    </Modal>
   );
 }
 
