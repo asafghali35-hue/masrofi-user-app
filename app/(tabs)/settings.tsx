@@ -931,6 +931,7 @@ export default function SettingsScreen() {
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🆔 اسم المستخدم: </Text>@{accountInfo.username}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>📱 رقم الهاتف: </Text>{accountInfo.phone}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>✉️ البريد الإلكتروني: </Text>{accountInfo.email}</Text>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🌍 البلد: </Text>{accountInfo.country || "غير محدد"}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right" }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>⏳ صلاحية البرنامج: </Text>{accountInfo.expiresText}</Text>
           </View>
           <Pressable onPress={() => setPwdModalVisible(true)} style={[styles.primaryButton, { backgroundColor: "#0D7A5F" }]}><Text style={styles.primaryText}>🔐 تغيير كلمة المرور</Text><MaterialIcons name="lock-reset" size={19} color="#FFFFFF" /></Pressable>
