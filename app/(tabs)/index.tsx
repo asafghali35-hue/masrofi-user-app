@@ -1,4 +1,4 @@
-import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer, UsdDenomPickerModal } from "../../components/VaultArchiveAndViewer";
+import { ArchiveNoteItem, BanknoteArchiveModal, FullScreenNoteViewer, UsdDenomPickerModal , BanknoteImageViewerModal } from "../../components/VaultArchiveAndViewer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { LiveNewsTicker } from "@/components/LiveNewsTicker";
 import { analyzeBanknotes } from "../../utils/ocrHelper";
@@ -1914,6 +1914,7 @@ function editSelectedTransaction() {
         </ScrollView>
 
       <TransactionModal
+        transactions={transactions}
         visible={
           modal === "income" || modal === "expense" || modal === "transfer"
         }
