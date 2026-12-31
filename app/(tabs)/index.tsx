@@ -3094,7 +3094,7 @@ function TransactionModal({
                     const retAmtNum = Number(String(changeReturnAmount || "").replace(/[^0-9.]/g, "")) || 0;
                     if (grossAmt <= 0 && retAmtNum <= 0) return null;
                     const selAccObj = (accounts || []).find((a) => String(a.id) === String(accountId));
-                    const mainCur = String((selAccObj ? detectAccountCurrency(selAccObj) : displayCurrency) || "USD").toUpperCase();
+                    const mainCur = String(displayCurrency || (selAccObj ? detectAccountCurrency(selAccObj) : "USD") || "USD").toUpperCase();
                     const retCur = String(changeReturnCurrency || "LBP").toUpperCase();
                     const sameCur = mainCur === retCur;
                     const rawLbp = Number(exchangeRates?.LBP || (Number(exchangeRate) > 100 ? exchangeRate : (Number(exchangeRate) > 0 ? 1 / Number(exchangeRate) : 89500))) || 89500;
@@ -3110,24 +3110,22 @@ function TransactionModal({
                       <View style={{ marginTop: 10, padding: 12, backgroundColor: "#ECFDF5", borderRadius: 12, borderWidth: 1, borderColor: "#6EE7B7" }}>
                         <Text style={{ fontSize: 13, fontWeight: "900", color: "#065F46", textAlign: "right", marginBottom: 6 }}>ملخص حركة الصناديق والتوتال:</Text>
                         <Text style={{ fontSize: 13, fontWeight: "800", color: "#047857", textAlign: "right" }}>
-                          • {kind === "expense" ? "يُخصم من" : "يُضاف إلى"} صندوق {mainCur}: {kind === "expense" ? "-" : "+"}{fmtNum(sameCur && retAmtNum > 0 ? grossAmt - retAmtNum : grossAmt)} {mainCur}
+                      • {kind === "expense" ? "يُخصم من" : "يُضاف إلى"} صندوق {mainCur}: {kind === "expense" ? "-" : "+"}{fmtNum(grossAmt)} {mainCur}
+                    </Text>
+                    {retAmtNum > 0 ? (
+                      <>
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: kind === "expense" ? "#047857" : "#B91C1C", textAlign: "right", marginTop: 4 }}>
+                          • {kind === "expense" ? "يُضاف إلى" : "يُخصم من"} صندوق {retCur}: {kind === "expense" ? "+" : "-"}{fmtNum(retAmtNum)} {retCur}
                         </Text>
-                        {retAmtNum > 0 && !sameCur ? (
-                          <Text style={{ fontSize: 13, fontWeight: "800", color: "#B91C1C", textAlign: "right", marginTop: 4 }}>
-                            • يُخصم من صندوق {retCur}: -{fmtNum(retAmtNum)} {retCur} (تُزال أوراقه وصوره من الصندوق)
-                          </Text>
-                        ) : null}
-                        {retAmtNum > 0 && !sameCur ? (
-                          <>
-                            <View style={{ height: 1, backgroundColor: "#A7F3D0", marginVertical: 6 }} />
-                            <Text style={{ fontSize: 13, fontWeight: "900", color: "#064E3B", textAlign: "right" }}>
-                              • صافي قيمة العملية مع الزبون: {fmtNum(customerNet)} {mainCur}
-                            </Text>
-                          </>
-                        ) : null}
-                      </View>
-                    );
-                  })()}
+                        <View style={{ height: 1, backgroundColor: "#A7F3D0", marginVertical: 6 }} />
+                        <Text style={{ fontSize: 13, fontWeight: "900", color: "#064E3B", textAlign: "right" }}>
+                          • صافي قيمة العملية مع الزبون: {fmtNum(customerNet)} {mainCur}
+                        </Text>
+                      </>
+                    ) : null}
+                  </View>
+                );
+              })()}
               </View>
             )}
             <Text style={styles.inputLabel}>البيان</Text>
