@@ -2899,7 +2899,6 @@ function TransactionModal({
           photoAccepted = true;
           setDenomPickerState({ visible: false, serialText: combined.join(", "), detectedGuess: 0, isReturn: false, curr: "USD" });
         }
-        }
         const boxObj = accounts.find((a) => a.id === accountId);
         const boxCurr = boxObj ? detectAccountCurrency(boxObj).toUpperCase() : "";
         const warn = curr && boxCurr && curr !== boxCurr ? `\n⛔ تنبيه: الصورة (${curr}) والصندوق (${boxCurr})!` : "";
