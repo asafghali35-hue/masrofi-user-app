@@ -26,7 +26,7 @@ export function BanknoteArchiveModal({
 }) {
   if (!visible) return null;
   return (
-    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 999999, elevation: 999999, backgroundColor: "rgba(0,0,0,0.96)", justifyContent: "space-between" }}>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.68)", justifyContent: "flex-end" }}>
         <View style={{ backgroundColor: "#FFFFFF", borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, maxHeight: "88%" }}>
           <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
