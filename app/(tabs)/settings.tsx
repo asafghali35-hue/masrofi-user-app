@@ -38,7 +38,7 @@ import {
   setAccountStorageItem,
 } from "@/lib/account-storage";
 import { logout as logoutApi } from "@/lib/_core/api";
-import { clearUserInfo, removeSessionToken } from "@/lib/_core/auth";
+import { clearUserInfo, getUserInfo, removeSessionToken } from "@/lib/_core/auth";
 import { useRouter } from "expo-router";
 import { setAppLanguage, useAppLanguage, type AppLanguage } from "@/lib/i18n";
 
@@ -164,42 +164,28 @@ export default function SettingsScreen() {
   useEffect(() => {
     (async () => {
       try {
+        const authUser: any = await getUserInfo().catch(() => null);
         const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+        const activeRaw = await AsyncStorage.getItem("masrofi_active_account_user").catch(() => null);
+        let activeUser: any = null;
+        try { if (activeRaw) activeUser = JSON.parse(activeRaw); } catch {}
         const offlineRaw = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
         let offlineUser: any = null;
         try { const p = offlineRaw ? JSON.parse(offlineRaw) : null; offlineUser = p?.user || p || null; } catch {}
         const ws = await getSyncWorkspace().catch(() => null);
-        const rawU = String(lastU || offlineUser?.username || ws?.username || "").trim().replace(/^@+/, "");
+        const rawU = String(authUser?.username || activeUser?.username || lastU || offlineUser?.username || ws?.username || "").trim().replace(/^@+/, "");
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
+        let regInfo: any = null;
+        if (u) {
+          const regRaw = await AsyncStorage.getItem("masrofi_reg_info_" + u.toLowerCase()).catch(() => null);
+          try { if (regRaw) regInfo = JSON.parse(regRaw); } catch {}
+        }
         let r: any = null;
         if (u) {
-          let storedPwd = "";
-          try { const p = offlineRaw ? JSON.parse(offlineRaw) : null; storedPwd = String(p?.password || ""); } catch {}
-          if (storedPwd) {
-            const loginResp = await fetch("https://masrofi-admin-new.onrender.com/api/auth/login", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username: u.toLowerCase(), password: storedPwd }),
-            }).then((x) => x.json()).catch(() => null);
-            if (loginResp?.ok && loginResp?.user) {
-              r = loginResp.user;
-              await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: u.toLowerCase(), password: storedPwd, user: r })).catch(() => {});
-            }
-          }
-          if (!r) {
-            const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase()))
-              .then((x) => x.json())
-              .catch(() => null);
-            r = resp?.user || resp?.data || resp || null;
-          }
+          const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null);
+          r = resp?.user || resp?.data || resp || null;
         }
-        let adminUserFull: any = null;
-        if (u) {
-          const allResp = await fetch("https://masrofi-admin-new.onrender.com/api/users").then((x) => x.json()).catch(() => null);
-          const list = Array.isArray(allResp) ? allResp : (Array.isArray(allResp?.users) ? allResp.users : (Array.isArray(allResp?.data) ? allResp.data : []));
-          adminUserFull = list.find((it: any) => String(it?.username || "").trim().replace(/^@+/, "").toLowerCase() === u.toLowerCase()) || null;
-        }
-        const prof = { ...(ws || {}), ...(offlineUser || {}), ...(r || {}), ...(adminUserFull || {}) };
+        const prof = { ...(ws || {}), ...(regInfo || {}), ...(offlineUser || {}), ...(activeUser || {}), ...(authUser || {}), ...(r || {}) };
         const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
         const isLife = Boolean(prof?.lifetime || prof?.isLifetime || prof?.is_lifetime);
         const expRaw = prof?.expiresAt || prof?.expires_at || prof?.expiryDate || prof?.expiry_date || prof?.subscriptionEnd || prof?.subscription_end || prof?.endDate || prof?.end_date || prof?.expires || prof?.validUntil || cachedExp || null;
@@ -219,7 +205,7 @@ export default function SettingsScreen() {
           expTxt = "متبقي " + prof.remainingDays + " يوم";
         }
         const fullDisplay = String(
-          prof?.fullName || prof?.full_name || (prof?.name && prof?.familyName ? prof.name + " " + prof.familyName : prof?.name) || name || "-"
+          prof?.fullName || prof?.full_name || (prof?.name && prof?.familyName ? prof.name + " " + prof.familyName : prof?.name) || u || "-"
         ).trim();
         setAccountInfo({
           fullName: fullDisplay,
