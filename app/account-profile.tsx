@@ -34,7 +34,9 @@ export default function AccountProfileScreen() {
       let merged: any = {};
       const secUser: any = await getUserInfo().catch(() => null);
       if (secUser && typeof secUser === "object") merged = { ...merged, ...(secUser.user || secUser) };
-      for (const k of ["masrofi-user-info", "masrofi_offline_creds", "masrofi_active_account_user"]) {
+      const lastTmp = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+      const keysToRead = ["masrofi-user-info", "masrofi_offline_creds", "masrofi_active_account_user", ...(lastTmp ? ["masrofi_saved_owner_" + lastTmp.trim().toLowerCase()] : [])];
+      for (const k of keysToRead) {
         const obj = parseSafe(await AsyncStorage.getItem(k).catch(() => null));
         if (obj && typeof obj === "object") merged = { ...merged, ...(obj.user || obj) };
       }
@@ -42,6 +44,8 @@ export default function AccountProfileScreen() {
       const rawU = String(lastU || merged.username || "").trim().replace(/^@+/, "");
       const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
       if (u) {
+        const permObj = parseSafe(await AsyncStorage.getItem("masrofi_saved_owner_" + u.toLowerCase()).catch(() => null));
+        if (permObj && typeof permObj === "object") merged = { ...merged, ...permObj };
         const regObj = parseSafe(await AsyncStorage.getItem("masrofi_reg_info_" + u.toLowerCase()).catch(() => null));
         if (regObj && typeof regObj === "object") merged = { ...regObj, ...merged };
         const savedPic = await AsyncStorage.getItem("masrofi_owner_avatar_" + u.toLowerCase()).catch(() => null);
@@ -141,6 +145,7 @@ export default function AccountProfileScreen() {
                 await AsyncStorage.setItem("masrofi_last_active_user", cleanU).catch(() => {});
                 await AsyncStorage.setItem("masrofi_active_account_user", JSON.stringify(savedObj)).catch(() => {});
                 await AsyncStorage.setItem("masrofi_reg_info_" + cleanU, JSON.stringify(savedObj)).catch(() => {});
+                await AsyncStorage.setItem("masrofi_saved_owner_" + cleanU, JSON.stringify(savedObj)).catch(() => {});
                 setEditOpen(false);
                 loadProfile();
               }} style={{ flex: 1, backgroundColor: "#0D7A5F", paddingVertical: 11, borderRadius: 10, alignItems: "center" }}><Text style={{ color: "#FFF", fontWeight: "900" }}>حفظ البيانات ✓</Text></Pressable>

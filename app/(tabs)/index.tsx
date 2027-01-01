@@ -705,6 +705,9 @@ export default function HomeScreen() {
 
   const [manualSyncing, setManualSyncing] = useState(false);
   const [selectedAccountDetail, setSelectedAccountDetail] = useState<Account | null>(null);
+  const [quickVaultModal, setQuickVaultModal] = useState(false);
+  const [quickVaultName, setQuickVaultName] = useState("");
+  const [quickVaultCurr, setQuickVaultCurr] = useState("USD");
   const [summaryListType, setSummaryListType] = useState<"income" | "expense" | null>(null);
   const initialHydrated = useRef(false);
   const autoSyncedOnce = useRef(false);
@@ -1735,7 +1738,7 @@ function editSelectedTransaction() {
           <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
         </View>
 
-        <SectionHeader title="حساباتك" action="إدارة الحسابات" />
+        <SectionHeader title="حساباتك" action="إدارة الحسابات" onAction={() => { setQuickVaultName(""); setQuickVaultCurr("USD"); setQuickVaultModal(true); }} />
         <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
           {visibleAccounts.map((account) => (
             <Pressable
@@ -2441,6 +2444,41 @@ function editSelectedTransaction() {
         );
       })()}
 <FullScreenNoteViewer uri={previewPhotoUri} meta={previewPhotoMeta} onClose={() => { setPreviewPhotoUri(null); setPreviewPhotoMeta(null); }} />
+    
+      <Modal visible={quickVaultModal} transparent animationType="fade" onRequestClose={() => setQuickVaultModal(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", padding: 18 }}>
+          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 18 }}>
+            <Text style={{ fontSize: 17, fontWeight: "900", color: "#0F172A", textAlign: "right", marginBottom: 4 }}>إدارة الصناديق وإضافة صندوق جديد</Text>
+            <Text style={{ fontSize: 12, color: "#64748B", textAlign: "right", marginBottom: 12 }}>أضف صندوقاً جديداً مباشرة أو راجع صناديقك الحالية</Text>
+            <TextInput value={quickVaultName} onChangeText={setQuickVaultName} placeholder="اسم الصندوق (مثلاً: صندوق دولار أو صندوق لبناني)" style={{ borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 12, padding: 11, textAlign: "right", marginBottom: 10 }} />
+            <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>اختر عملة الصندوق:</Text>
+            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+              {["USD", "LBP", "EUR", "SAR", "AED", "EGP"].map((c) => (
+                <Pressable key={c} onPress={() => setQuickVaultCurr(c)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: quickVaultCurr === c ? "#0D7A5F" : "#CBD5E1", backgroundColor: quickVaultCurr === c ? "#0D7A5F" : "#F8FAFC" }}>
+                  <Text style={{ color: quickVaultCurr === c ? "#FFFFFF" : "#1E293B", fontWeight: "900", fontSize: 13 }}>{c}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+              <Pressable onPress={async () => {
+                const vName = quickVaultName.trim();
+                if (!vName) { Alert.alert("تنبيه", "يرجى كتابة اسم الصندوق أولاً."); return; }
+                const newAcc: any = { id: "account-" + Date.now(), name: vName, balance: 0, currency: quickVaultCurr, icon: "account-balance-wallet", color: "#287B5B", softColor: "#E1F2E8" };
+                const nextAccs = [...accounts, newAcc];
+                setAccounts(nextAccs);
+                await setAccountStorageItem(ACCOUNTS_KEY, JSON.stringify({ accounts: nextAccs, transactions })).catch(() => {});
+                setQuickVaultModal(false);
+              }} style={{ flex: 1, backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
+                <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 14 }}>+ إضافة الصندوق الآن</Text>
+              </Pressable>
+              <Pressable onPress={() => setQuickVaultModal(false)} style={{ paddingHorizontal: 16, backgroundColor: "#F1F5F9", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
+                <Text style={{ color: "#334155", fontWeight: "800" }}>إغلاق</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
     </ScreenContainer>
   );
 }
