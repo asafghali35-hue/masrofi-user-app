@@ -1743,18 +1743,23 @@ function editSelectedTransaction() {
               onPress={() => setSelectedAccountDetail(account)}
               style={[styles.accountCard, { borderColor: account.softColor }]}
             >
-              <View
-                style={[
-                  styles.accountIcon,
-                  { backgroundColor: account.softColor },
-                ]}
-              >
-                <MaterialIcons
-                  name={account.icon}
-                  size={20}
-                  color={account.color}
-                />
-              </View>
+              {(() => {
+                  const cur = detectAccountCurrency(account);
+                  const badgeMap: Record<string, { sym: string; bg: string; fg: string }> = {
+                    USD: { sym: "$", bg: "#E1F2E8", fg: "#0D7A5F" },
+                    EUR: { sym: "€", bg: "#DBEAFE", fg: "#1D4ED8" },
+                    LBP: { sym: "ل.ل", bg: "#FEE2E2", fg: "#B91C1C" },
+                    SAR: { sym: "ر.س", bg: "#DCFCE7", fg: "#15803D" },
+                    AED: { sym: "د.إ", bg: "#FEF3C7", fg: "#B45309" },
+                    EGP: { sym: "ج.م", bg: "#EDE9FE", fg: "#6D28D9" },
+                  };
+                  const b = badgeMap[cur] || { sym: cur, bg: account.softColor, fg: account.color };
+                  return (
+                    <View style={[styles.accountIcon, { backgroundColor: b.bg, borderWidth: 1, borderColor: b.fg + "33" }]}>
+                      <Text style={{ fontSize: b.sym.length > 2 ? 13 : 19, fontWeight: "900", color: b.fg }}>{b.sym}</Text>
+                    </View>
+                  );
+                })()}
               <Text style={styles.accountName} numberOfLines={1}>
                 {account.name}
               </Text>
@@ -2819,7 +2824,7 @@ function TransactionModal({
       setScanningSerials(true);
       try {
         const runOcr = async (eng: string, ms: number) => {
-          const fd = new FormData(); fd.append("base64Image", "data:" + (asset.mimeType || "image/jpeg") + ";base64," + imgBase64); fd.append("language", "eng"); fd.append("isOverlayRequired", "false"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
+          const fd = new FormData(); fd.append("base64Image", "data:" + (asset.mimeType || "image/jpeg") + ";base64," + imgBase64); fd.append("language", "eng"); fd.append("isOverlayRequired", "true"); fd.append("OCREngine", eng); fd.append("scale", "true"); fd.append("detectOrientation", "true");
           const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
           try { const r = await fetch("https://" + "api." + "ocr.space/parse/image", { method: "POST", headers: { apikey: "helloworld" }, body: fd, signal: ctrl.signal }); return await r.json(); } finally { clearTimeout(t); }
         };

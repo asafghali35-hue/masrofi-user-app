@@ -39,6 +39,7 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
 
   let singleDenom = 0;
   let estTotal = 0;
+  let noteDenoms: number[] = [];
 
   if (curr === "USD") {
     const detectedNotes: number[] = new Array();
@@ -72,6 +73,7 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
       const sliceCount = dedup.length > 0 ? Math.min(detectedNotes.length, dedup.length) : 1;
       const active = detectedNotes.slice(0, sliceCount);
       estTotal = active.reduce((s, x) => s + x, 0);
+      noteDenoms = active;
       singleDenom = active.length === 1 ? active[0] : estTotal;
     }
   } else if (curr === "LBP") {
@@ -115,10 +117,11 @@ export function analyzeBanknotes(rawText: string, serials: string[]) {
       const activeLbp = foundLbp.slice(0, sliceCount);
       while (activeLbp.length < dedup.length) activeLbp.push(activeLbp[0]);
       estTotal = activeLbp.reduce((s, v) => s + v, 0);
+      noteDenoms = activeLbp;
       singleDenom = activeLbp.length === 1 ? activeLbp[0] : estTotal;
     }
   }
 
   if (estTotal >= 1000 || singleDenom >= 1000) curr = "LBP";
-  return { curr, dedup, singleDenom, estTotal };
+  return { curr, dedup, singleDenom, estTotal, noteDenoms };
 }
