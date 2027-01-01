@@ -145,11 +145,11 @@ export default function LoginScreen() {
           const authRes = await fetch("https://masrofi-admin-new.onrender.com/api/auth/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username, password }),
+            body: JSON.stringify({ username: attempt % 2 === 0 ? String(username || "").trim().replace(/^@+/, "").toLowerCase() : String(username || "").trim().replace(/^@+/, ""), password: String(password || "").trim() }),
           });
           const authText = await authRes.text();
           result = JSON.parse(authText);
-          if (!authRes.ok || !result?.ok) throw new Error(result?.error || "فشل تسجيل الدخول");
+          if (!authRes.ok || !result?.ok) { if (attempt === 0) continue; throw new Error(result?.error || "فشل تسجيل الدخول"); }
           break;
         } catch (err: any) {
           if (err instanceof SyntaxError && attempt < 5) {
