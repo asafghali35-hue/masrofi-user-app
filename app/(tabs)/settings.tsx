@@ -167,7 +167,8 @@ export default function SettingsScreen() {
         const parseSafe = (raw: string | null) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
         let merged: any = {};
 
-        const ws = await getSyncWorkspace().catch(() => null);
+        const wsRaw = await AsyncStorage.getItem("masrofi_sync_workspace").catch(() => null);
+        const ws = parseSafe(wsRaw);
         if (ws && typeof ws === "object") merged = { ...merged, ...ws };
 
         const r1 = await AsyncStorage.getItem("masrofi-user-info").catch(() => null);
