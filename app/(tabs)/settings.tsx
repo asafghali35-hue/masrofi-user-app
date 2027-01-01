@@ -967,16 +967,8 @@ export default function SettingsScreen() {
         </View>
         <Text style={styles.sectionTitle}>معلومات صاحب الحساب والأمان</Text>
         <View style={styles.card}>
-          <View style={{ backgroundColor: "#F4F9F7", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#D5E8E0", marginBottom: 10 }}>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>👤 الاسم الكامل: </Text>{accountInfo.fullName || name || "—"}</Text>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🆔 اسم المستخدم: </Text>@{accountInfo.username}</Text>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🎂 تاريخ الولادة: </Text>{accountInfo.birthDate || "غير محدد"}</Text>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>📱 رقم الهاتف: </Text>{accountInfo.phone}</Text>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>✉️ البريد الإلكتروني: </Text>{accountInfo.email}</Text>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🌍 البلد: </Text>{accountInfo.country || "غير محدد"}</Text>
-            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right" }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>⏳ صلاحية البرنامج: </Text>{accountInfo.expiresText}</Text>
-          </View>
-          <Pressable onPress={() => setPwdModalVisible(true)} style={[styles.primaryButton, { backgroundColor: "#0D7A5F" }]}><Text style={styles.primaryText}>🔐 تغيير كلمة المرور</Text><MaterialIcons name="lock-reset" size={19} color="#FFFFFF" /></Pressable>
+          <Pressable onPress={() => router.push("/account-profile" as any)} style={[styles.primaryButton, { backgroundColor: "#0F172A", marginBottom: 10 }]}><Text style={styles.primaryText}>👤 معلومات صاحب الحساب</Text><MaterialIcons name="person" size={20} color="#FFFFFF" /></Pressable>
+            <Pressable onPress={() => setPwdModalVisible(true)} style={[styles.primaryButton, { backgroundColor: "#0D7A5F" }]}><Text style={styles.primaryText}>🔐 تغيير كلمة المرور</Text><MaterialIcons name="lock-reset" size={19} color="#FFFFFF" /></Pressable>
         </View>
         <Text style={styles.sectionTitle}>بيانات صاحب التطبيق</Text>
         <View style={styles.card}>
