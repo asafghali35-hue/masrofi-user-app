@@ -1,3 +1,7 @@
+import * as Sharing from "expo-sharing";
+import * as Print from "expo-print";
+import * as FileSystem from "expo-file-system/legacy";
+import { Alert } from "react-native";
 import React from "react";
 import { Animated, PanResponder, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
@@ -224,6 +228,39 @@ export function UsdDenomPickerModal({
     },
   })).current;
 
+  
+  const handleExportPhoto = () => {
+    if (!uri) return;
+    Alert.alert("تصدير الصورة", "اختر صيغة التصدير المطلوبة:", [
+      {
+        text: "🖼️ حفظ / تصدير كصورة",
+        onPress: async () => {
+          try {
+            if (await Sharing.isAvailableAsync()) {
+              await Sharing.shareAsync(uri, { dialogTitle: "حفظ أو تصدير الصورة" });
+            }
+          } catch {}
+        },
+      },
+      {
+        text: "📄 تصدير كملف PDF",
+        onPress: async () => {
+          try {
+            const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+            const html = `<!DOCTYPE html><html dir="rtl"><body style="margin:0;padding:24px;text-align:center;font-family:sans-serif;"><h2 style="color:#0D7A5F;">مرفق صورة العملة / السند</h2><img src="data:image/jpeg;base64,${b64}" style="max-width:100%;max-height:85vh;border:1px solid #ccc;border-radius:10px;" /></body></html>`;
+            const pdf = await Print.printToFileAsync({ html });
+            if (pdf?.uri && (await Sharing.isAvailableAsync())) {
+              await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf", dialogTitle: "تصدير كملف PDF" });
+            }
+          } catch {
+            Alert.alert("تنبيه", "تعذر إنشاء ملف PDF لهذه الصورة.");
+          }
+        },
+      },
+      { text: "إلغاء", style: "cancel" },
+    ]);
+  };
+
   if (!visible || !uri) return null;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -235,7 +272,7 @@ export function UsdDenomPickerModal({
         <View {...panResponder.panHandlers} style={{ flex: 1, justifyContent: "center", alignItems: "center", overflow: "hidden" }}>
           <Animated.Image source={{ uri }} resizeMode="contain" style={{ width: "94%", height: "85%", transform: [{ translateX: panAnim.x }, { translateY: panAnim.y }, { scale: scaleAnim }] }} />
         </View>
-        <View style={{ paddingHorizontal: 16, paddingBottom: 28, paddingTop: 10, alignItems: "center", gap: 8 }}>
+        <View style={{ paddingHorizontal: 16, paddingBottom: 68, paddingTop: 10, alignItems: "center", gap: 10 }}>
           <View style={{ flexDirection: "row", gap: 12 }}>
             <Pressable onPress={() => applyScale(baseScaleRef.current - 0.75)} style={{ backgroundColor: "#263238", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}><Text style={{ color: "#FFF", fontWeight: "800" }}>− تصغير</Text></Pressable>
             <Pressable onPress={() => applyScale(1)} style={{ backgroundColor: "#1B5E20", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 }}><Text style={{ color: "#FFF", fontWeight: "800" }}>{Math.round(zoomDisplay * 100)}%</Text></Pressable>

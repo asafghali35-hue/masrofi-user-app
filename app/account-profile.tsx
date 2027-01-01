@@ -121,7 +121,12 @@ export default function AccountProfileScreen() {
             ))}
           </View>
         )}
-        <Pressable onPress={() => setEditOpen(true)} style={{ marginTop: 16, backgroundColor: "#0D7A5F", borderRadius: 14, paddingVertical: 14, alignItems: "center", flexDirection: "row-reverse", justifyContent: "center", gap: 8 }}>
+        <Pressable onPress={() => loadProfile()} style={{ marginTop: 16, backgroundColor: "#0F172A", borderRadius: 14, paddingVertical: 13, alignItems: "center", flexDirection: "row-reverse", justifyContent: "center", gap: 8 }}>
+          <MaterialIcons name="sync" size={20} color="#FFFFFF" />
+          <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "900" }}>تحديث البيانات من السيرفر</Text>
+        </Pressable>
+
+        <Pressable onPress={() => setEditOpen(true)} style={{ marginTop: 10, backgroundColor: "#0D7A5F", borderRadius: 14, paddingVertical: 14, alignItems: "center", flexDirection: "row-reverse", justifyContent: "center", gap: 8 }}>
           <MaterialIcons name="edit" size={20} color="#FFFFFF" />
           <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "900" }}>تعديل / تحديث بيانات صاحب الحساب</Text>
         </Pressable>
