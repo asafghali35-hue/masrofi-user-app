@@ -2058,7 +2058,7 @@ function editSelectedTransaction() {
                   {selectedTransaction.attachments &&
                     selectedTransaction.attachments.length > 0 && (
                 <>
-                  <Pressable onPress={() => { const imgs = (selectedTransaction?.attachments || []).filter((a: any) => a && a.uri && (a.type === "image" || /\.(jpg|jpeg|png|webp)$/i.test(String(a.uri)))); if (imgs.length > 0) { setInternalZoomUri(String(imgs[0].uri)); } else { Alert.alert("المرفقات", "لا توجد صور مرفقة لهذا السند."); } }} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
+                  <Pressable onPress={() => { const imgs = (selectedTransaction?.attachments || []).filter((a: any) => a && a.uri); if (imgs.length > 0) { const targetUri = String(imgs[0].uri); setSelectedTransaction(null); setTimeout(() => setInternalZoomUri(targetUri), 180); } else { Alert.alert("المرفقات", "لا توجد صور مرفقة لهذا السند."); } }} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
                     <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text>
                   </Pressable>
                   <ReceiptLine
@@ -2079,7 +2079,7 @@ function editSelectedTransaction() {
                           {selectedTransaction.attachments
                             .filter((att) => att && att.type === "image" && att.uri)
                             .map((att, idx) => (
-                              <Pressable key={"rimg-" + idx} onPress={() => setInternalZoomUri(String(att.uri))}>
+                              <Pressable key={"rimg-" + idx} onPress={() => { const targetUri = String(att.uri); setSelectedTransaction(null); setTimeout(() => setInternalZoomUri(targetUri), 180); }}>
                                 <Image
                                   source={{ uri: att.uri }}
                                   style={{ width: 115, height: 90, borderRadius: 10, borderWidth: 1.5, borderColor: "#0D7A5F" }}
