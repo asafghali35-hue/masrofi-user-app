@@ -35,7 +35,7 @@ export default function AccountProfileScreen() {
       const secUser: any = await getUserInfo().catch(() => null);
       if (secUser && typeof secUser === "object") merged = { ...merged, ...(secUser.user || secUser) };
       const lastTmp = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-      const keysToRead = ["masrofi-user-info", "masrofi_offline_creds", "masrofi_active_account_user", ...(lastTmp ? ["masrofi_saved_owner_" + lastTmp.trim().toLowerCase()] : [])];
+      const keysToRead = ["masrofi_saved_owner_global", "masrofi-user-info", "masrofi_offline_creds", "masrofi_active_account_user", ...(lastTmp ? ["masrofi_saved_owner_" + lastTmp.trim().toLowerCase()] : [])];
       for (const k of keysToRead) {
         const obj = parseSafe(await AsyncStorage.getItem(k).catch(() => null));
         if (obj && typeof obj === "object") merged = { ...merged, ...(obj.user || obj) };
@@ -146,6 +146,7 @@ export default function AccountProfileScreen() {
                 await AsyncStorage.setItem("masrofi_active_account_user", JSON.stringify(savedObj)).catch(() => {});
                 await AsyncStorage.setItem("masrofi_reg_info_" + cleanU, JSON.stringify(savedObj)).catch(() => {});
                 await AsyncStorage.setItem("masrofi_saved_owner_" + cleanU, JSON.stringify(savedObj)).catch(() => {});
+                await AsyncStorage.setItem("masrofi_saved_owner_global", JSON.stringify(savedObj)).catch(() => {});
                 setEditOpen(false);
                 loadProfile();
               }} style={{ flex: 1, backgroundColor: "#0D7A5F", paddingVertical: 11, borderRadius: 10, alignItems: "center" }}><Text style={{ color: "#FFF", fontWeight: "900" }}>حفظ البيانات ✓</Text></Pressable>

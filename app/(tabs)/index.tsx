@@ -1738,7 +1738,12 @@ function editSelectedTransaction() {
           <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
         </View>
 
-        <SectionHeader title="حساباتك" action="إدارة الحسابات" onAction={() => { setQuickVaultName(""); setQuickVaultCurr("USD"); setQuickVaultModal(true); }} />
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 8, marginTop: 4 }}>
+            <Text style={{ fontSize: 17, fontWeight: "900", color: "#15231D" }}>حساباتك</Text>
+            <Pressable onPress={() => { setQuickVaultName(""); setQuickVaultCurr("USD"); setQuickVaultModal(true); }} style={{ flexDirection: "row-reverse", alignItems: "center", backgroundColor: "#E1F2E8", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "#0D7A5F33" }}>
+              <Text style={{ fontSize: 13, fontWeight: "900", color: "#0D7A5F" }}>+ إضافة صندوق</Text>
+            </Pressable>
+          </View>
         <ScrollView horizontal nestedScrollEnabled directionalLockEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 4 }}>
           {visibleAccounts.map((account) => (
             <Pressable
