@@ -191,6 +191,24 @@ export default function LoginScreen() {
       }
       // Offline fallback: check cached offline credentials OR remembered login credentials
       try {
+        const uClean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
+        const pwdClean = String(password || "").trim();
+        if (uClean && pwdClean) {
+          const stResp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(uClean)).then((x) => x.json()).catch(() => null);
+          if (stResp?.ok && (stResp?.status === "active" || stResp?.accountStatus === "active") && !stResp?.isExpired) {
+            const regRaw = await AsyncStorage.getItem("masrofi_reg_info_" + uClean).catch(() => null);
+            let regObj = {} as any;
+            try { if (regRaw) regObj = JSON.parse(regRaw); } catch {}
+            const activeUserObj = { ...regObj, id: regObj?.id || Date.now(), username: uClean, name: regObj?.fullName || regObj?.name || uClean, fullName: regObj?.fullName || regObj?.name || uClean, status: "active", accountStatus: "active", expiresAt: stResp?.expiresAt || null, lifetime: Boolean(stResp?.lifetime), remainingDays: stResp?.remainingDays ?? null, lastSignedIn: new Date() };
+            await fetch("https://masrofi-admin-new.onrender.com/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...activeUserObj, password: pwdClean }) }).catch(() => null);
+            await AsyncStorage.setItem("masrofi_last_active_user", uClean).catch(() => {});
+            await AsyncStorage.setItem("masrofi_active_account_user", JSON.stringify(activeUserObj)).catch(() => {});
+            await AsyncStorage.setItem("masrofi_offline_creds", JSON.stringify({ username: uClean, password: pwdClean, user: activeUserObj })).catch(() => {});
+            await setUserInfo(activeUserObj as any);
+            router.replace("/(tabs)");
+            return;
+          }
+        }
         const uInput = (username || "").trim().toLowerCase();
         const savedRaw = await AsyncStorage.getItem("masrofi_offline_creds");
         if (savedRaw) {
