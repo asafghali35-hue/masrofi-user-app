@@ -164,46 +164,46 @@ export default function SettingsScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const keys = await AsyncStorage.getAllKeys().catch(() => []);
-        const pairs = keys.length ? await AsyncStorage.multiGet(keys).catch(() => []) : [];
-        const store: Record<string, string> = {};
-        for (const [k, v] of pairs) { if (v) store[k] = v; }
-
+        const parseSafe = (raw: string | null) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
         let merged: any = {};
-        const parseSafe = (raw?: string) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 
         const ws = await getSyncWorkspace().catch(() => null);
         if (ws && typeof ws === "object") merged = { ...merged, ...ws };
 
-        const infoObj = parseSafe(store["masrofi-user-info"]) || parseSafe(store["user_info"]) || parseSafe(store["auth_user"]);
-        if (infoObj && typeof infoObj === "object") merged = { ...merged, ...(infoObj.user || infoObj) };
+        const r1 = await AsyncStorage.getItem("masrofi-user-info").catch(() => null);
+        const o1 = parseSafe(r1);
+        if (o1 && typeof o1 === "object") merged = { ...merged, ...(o1.user || o1) };
 
-        const offObj = parseSafe(store["masrofi_offline_creds"]);
-        if (offObj && typeof offObj === "object") merged = { ...merged, ...(offObj.user || offObj) };
+        const r2 = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
+        const o2 = parseSafe(r2);
+        if (o2 && typeof o2 === "object") merged = { ...merged, ...(o2.user || o2) };
 
-        const actObj = parseSafe(store["masrofi_active_account_user"]);
-        if (actObj && typeof actObj === "object") merged = { ...merged, ...(actObj.user || actObj) };
+        const r3 = await AsyncStorage.getItem("masrofi_active_account_user").catch(() => null);
+        const o3 = parseSafe(r3);
+        if (o3 && typeof o3 === "object") merged = { ...merged, ...(o3.user || o3) };
 
-        const rawU = String(store["masrofi_last_active_user"] || merged.username || "").trim().replace(/^@+/, "");
+        const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
+        const rawU = String(lastU || merged.username || (syncWorkspace as any)?.username || "").trim().replace(/^@+/, "");
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
 
         if (u) {
-          const regObj = parseSafe(store["masrofi_reg_info_" + u.toLowerCase()]) || parseSafe(store["masrofi_reg_info_" + u]);
-          if (regObj && typeof regObj === "object") merged = { ...merged, ...regObj };
+          const rReg = await AsyncStorage.getItem("masrofi_reg_info_" + u.toLowerCase()).catch(() => null);
+          const oReg = parseSafe(rReg);
+          if (oReg && typeof oReg === "object") merged = { ...oReg, ...merged };
 
           const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null);
           const srv = resp?.user || resp?.data || resp;
           if (srv && typeof srv === "object") merged = { ...merged, ...srv };
         }
 
-        const cachedExp = u ? store["masrofi_sub_exp_" + u.toLowerCase()] : null;
+        const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
         const isLife = Boolean(merged.lifetime || merged.isLifetime || merged.is_lifetime);
         const expRaw = merged.expiresAt || merged.expires_at || merged.expiryDate || merged.expiry_date || merged.subscriptionEnd || merged.endDate || cachedExp || null;
         if (expRaw && u) {
           await AsyncStorage.setItem("masrofi_sub_exp_" + u.toLowerCase(), String(expRaw)).catch(() => {});
         }
 
-        let expTxt = (merged.status === "active" || merged.accountStatus === "active") ? "نشط ومفعّل (مفتوح)" : "غير محدد";
+        let expTxt = (merged.status === "active" || merged.accountStatus === "active") ? "نشط ومفعّل (مفتوح)" : "نشط";
         if (isLife) {
           expTxt = "مدى الحياة (مفتوحة)";
         } else if (expRaw) {
@@ -223,12 +223,13 @@ export default function SettingsScreen() {
         setAccountInfo({
           fullName: fullDisplay,
           username: String(merged.username || u || "-").trim().replace(/^@+/, ""),
+          birthDate: String(merged.birthDate || merged.dateOfBirth || merged.dob || "غير محدد").trim(),
           phone: String(merged.phone || merged.phoneNumber || merged.mobile || "غير مسجل").trim(),
           email: String(merged.email || email || "غير مدرج").trim(),
           country: String(merged.country || merged.countryName || "غير محدد").trim(),
           expiresText: expTxt,
         });
-      } catch (e) {
+      } catch {
         setAccountInfo((prev) => ({ ...prev, expiresText: "نشط" }));
       }
     })();
@@ -960,6 +961,7 @@ export default function SettingsScreen() {
           <View style={{ backgroundColor: "#F4F9F7", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#D5E8E0", marginBottom: 10 }}>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>👤 الاسم الكامل: </Text>{accountInfo.fullName || name || "—"}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🆔 اسم المستخدم: </Text>@{accountInfo.username}</Text>
+            <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🎂 تاريخ الولادة: </Text>{accountInfo.birthDate || "غير محدد"}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>📱 رقم الهاتف: </Text>{accountInfo.phone}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>✉️ البريد الإلكتروني: </Text>{accountInfo.email}</Text>
             <Text style={{ fontSize: 13, color: "#1F2E28", textAlign: "right", marginBottom: 5 }}><Text style={{ fontWeight: "800", color: "#0D7A5F" }}>🌍 البلد: </Text>{accountInfo.country || "غير محدد"}</Text>
