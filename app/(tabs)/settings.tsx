@@ -38,7 +38,7 @@ import {
   setAccountStorageItem,
 } from "@/lib/account-storage";
 import { logout as logoutApi } from "@/lib/_core/api";
-import { clearUserInfo, removeSessionToken } from "@/lib/_core/auth";
+import { clearUserInfo, getUserInfo, removeSessionToken } from "@/lib/_core/auth";
 import { useRouter } from "expo-router";
 import { setAppLanguage, useAppLanguage, type AppLanguage } from "@/lib/i18n";
 
@@ -166,6 +166,8 @@ export default function SettingsScreen() {
       try {
         const parseSafe = (raw: string | null) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
         let merged: any = {};
+        const secUser: any = await getUserInfo().catch(() => null);
+        if (secUser && typeof secUser === "object") merged = { ...merged, ...(secUser.user || secUser) };
 
         const wsRaw = await AsyncStorage.getItem("masrofi_sync_workspace").catch(() => null);
         const ws = parseSafe(wsRaw);
