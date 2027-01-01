@@ -51,6 +51,13 @@ export default function AccountProfileScreen() {
         const savedPic = await AsyncStorage.getItem("masrofi_owner_avatar_" + u.toLowerCase()).catch(() => null);
         if (savedPic) setAvatarUri(savedPic);
         const apiStatus = "https://" + "masrofi-admin-new" + ".onrender.com" + "/api/user-status/";
+        const offRaw = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
+        const offP = parseSafe(offRaw);
+        if (offP?.username && offP?.password) {
+          const authLoginUrl = "https://" + "masrofi-admin-new" + ".onrender.com" + "/api/auth/login";
+          const loginResp = await fetch(authLoginUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: offP.username, password: offP.password }) }).then((x) => x.json()).catch(() => null);
+          if (loginResp?.user && typeof loginResp.user === "object") merged = { ...merged, ...loginResp.user };
+        }
         const resp = await fetch(apiStatus + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null);
         const srv = resp?.user || resp?.data || resp;
         if (srv && typeof srv === "object") merged = { ...merged, ...srv };
@@ -121,7 +128,7 @@ export default function AccountProfileScreen() {
             ))}
           </View>
         )}
-        <Pressable onPress={() => loadProfile()} style={{ marginTop: 16, backgroundColor: "#0F172A", borderRadius: 14, paddingVertical: 13, alignItems: "center", flexDirection: "row-reverse", justifyContent: "center", gap: 8 }}>
+        <Pressable onPress={async () => { await loadProfile(); Alert.alert("تحديث البيانات", "تم تحديث حالة الاشتراك وبيانات الحساب من السيرفر بنجاح ✓"); }} style={{ marginTop: 16, backgroundColor: "#0F172A", borderRadius: 14, paddingVertical: 13, alignItems: "center", flexDirection: "row-reverse", justifyContent: "center", gap: 8 }}>
           <MaterialIcons name="sync" size={20} color="#FFFFFF" />
           <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "900" }}>تحديث البيانات من السيرفر</Text>
         </Pressable>

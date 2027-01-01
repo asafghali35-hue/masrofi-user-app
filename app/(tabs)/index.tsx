@@ -2058,7 +2058,7 @@ function editSelectedTransaction() {
                   {selectedTransaction.attachments &&
                     selectedTransaction.attachments.length > 0 && (
                 <>
-                  <Pressable onPress={() => setInspectTxAttachments(selectedTransaction)} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
+                  <Pressable onPress={() => { const imgs = (selectedTransaction?.attachments || []).filter((a: any) => a && a.uri && (a.type === "image" || /\.(jpg|jpeg|png|webp)$/i.test(String(a.uri)))); if (imgs.length > 0) { setInternalZoomUri(String(imgs[0].uri)); } else { Alert.alert("المرفقات", "لا توجد صور مرفقة لهذا السند."); } }} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
                     <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text>
                   </Pressable>
                   <ReceiptLine
@@ -2079,7 +2079,7 @@ function editSelectedTransaction() {
                           {selectedTransaction.attachments
                             .filter((att) => att && att.type === "image" && att.uri)
                             .map((att, idx) => (
-                              <Pressable key={"rimg-" + idx} onPress={() => setPreviewPhotoUri(att.uri)}>
+                              <Pressable key={"rimg-" + idx} onPress={() => setInternalZoomUri(String(att.uri))}>
                                 <Image
                                   source={{ uri: att.uri }}
                                   style={{ width: 115, height: 90, borderRadius: 10, borderWidth: 1.5, borderColor: "#0D7A5F" }}
@@ -2485,39 +2485,7 @@ function editSelectedTransaction() {
       </Modal>
 
     
-      <Modal visible={quickVaultModal} transparent animationType="fade" onRequestClose={() => setQuickVaultModal(false)}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", padding: 18 }}>
-          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 18 }}>
-            <Text style={{ fontSize: 17, fontWeight: "900", color: "#0F172A", textAlign: "right", marginBottom: 4 }}>إدارة الصناديق وإضافة صندوق جديد</Text>
-            <Text style={{ fontSize: 12, color: "#64748B", textAlign: "right", marginBottom: 12 }}>أضف صندوقاً جديداً مباشرة أو راجع صناديقك الحالية</Text>
-            <TextInput value={quickVaultName} onChangeText={setQuickVaultName} placeholder="اسم الصندوق (مثلاً: صندوق دولار أو صندوق لبناني)" style={{ borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 12, padding: 11, textAlign: "right", marginBottom: 10 }} />
-            <Text style={{ fontSize: 12, fontWeight: "800", color: "#0D7A5F", textAlign: "right", marginBottom: 6 }}>اختر عملة الصندوق:</Text>
-            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
-              {["USD", "LBP", "EUR", "SAR", "AED", "EGP"].map((c) => (
-                <Pressable key={c} onPress={() => setQuickVaultCurr(c)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: quickVaultCurr === c ? "#0D7A5F" : "#CBD5E1", backgroundColor: quickVaultCurr === c ? "#0D7A5F" : "#F8FAFC" }}>
-                  <Text style={{ color: quickVaultCurr === c ? "#FFFFFF" : "#1E293B", fontWeight: "900", fontSize: 13 }}>{c}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-              <Pressable onPress={async () => {
-                const vName = quickVaultName.trim();
-                if (!vName) { Alert.alert("تنبيه", "يرجى كتابة اسم الصندوق أولاً."); return; }
-                const newAcc: any = { id: "account-" + Date.now(), name: vName, balance: 0, currency: quickVaultCurr, icon: "account-balance-wallet", color: "#287B5B", softColor: "#E1F2E8" };
-                const nextAccs = [...accounts, newAcc];
-                setAccounts(nextAccs);
-                await setAccountStorageItem(ACCOUNTS_KEY, JSON.stringify({ accounts: nextAccs, transactions })).catch(() => {});
-                setQuickVaultModal(false);
-              }} style={{ flex: 1, backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
-                <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 14 }}>+ إضافة الصندوق الآن</Text>
-              </Pressable>
-              <Pressable onPress={() => setQuickVaultModal(false)} style={{ paddingHorizontal: 16, backgroundColor: "#F1F5F9", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}>
-                <Text style={{ color: "#334155", fontWeight: "800" }}>إغلاق</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      
 
     </ScreenContainer>
   );
