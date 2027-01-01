@@ -1,5 +1,3 @@
-import { useCallback } from "react";
-import { useFocusEffect } from "expo-router";
 import { saveThemeAndBgNow, useLiveTheme } from "@/lib/live-theme";
 import { getApiBaseUrl } from "@/constants/oauth";
 import * as ImagePicker from "expo-image-picker";
@@ -163,7 +161,7 @@ export default function SettingsScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pwdBusy, setPwdBusy] = useState(false);
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     (async () => {
       try {
         const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
@@ -235,7 +233,7 @@ export default function SettingsScreen() {
         setAccountInfo((prev) => ({ ...prev, expiresText: prev.expiresText === "جاري التحقق..." ? "نشط" : prev.expiresText }));
       }
     })();
-  }, [name, email, syncWorkspace]));
+  }, [name, email, syncWorkspace]);
   async function handleChangePassword() {
     if (!oldPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) return Alert.alert("تنبيه", "يرجى تعبئة جميع الحقول.");
     if (newPassword.trim().length < 4) return Alert.alert("تنبيه", "كلمة المرور الجديدة قصيرة جداً.");
