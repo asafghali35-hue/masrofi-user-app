@@ -184,7 +184,13 @@ export default function SettingsScreen() {
         if (o3 && typeof o3 === "object") merged = { ...merged, ...(o3.user || o3) };
 
         const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-        const rawU = String(lastU || merged.username || (syncWorkspace as any)?.username || "").trim().replace(/^@+/, "");
+        let rawU = String(lastU || merged.username || (syncWorkspace as any)?.username || "").trim().replace(/^@+/, "");
+        if (!rawU || rawU.toLowerCase() === "default") {
+          for (const guessU of ["alifat4", "alifat1", "alifat"]) {
+            const tryReg = await AsyncStorage.getItem("masrofi_reg_info_" + guessU).catch(() => null);
+            if (tryReg) { rawU = guessU; break; }
+          }
+        }
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
 
         if (u) {
@@ -952,7 +958,7 @@ export default function SettingsScreen() {
             </View>
           </Pressable>
           <View style={styles.profileCopy}>
-            <Text style={styles.profileName}>{name}</Text>
+            <Text style={styles.profileName}>{accountInfo.fullName || name}</Text>
             <Text style={styles.profileEmail}>{email}</Text>
           </View>
           <MaterialIcons name="verified" size={20} color="#287B5B" />
