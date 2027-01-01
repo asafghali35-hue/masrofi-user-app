@@ -38,7 +38,7 @@ import {
   setAccountStorageItem,
 } from "@/lib/account-storage";
 import { logout as logoutApi } from "@/lib/_core/api";
-import { clearUserInfo, getUserInfo, removeSessionToken } from "@/lib/_core/auth";
+import { clearUserInfo, removeSessionToken } from "@/lib/_core/auth";
 import { useRouter } from "expo-router";
 import { setAppLanguage, useAppLanguage, type AppLanguage } from "@/lib/i18n";
 
@@ -164,35 +164,46 @@ export default function SettingsScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const authUser: any = await getUserInfo().catch(() => null);
-        const lastU = await AsyncStorage.getItem("masrofi_last_active_user").catch(() => null);
-        const activeRaw = await AsyncStorage.getItem("masrofi_active_account_user").catch(() => null);
-        let activeUser: any = null;
-        try { if (activeRaw) activeUser = JSON.parse(activeRaw); } catch {}
-        const offlineRaw = await AsyncStorage.getItem("masrofi_offline_creds").catch(() => null);
-        let offlineUser: any = null;
-        try { const p = offlineRaw ? JSON.parse(offlineRaw) : null; offlineUser = p?.user || p || null; } catch {}
+        const keys = await AsyncStorage.getAllKeys().catch(() => []);
+        const pairs = keys.length ? await AsyncStorage.multiGet(keys).catch(() => []) : [];
+        const store: Record<string, string> = {};
+        for (const [k, v] of pairs) { if (v) store[k] = v; }
+
+        let merged: any = {};
+        const parseSafe = (raw?: string) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
+
         const ws = await getSyncWorkspace().catch(() => null);
-        const rawU = String(authUser?.username || activeUser?.username || lastU || offlineUser?.username || ws?.username || "").trim().replace(/^@+/, "");
+        if (ws && typeof ws === "object") merged = { ...merged, ...ws };
+
+        const infoObj = parseSafe(store["masrofi-user-info"]) || parseSafe(store["user_info"]) || parseSafe(store["auth_user"]);
+        if (infoObj && typeof infoObj === "object") merged = { ...merged, ...(infoObj.user || infoObj) };
+
+        const offObj = parseSafe(store["masrofi_offline_creds"]);
+        if (offObj && typeof offObj === "object") merged = { ...merged, ...(offObj.user || offObj) };
+
+        const actObj = parseSafe(store["masrofi_active_account_user"]);
+        if (actObj && typeof actObj === "object") merged = { ...merged, ...(actObj.user || actObj) };
+
+        const rawU = String(store["masrofi_last_active_user"] || merged.username || "").trim().replace(/^@+/, "");
         const u = rawU && rawU.toLowerCase() !== "default" ? rawU : "";
-        let regInfo: any = null;
+
         if (u) {
-          const regRaw = await AsyncStorage.getItem("masrofi_reg_info_" + u.toLowerCase()).catch(() => null);
-          try { if (regRaw) regInfo = JSON.parse(regRaw); } catch {}
-        }
-        let r: any = null;
-        if (u) {
+          const regObj = parseSafe(store["masrofi_reg_info_" + u.toLowerCase()]) || parseSafe(store["masrofi_reg_info_" + u]);
+          if (regObj && typeof regObj === "object") merged = { ...merged, ...regObj };
+
           const resp = await fetch("https://masrofi-admin-new.onrender.com/api/user-status/" + encodeURIComponent(u.toLowerCase())).then((x) => x.json()).catch(() => null);
-          r = resp?.user || resp?.data || resp || null;
+          const srv = resp?.user || resp?.data || resp;
+          if (srv && typeof srv === "object") merged = { ...merged, ...srv };
         }
-        const prof = { ...(ws || {}), ...(regInfo || {}), ...(offlineUser || {}), ...(activeUser || {}), ...(authUser || {}), ...(r || {}) };
-        const cachedExp = u ? await AsyncStorage.getItem("masrofi_sub_exp_" + u.toLowerCase()).catch(() => null) : null;
-        const isLife = Boolean(prof?.lifetime || prof?.isLifetime || prof?.is_lifetime);
-        const expRaw = prof?.expiresAt || prof?.expires_at || prof?.expiryDate || prof?.expiry_date || prof?.subscriptionEnd || prof?.subscription_end || prof?.endDate || prof?.end_date || prof?.expires || prof?.validUntil || cachedExp || null;
+
+        const cachedExp = u ? store["masrofi_sub_exp_" + u.toLowerCase()] : null;
+        const isLife = Boolean(merged.lifetime || merged.isLifetime || merged.is_lifetime);
+        const expRaw = merged.expiresAt || merged.expires_at || merged.expiryDate || merged.expiry_date || merged.subscriptionEnd || merged.endDate || cachedExp || null;
         if (expRaw && u) {
           await AsyncStorage.setItem("masrofi_sub_exp_" + u.toLowerCase(), String(expRaw)).catch(() => {});
         }
-        let expTxt = (prof?.status === "active" || prof?.accountStatus === "active") ? "نشط ومفعّل (مفتوح)" : "غير محدد";
+
+        let expTxt = (merged.status === "active" || merged.accountStatus === "active") ? "نشط ومفعّل (مفتوح)" : "غير محدد";
         if (isLife) {
           expTxt = "مدى الحياة (مفتوحة)";
         } else if (expRaw) {
@@ -201,25 +212,28 @@ export default function SettingsScreen() {
             const daysLeft = Math.max(0, Math.ceil((d.getTime() - Date.now()) / 86400000));
             expTxt = d.toISOString().slice(0, 10) + " (متبقي " + daysLeft + " يوم)";
           }
-        } else if (typeof prof?.remainingDays === "number") {
-          expTxt = "متبقي " + prof.remainingDays + " يوم";
+        } else if (typeof merged.remainingDays === "number") {
+          expTxt = "متبقي " + merged.remainingDays + " يوم";
         }
+
         const fullDisplay = String(
-          prof?.fullName || prof?.full_name || (prof?.name && prof?.familyName ? prof.name + " " + prof.familyName : prof?.name) || u || "-"
+          merged.fullName || merged.full_name || (merged.name && merged.familyName ? merged.name + " " + merged.familyName : merged.name) || u || "-"
         ).trim();
+
         setAccountInfo({
           fullName: fullDisplay,
-          username: String(prof?.username || u || "-").trim().replace(/^@+/, ""),
-          phone: String(prof?.phone || prof?.phoneNumber || prof?.mobile || "غير مسجل").trim(),
-          email: String(prof?.email || email || "غير مدرج").trim(),
-          country: String(prof?.country || prof?.countryName || "غير محدد").trim(),
+          username: String(merged.username || u || "-").trim().replace(/^@+/, ""),
+          phone: String(merged.phone || merged.phoneNumber || merged.mobile || "غير مسجل").trim(),
+          email: String(merged.email || email || "غير مدرج").trim(),
+          country: String(merged.country || merged.countryName || "غير محدد").trim(),
           expiresText: expTxt,
         });
-      } catch {
-        setAccountInfo((prev) => ({ ...prev, expiresText: prev.expiresText === "جاري التحقق..." ? "نشط" : prev.expiresText }));
+      } catch (e) {
+        setAccountInfo((prev) => ({ ...prev, expiresText: "نشط" }));
       }
     })();
   }, [name, email, syncWorkspace]);
+
   async function handleChangePassword() {
     if (!oldPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) return Alert.alert("تنبيه", "يرجى تعبئة جميع الحقول.");
     if (newPassword.trim().length < 4) return Alert.alert("تنبيه", "كلمة المرور الجديدة قصيرة جداً.");
