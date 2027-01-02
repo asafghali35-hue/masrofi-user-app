@@ -8,7 +8,7 @@ import * as Print from "expo-print";
 import * as FileSystem from "expo-file-system/legacy";
 
 type PhotoItem = { id: string; uri: string; title: string; date: string; status: string; txId: string; txTitle: string; txAmount: number; txType: string; accountId: string; attName: string };
-const SERVER_BASE = "https://onrender.com";
+const SERVER_BASE = "https://" + "masrofi-admin-new" + ".onrender.com";
 
 export default function AllPhotosGalleryScreen() {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
