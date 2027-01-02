@@ -91,7 +91,7 @@ export default function AllPhotosGalleryScreen() {
   }
 
   async function backupToServer() {
-    if (!chosenList.length) { Alert.alert("تنبيه", "يرجى تحديد صورة واحدة على الأقل."); return; }
+    if (!chosenList.length && photos.length > 0) { Alert.alert("تنبيه", "يرجى تحديد صورة واحدة على الأقل للرفع."); return; }
     const uname = await getActiveUsername();
     if (!uname) { Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً."); return; }
     setBusy(true);
@@ -103,7 +103,7 @@ export default function AllPhotosGalleryScreen() {
           payloadItems.push({ txId: item.txId, txTitle: item.txTitle, txDate: item.date, txAmount: item.txAmount, txType: item.txType, accountId: item.accountId, attName: item.attName, imageBase64: b64 });
         } catch {}
       }
-      const resp = await fetch(SERVER_BASE + "/api/vault-photos/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: uname, items: payloadItems }) }).then((r) => r.json());
+      const resp = await fetch(SERVER_BASE + "/api/vault-photos/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: uname, replace: true, items: payloadItems }) }).then((r) => r.json());
       if (resp?.ok) Alert.alert("تم الرفع للسيرفر", "تم حفظ " + payloadItems.length + " صورة مع بيانات سنداتها في السيرفر بنجاح.");
       else Alert.alert("تنبيه", resp?.error || "تعذر رفع الصور للسيرفر.");
     } catch { Alert.alert("تنبيه", "تعذر الاتصال بالسيرفر حالياً."); }
@@ -149,6 +149,34 @@ export default function AllPhotosGalleryScreen() {
     setBusy(false);
   }
 
+  async function deletePhotos(targets: PhotoItem[]) {
+    if (!targets.length) { Alert.alert("تنبيه", "يرجى تحديد صورة واحدة على الأقل."); return; }
+    Alert.alert("تأكيد حذف الصور", "هل تريد حذف " + targets.length + " صورة نهائياً؟ (اضغط بعدها رفع نسخة للسيرفر لحذفها من السيرفر أيضاً)", [
+      { text: "إلغاء", style: "cancel" },
+      { text: "حذف نهائي", style: "destructive", onPress: async () => {
+        setBusy(true);
+        try {
+          const urisToRemove = new Set(targets.map((t) => String(t.uri)));
+          const keys = await AsyncStorage.getAllKeys().catch(() => []);
+          for (const k of keys.filter((x) => x.includes("masrofi") || x.includes("account") || x.includes("workspace"))) {
+            const raw = await AsyncStorage.getItem(k).catch(() => null);
+            if (!raw) continue;
+            let parsed: any = null;
+            try { parsed = JSON.parse(raw); } catch {}
+            if (Array.isArray(parsed?.transactions)) {
+              for (const tx of parsed.transactions) {
+                if (Array.isArray(tx?.attachments)) tx.attachments = tx.attachments.filter((a: any) => !urisToRemove.has(String(a?.uri || "")));
+              }
+              await AsyncStorage.setItem(k, JSON.stringify(parsed));
+            }
+          }
+          for (const t of targets) { try { if (t.uri) await FileSystem.deleteAsync(t.uri, { idempotent: true }); } catch {} }
+          await loadAllPhotos();
+        } catch {}
+        setBusy(false);
+      }}
+    ]);
+  }
   async function exportSelectedPdf() {
     if (!chosenList.length) { Alert.alert("تنبيه", "يرجى تحديد صورة واحدة على الأقل."); return; }
     setBusy(true);
@@ -171,9 +199,15 @@ export default function AllPhotosGalleryScreen() {
     <View style={{ flex: 1, backgroundColor: "#F6FAF8", paddingTop: 46 }}>
       <View style={{ paddingHorizontal: 18, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "#E2ECE8", flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={{ fontSize: 18, fontWeight: "900", color: "#0F172A" }}>خزنة الصور ({photos.length})</Text>
-        <Pressable onPress={() => { const allSel = chosenList.length === photos.length; const next: Record<string, boolean> = {}; if (!allSel) photos.forEach((p) => { next[p.id] = true; }); setSelected(next); }} style={{ backgroundColor: "#E1F2E8", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 }}>
+        <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+          <Pressable disabled={busy || !chosenList.length} onPress={() => deletePhotos(chosenList)} style={{ backgroundColor: "#FEE2E2", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, flexDirection: "row-reverse", alignItems: "center", gap: 3 }}>
+            <MaterialIcons name="delete-outline" size={16} color="#DC2626" />
+            <Text style={{ color: "#DC2626", fontWeight: "800", fontSize: 12 }}>حذف ({chosenList.length})</Text>
+          </Pressable>
+          <Pressable onPress={() => { const allSel = chosenList.length === photos.length; const next: Record<string, boolean> = {}; if (!allSel) photos.forEach((p) => { next[p.id] = true; }); setSelected(next); }} style={{ backgroundColor: "#E1F2E8", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 }}>
           <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 12 }}>{chosenList.length === photos.length ? "إلغاء الكل" : "تحديد الكل"}</Text>
         </Pressable>
+        </View>
       </View>
       <View style={{ paddingHorizontal: 14, paddingTop: 8, gap: 6 }}>
         <View style={{ flexDirection: "row-reverse", gap: 6 }}>
@@ -204,6 +238,7 @@ export default function AllPhotosGalleryScreen() {
                   <Text style={{ fontSize: 13, fontWeight: "800", color: "#0F172A", textAlign: "right" }} numberOfLines={1}>{item.title}</Text>
                   <Text style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>{item.date} - {item.status}</Text>
                 </View>
+                <Pressable onPress={() => deletePhotos([item])} style={{ padding: 6, backgroundColor: "#FEF2F2", borderRadius: 8 }}><MaterialIcons name="delete" size={20} color="#DC2626" /></Pressable>
                 <MaterialIcons name={isSel ? "check-box" : "check-box-outline-blank"} size={24} color={isSel ? "#0D7A5F" : "#94A3B8"} />
               </Pressable>
             );
