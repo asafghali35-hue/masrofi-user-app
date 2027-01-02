@@ -72,7 +72,9 @@ export default function AccountProfileScreen() {
         const daysLeft = Math.max(0, Math.ceil((d.getTime() - Date.now()) / 86400000));
         expTxt = d.toISOString().slice(0, 10) + " (متبقي " + daysLeft + " يوم)";
       } else if (typeof merged.remainingDays === "number") expTxt = "متبقي " + merged.remainingDays + " يوم";
-      const fName = String(merged.firstName || merged.name || "").trim();
+      const uClean = String(merged.username || u || "").trim().replace(/^@+/, "").toLowerCase();
+      const candNames = [merged.firstName, merged.name].map((x) => String(x || "").trim()).filter((x) => x && x.toLowerCase() !== uClean);
+      const fName = candNames[0] || String(merged.firstName || merged.name || "").trim();
       const famName = String(merged.familyName || merged.lastName || merged.surname || "").trim();
       const combined = String(merged.fullName || merged.full_name || (fName && famName && !fName.includes(famName) ? fName + " " + famName : fName) || "").trim();
       const nextInfo = { firstName: fName, familyName: famName, fullName: combined || "غير محدد", username: String(merged.username || u || "غير محدد").trim().replace(/^@+/, ""), birthDate: String(merged.birthDate || merged.dateOfBirth || merged.dob || "غير محدد").trim(), country: String(merged.country || merged.countryName || "غير محدد").trim(), email: String(merged.email || "غير مدرج").trim(), phone: String(merged.phone || merged.phoneNumber || merged.mobile || "غير مسجل").trim(), expiresText: expTxt };
