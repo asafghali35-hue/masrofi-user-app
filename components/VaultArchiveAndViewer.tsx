@@ -263,7 +263,7 @@ export function UsdDenomPickerModal({
 
   if (!visible || !uri) return null;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 999999, elevation: 999999 }}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.96)", justifyContent: "space-between" }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 42, paddingBottom: 10 }}>
           <Pressable onPress={onClose} style={{ backgroundColor: "#D32F2F", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }}><Text style={{ color: "#FFF", fontWeight: "800", fontSize: 14 }}>✕ إغلاق</Text></Pressable>
@@ -280,6 +280,6 @@ export function UsdDenomPickerModal({
           </View>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
