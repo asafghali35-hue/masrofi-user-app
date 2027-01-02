@@ -993,6 +993,24 @@ export default function HomeScreen() {
       }, 0),
     [visibleAccounts, exchangeRates],
   );
+  const previousMonthBalance = useMemo(() => {
+    const now = new Date();
+    const curPrefix = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    let currentMonthNetUsd = 0;
+    for (const item of transactions || []) {
+      if (!item || (item.type !== "income" && item.type !== "expense")) continue;
+      if (balanceScope !== "all" && String(item.accountId) !== String(balanceScope)) continue;
+      const dt = String(item.date || "").slice(0, 7);
+      if (dt !== curPrefix) continue;
+      const acc = selectableAccounts.find((a) => String(a.id) === String(item.accountId));
+      const c = (acc ? detectAccountCurrency(acc) : String(item.currency || "USD")).toUpperCase();
+      const usdPerUnit = exchangeRates[c] ?? DEFAULT_USD_PER_UNIT[c] ?? 1;
+      const valUsd = Number(item.amount || 0) * usdPerUnit;
+      currentMonthNetUsd += item.type === "income" ? valUsd : -valUsd;
+    }
+    return totalBalance - currentMonthNetUsd;
+  }, [totalBalance, transactions, balanceScope, selectableAccounts, exchangeRates]);
+
   const incomeTotal = useMemo(
     () =>
       transactions.filter((item) => item.type === "income" && (balanceScope === "all" || String(item.accountId) === String(balanceScope)))
@@ -1667,7 +1685,7 @@ function editSelectedTransaction() {
           <View style={styles.balanceMetaRow}>
             <View>
               <Text style={styles.metaLabel}>رصيد الشهر السابق</Text>
-              <Text style={styles.metaValue}>{displayMoney(0)}</Text>
+              <Text style={styles.metaValue}>{displayMoney(previousMonthBalance)}</Text>
             </View>
             <View style={styles.metaDivider} />
             <View>
