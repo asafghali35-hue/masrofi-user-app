@@ -593,6 +593,28 @@ export default function HomeScreen() {
   const [p2pAmount, setP2pAmount] = useState("");
   const [p2pNote, setP2pNote] = useState("");
   const [p2pBusy, setP2pBusy] = useState(false);
+  const getP2pVaultNotes = (curCode: string, accId?: string) => {
+    const out: any[] = [];
+    const seen = new Set<string>();
+    for (const tx of transactions || []) {
+      if (tx?.type === "expense") continue;
+      if (accId && tx?.accountId && tx.accountId !== accId) continue;
+      for (const att of tx?.attachments || []) {
+        const nm = String(att?.name || "");
+        if (!nm.startsWith("VAULT|MAIN|")) continue;
+        const p = nm.split("|");
+        const c = String(p[2] || "USD").toUpperCase();
+        if (c !== curCode) continue;
+        const denom = Number(p[3] || 0);
+        const serial = String(p[4] || "");
+        const key = c + "|" + denom + "|" + serial + "|" + String(att?.uri || "");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ id: key, currency: c, denom, serial, uri: String(att?.uri || ""), status: "ACTIVE", accountId: tx?.accountId });
+      }
+    }
+    return out;
+  };
   const [p2pVaultPickerOpen, setP2pVaultPickerOpen] = useState(false);
   const [p2pSelectedNotes, setP2pSelectedNotes] = useState<any[]>([]);
   const [incomingTransfers, setIncomingTransfers] = useState<any[]>([]);
@@ -2235,7 +2257,7 @@ function editSelectedTransaction() {
           {(() => {
               const curSrc = accounts.find((a) => a.id === (p2pAccountId || accounts[0]?.id));
               const curCode = curSrc ? detectAccountCurrency(curSrc).toUpperCase() : "USD";
-              const availInBox = (vaultItems || []).filter((v: any) => v && v.status === "ACTIVE" && String(v.currency || "USD").toUpperCase() === curCode && (!curSrc?.id || !v.accountId || v.accountId === curSrc.id));
+              const availInBox = getP2pVaultNotes(curCode, curSrc?.id);
               return (
                 <View style={{ marginBottom: 8 }}>
                   <Pressable onPress={() => setP2pVaultPickerOpen(true)} style={{ backgroundColor: "#E8F5F0", borderWidth: 1, borderColor: "#0D7A5F55", borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
@@ -2515,7 +2537,7 @@ function editSelectedTransaction() {
             {(() => {
               const curSrc = accounts.find((a) => a.id === (p2pAccountId || accounts[0]?.id));
               const curCode = curSrc ? detectAccountCurrency(curSrc).toUpperCase() : "USD";
-              const availNotes = (vaultItems || []).filter((v: any) => v && v.status === "ACTIVE" && String(v.currency || "USD").toUpperCase() === curCode && (!curSrc?.id || !v.accountId || v.accountId === curSrc.id));
+              const availNotes = getP2pVaultNotes(curCode, curSrc?.id);
               return (
                 <>
                   <Text style={{ fontSize: 16, fontWeight: "900", color: "#0F172A", textAlign: "right", marginBottom: 6 }}>اختر أوراق {curSrc?.name || "الصندوق"} ({curCode})</Text>
