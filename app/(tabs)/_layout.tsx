@@ -1,3 +1,4 @@
+import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,7 +47,7 @@ export default function TabLayout() {
         name="gallery"
         options={{
           title: "الصور",
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="photo.fill" color={color} />,
+          tabBarIcon: ({ color }) => <MaterialIcons size={26} name="photo-library" color={color} />,
         }}
       />
       <Tabs.Screen
