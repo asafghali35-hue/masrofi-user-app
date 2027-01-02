@@ -408,6 +408,50 @@ function DescriptionPresetsDropdown({ value, options, onSelect }: { value: strin
   );
 }
 
+async function splitAndCropBanknotes(srcUri: string, count: number): Promise<string[]> {
+  const n = Math.max(1, count);
+  try {
+    const info = await ImageManipulator.manipulateAsync(srcUri, [], { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG });
+    const w = Number(info?.width || 0);
+    const h = Number(info?.height || 0);
+    if (w < 100 || h < 100) return Array(n).fill(srcUri);
+    const out: string[] = [];
+    if (n === 1) {
+      const padX = Math.round(w * 0.06);
+      const padY = Math.round(h * 0.06);
+      const cropped = await ImageManipulator.manipulateAsync(
+        srcUri,
+        [{ crop: { originX: padX, originY: padY, width: Math.max(50, w - padX * 2), height: Math.max(50, h - padY * 2) } }],
+        { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      let finalUri = cropped.uri;
+      if (FileSystem.documentDirectory) {
+        const dest = FileSystem.documentDirectory + "note_crop_" + Date.now() + "_0.jpg";
+        await FileSystem.copyAsync({ from: cropped.uri, to: dest });
+        finalUri = dest;
+      }
+      return [finalUri];
+    }
+    const isVertical = h >= w;
+    for (let i = 0; i < n; i++) {
+      const cropRect = isVertical
+        ? { originX: Math.round(w * 0.04), originY: Math.round((h / n) * i), width: Math.max(50, Math.round(w * 0.92)), height: Math.max(50, Math.round(h / n)) }
+        : { originX: Math.round((w / n) * i), originY: Math.round(h * 0.04), width: Math.max(50, Math.round(w / n)), height: Math.max(50, Math.round(h * 0.92)) };
+      const cropped = await ImageManipulator.manipulateAsync(srcUri, [{ crop: cropRect }], { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG });
+      let finalUri = cropped.uri;
+      if (FileSystem.documentDirectory) {
+        const dest = FileSystem.documentDirectory + "note_crop_" + Date.now() + "_" + i + ".jpg";
+        await FileSystem.copyAsync({ from: cropped.uri, to: dest });
+        finalUri = dest;
+      }
+      out.push(finalUri);
+    }
+    return out;
+  } catch {
+    return Array(n).fill(srcUri);
+  }
+}
+
 export default function HomeScreen() {
   const [subRemainingLabel, setSubRemainingLabel] = useState<string>("صلاحية البرنامج: نشط");
   const [subIsUrgent, setSubIsUrgent] = useState<boolean>(false);
