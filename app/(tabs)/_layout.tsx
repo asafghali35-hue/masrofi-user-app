@@ -1,3 +1,4 @@
+import { View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,8 +47,15 @@ export default function TabLayout() {
       <Tabs.Screen
         name="gallery"
         options={{
-          title: "الصور",
-          tabBarIcon: ({ color }) => <MaterialIcons size={26} name="photo-library" color={color} />,
+          title: "خزنة الصور",
+          tabBarIcon: ({ color, focused }) => (
+            <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: focused ? "#0D7A5F1A" : "transparent", alignItems: "center", justifyContent: "center" }}>
+              <MaterialIcons size={24} name="photo-library" color={color} />
+              <View style={{ position: "absolute", bottom: 1, right: 1, backgroundColor: "#0D7A5F", borderRadius: 6, padding: 1 }}>
+                <MaterialIcons size={9} name="lock" color="#FFFFFF" />
+              </View>
+            </View>
+          ),
         }}
       />
       <Tabs.Screen

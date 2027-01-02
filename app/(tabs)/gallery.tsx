@@ -97,7 +97,7 @@ export default function AllPhotosGalleryScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: "#F6FAF8", paddingTop: 46 }}>
       <View style={{ paddingHorizontal: 18, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "#E2ECE8", flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ fontSize: 18, fontWeight: "900", color: "#0F172A" }}>🖼️ أرشيف وتصدير كل الصور ({photos.length})</Text>
+        <Text style={{ fontSize: 18, fontWeight: "900", color: "#0F172A" }}>🔐 خزنة الصور ({photos.length})</Text>
         <Pressable onPress={() => {
           const allSelected = chosenList.length === photos.length;
           const next: Record<string, boolean> = {};

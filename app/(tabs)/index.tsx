@@ -1761,11 +1761,11 @@ function editSelectedTransaction() {
           />
           <QuickAction
             icon="swap-horiz"
-            label="تحويل من صندوق لصندوق"
+            label="تحويل بين الصناديق"
               color="#4D6FAE"
               onPress={() => openTransaction("transfer")}
             />
-          <QuickAction icon="send" label="لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
+          <QuickAction icon="send" label="تحويل لمستخدم" color="#0D7A5F" onPress={() => { setP2pAccountId(accounts[0]?.id || ""); setP2pToUser(""); setP2pVerifiedName(""); setP2pAmount(""); setP2pNote(""); setP2pModalOpen(true); }} />
         </View>
 
         <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 8, marginTop: 4 }}>
