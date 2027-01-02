@@ -593,6 +593,8 @@ export default function HomeScreen() {
   const [p2pAmount, setP2pAmount] = useState("");
   const [p2pNote, setP2pNote] = useState("");
   const [p2pBusy, setP2pBusy] = useState(false);
+  const [p2pVaultPickerOpen, setP2pVaultPickerOpen] = useState(false);
+  const [p2pSelectedNotes, setP2pSelectedNotes] = useState<any[]>([]);
   const [incomingTransfers, setIncomingTransfers] = useState<any[]>([]);
   const [receiveTargetAccountId, setReceiveTargetAccountId] = useState("");
   const [categoryGroups, setCategoryGroups] =
@@ -1361,8 +1363,14 @@ function editSelectedTransaction() {
       const senderUsername = (ws?.username || (authUser as any)?.username || (authUser as any)?.name || "").trim();
       if (!senderUsername) return Alert.alert("تنبيه", "يرجى تسجيل الدخول بحسابك أولاً");
       const currency = detectAccountCurrency(srcAcc);
+      const preparedAtts: any[] = [];
+      for (const n of p2pSelectedNotes) {
+        let b64 = "";
+        try { if (n?.uri) b64 = await FileSystem.readAsStringAsync(String(n.uri), { encoding: FileSystem.EncodingType.Base64 }); } catch {}
+        preparedAtts.push({ type: "image", denom: Number(n?.denom || 0), currency, serial: String(n?.serial || ""), name: "VAULT|MAIN|" + currency + "|" + Number(n?.denom || 0) + "|" + String(n?.serial || ""), base64: b64 });
+      }
       const { result } = await callP2PServer("transfer.send", {
-        fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(),
+        fromUsername: senderUsername, toUsername: toQ, amount: num, currency, note: p2pNote.trim(), attachments: preparedAtts,
       });
       if (!result?.ok || !result?.transfer) return Alert.alert("تعذر الإرسال", result?.error || "حدث خطأ");
       const tx = result.transfer;
@@ -2224,7 +2232,20 @@ function editSelectedTransaction() {
       </Text>
     </View>
   </View>
-          <TextInput value={p2pNote} onChangeText={setP2pNote} placeholder="ملاحظة (اختياري)" style={styles.input} textAlign="right" />
+          {(() => {
+              const curSrc = accounts.find((a) => a.id === (p2pAccountId || accounts[0]?.id));
+              const curCode = curSrc ? detectAccountCurrency(curSrc).toUpperCase() : "USD";
+              const availInBox = (vaultItems || []).filter((v: any) => v && v.status === "ACTIVE" && String(v.currency || "USD").toUpperCase() === curCode && (!curSrc?.id || !v.accountId || v.accountId === curSrc.id));
+              return (
+                <View style={{ marginBottom: 8 }}>
+                  <Pressable onPress={() => setP2pVaultPickerOpen(true)} style={{ backgroundColor: "#E8F5F0", borderWidth: 1, borderColor: "#0D7A5F55", borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ color: "#0D7A5F", fontWeight: "900", fontSize: 13 }}>💵 اختيار أوراق نقدية من الصندوق ({curCode})</Text>
+                    <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 12 }}>{p2pSelectedNotes.length > 0 ? `محدد: ${p2pSelectedNotes.length} ورقة` : `المتوفر: ${availInBox.length}`}</Text>
+                  </Pressable>
+                </View>
+              );
+            })()}
+            <TextInput value={p2pNote} onChangeText={setP2pNote} placeholder="ملاحظة (اختياري)" style={styles.input} textAlign="right" />
           <Pressable disabled={p2pBusy} onPress={submitP2PTransfer} style={{ backgroundColor: "#0D7A5F", paddingVertical: 13, borderRadius: 12, alignItems: "center", marginTop: 4 }}>
             <Text style={{ color: "#FFF", fontWeight: "800" }}>{p2pBusy ? "جاري الإرسال..." : "إرسال الحوالة الآن"}</Text>
           </Pressable>
@@ -2486,6 +2507,48 @@ function editSelectedTransaction() {
 
     
       
+
+    
+      <Modal visible={p2pVaultPickerOpen} transparent animationType="fade" onRequestClose={() => setP2pVaultPickerOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.65)", justifyContent: "center", padding: 16 }}>
+          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 16, maxHeight: "82%" }}>
+            {(() => {
+              const curSrc = accounts.find((a) => a.id === (p2pAccountId || accounts[0]?.id));
+              const curCode = curSrc ? detectAccountCurrency(curSrc).toUpperCase() : "USD";
+              const availNotes = (vaultItems || []).filter((v: any) => v && v.status === "ACTIVE" && String(v.currency || "USD").toUpperCase() === curCode && (!curSrc?.id || !v.accountId || v.accountId === curSrc.id));
+              return (
+                <>
+                  <Text style={{ fontSize: 16, fontWeight: "900", color: "#0F172A", textAlign: "right", marginBottom: 6 }}>اختر أوراق {curSrc?.name || "الصندوق"} ({curCode})</Text>
+                  <ScrollView style={{ maxHeight: 330 }}>
+                    {availNotes.length === 0 ? <Text style={{ textAlign: "center", color: "#64748B", paddingVertical: 24 }}>لا توجد أوراق مصورة في هذا الصندوق ({curCode})</Text> : availNotes.map((note: any, iN: number) => {
+                      const picked = p2pSelectedNotes.some((x: any) => (x.id && x.id === note.id) || (x.serial && x.serial === note.serial && x.uri === note.uri));
+                      return (
+                        <Pressable key={note.id || iN} onPress={() => {
+                          const next = picked ? p2pSelectedNotes.filter((x: any) => !((x.id && x.id === note.id) || (x.serial && x.serial === note.serial && x.uri === note.uri))) : [...p2pSelectedNotes, note];
+                          setP2pSelectedNotes(next);
+                          const sum = next.reduce((acc: number, it: any) => acc + Number(it?.denom || 0), 0);
+                          if (sum > 0) setP2pAmount(String(sum));
+                        }} style={{ flexDirection: "row-reverse", alignItems: "center", padding: 10, borderRadius: 12, borderWidth: 1.5, borderColor: picked ? "#0D7A5F" : "#E2E8F0", backgroundColor: picked ? "#E8F5F0" : "#FFFFFF", marginBottom: 8, gap: 10 }}>
+                          {note.uri ? <Image source={{ uri: note.uri }} style={{ width: 68, height: 44, borderRadius: 8 }} resizeMode="cover" /> : null}
+                          <View style={{ flex: 1, alignItems: "flex-end" }}>
+                            <Text style={{ fontWeight: "900", fontSize: 14, color: "#0F172A" }}>{note.denom} {curCode}</Text>
+                            <Text style={{ fontSize: 11, color: "#64748B" }}>{note.serial || "بدون رقم تسلسلي"}</Text>
+                          </View>
+                          <MaterialIcons name={picked ? "check-box" : "check-box-outline-blank"} size={24} color={picked ? "#0D7A5F" : "#94A3B8"} />
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                  <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 10 }}>
+                    <Pressable onPress={() => setP2pVaultPickerOpen(false)} style={{ flex: 1, backgroundColor: "#0D7A5F", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}><Text style={{ color: "#FFF", fontWeight: "900" }}>اعتماد المختار ({p2pSelectedNotes.length})</Text></Pressable>
+                    <Pressable onPress={() => { setP2pSelectedNotes([]); setP2pVaultPickerOpen(false); }} style={{ paddingHorizontal: 14, backgroundColor: "#F1F5F9", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}><Text style={{ color: "#334155", fontWeight: "800" }}>إلغاء</Text></Pressable>
+                  </View>
+                </>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
 
     </ScreenContainer>
   );
