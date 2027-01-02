@@ -174,7 +174,7 @@ export function UsdDenomPickerModal({
           </Pressable>
         </View>
       </View>
-    </View>
+    </Modal>
   );
 }export function BanknoteImageViewerModal({ visible, uri, meta, onClose }: { visible: boolean; uri: string | null; meta?: any; onClose: () => void }) {
   const [zoomDisplay, setZoomDisplay] = React.useState(1);
