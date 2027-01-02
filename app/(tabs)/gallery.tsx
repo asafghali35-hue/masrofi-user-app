@@ -19,7 +19,7 @@ export default function AllPhotosGalleryScreen() {
     setLoading(true);
     try {
       const keys = await AsyncStorage.getAllKeys().catch(() => []);
-      const accKeys = keys.filter((k) => k.startsWith("masrofi_accounts"));
+      const accKeys = keys.filter((k) => k.includes("masrofi") || k.includes("account") || k.includes("workspace"));
       const found: PhotoItem[] = [];
       const seenUris = new Set<string>();
 
@@ -28,7 +28,7 @@ export default function AllPhotosGalleryScreen() {
         if (!raw) continue;
         let parsed: any = null;
         try { parsed = JSON.parse(raw); } catch {}
-        const txs: any[] = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
+        const txs: any[] = Array.isArray(parsed?.transactions) ? parsed.transactions : (Array.isArray(parsed) ? parsed : []);
         for (const tx of txs) {
           const atts: any[] = Array.isArray(tx?.attachments) ? tx.attachments : [];
           for (let i = 0; i < atts.length; i++) {
