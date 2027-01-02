@@ -1979,7 +1979,7 @@ function editSelectedTransaction() {
             <View style={styles.sheetHandle} />
             <View style={styles.receiptHeader}>
               {previewPhotoUri && (
-                  <View style={{ position: "absolute", top: -16, left: -16, right: -16, height: 520, backgroundColor: "#0D1713", zIndex: 999, borderRadius: 20, padding: 14, justifyContent: "center", alignItems: "center" }}>
+                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 480, backgroundColor: "#0D1713", zIndex: 9999, elevation: 9999, borderRadius: 20, padding: 14, justifyContent: "center", alignItems: "center" }}>
                     <Pressable onPress={() => setPreviewPhotoUri(null)} style={{ position: "absolute", top: 12, right: 12, zIndex: 1000, backgroundColor: "#C62828", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18 }}>
                       <Text style={{ color: "#FFF", fontWeight: "800", fontSize: 13 }}>✕ إغلاق الصورة</Text>
                     </Pressable>
@@ -2058,7 +2058,7 @@ function editSelectedTransaction() {
                   {selectedTransaction.attachments &&
                     selectedTransaction.attachments.length > 0 && (
                 <>
-                  <Pressable onPress={() => { const imgs = (selectedTransaction?.attachments || []).filter((a: any) => a && a.uri); if (imgs.length > 0) { const targetUri = String(imgs[0].uri); setSelectedTransaction(null); setTimeout(() => setInternalZoomUri(targetUri), 180); } else { Alert.alert("المرفقات", "لا توجد صور مرفقة لهذا السند."); } }} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
+                  <Pressable onPress={() => { const imgs = (selectedTransaction?.attachments || []).filter((a: any) => a && a.uri); if (imgs.length > 0) { setPreviewPhotoUri(String(imgs[0].uri)); } else { Alert.alert("المرفقات", "لا توجد صور مرفقة لهذا السند."); } }} style={{ backgroundColor: "#E8F5F0", borderRadius: 10, padding: 10, marginVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "#B7E1D2" }}>
                     <Text style={{ color: "#0D7A5F", fontWeight: "800", fontSize: 13 }}>📎 عرض الصور والمرفقات والأرقام التسلسلية</Text>
                   </Pressable>
                   <ReceiptLine
@@ -2079,7 +2079,7 @@ function editSelectedTransaction() {
                           {selectedTransaction.attachments
                             .filter((att) => att && att.type === "image" && att.uri)
                             .map((att, idx) => (
-                              <Pressable key={"rimg-" + idx} onPress={() => { const targetUri = String(att.uri); setSelectedTransaction(null); setTimeout(() => setInternalZoomUri(targetUri), 180); }}>
+                              <Pressable key={"rimg-" + idx} onPress={() => setPreviewPhotoUri(String(att.uri))}>
                                 <Image
                                   source={{ uri: att.uri }}
                                   style={{ width: 115, height: 90, borderRadius: 10, borderWidth: 1.5, borderColor: "#0D7A5F" }}
